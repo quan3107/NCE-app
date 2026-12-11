@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-11 CI dependency advisory repair:** Updated locked backend dependencies `body-parser` (2.3.0 -> 2.4.0), `cross-spawn` (7.0.6 -> 7.1.2), `vite` (8.0.16 -> 8.4.2), `zod` (4.4.3 -> 4.6.7), and added an `effect` override (`3.22.6`, from `3.20.0`) in `backend/package.json` to keep Prisma at `7.9.0` while clearing the `effect` ReDoS advisory. Clean locked install, `npm audit --audit-level=high` (0 high/critical; 12 moderate remain), lint, build, `prisma:validate`, OpenAPI validation, and 1,132 available tests (90 skipped) pass.
+
 - **2026-10-21 measured performance baseline:** Fresh isolated production API/PostgreSQL rehearsal at 100 students/50 paced accounts: 5,886 requests, 2,727 activities in five minutes, zero unexpected errors, request p95/p99 37.4/54.5 ms and draft-save p95 45.5 ms. All 48 drafts, 3,400 grades, complete pagination and four Reading configs verified; 86 deployed migrations and runtime/schema probes pass. Historical container/user edits preserved; new services stopped with database/evidence retained. Current comparison and environment differences: `docs/performance/x07/baseline-20261021/README.md`. No application change or release SLO/PASS claim.
 
 - **2026-10-21 current-state assessment:** Added `docs/project-state-report-2026-10-21.md`. Fresh lint/build, OpenAPI, 86-migration Git-history verification and 1,132 available tests pass (90 skipped). Current npm audit reports one high/four moderate backend dependency entries; broad formatting reports 746 files. No database/provider operations or backend implementation changes; existing local edits are preserved.
@@ -281,6 +283,8 @@ and
 - **Archived milestone:** PR-40 introduced the NCE content schema and `seed:nce-content`; full details remain in the backend archive.
 
 ## Frontend
+
+- **2026-12-11 CI dependency advisory repair:** Updated locked frontend dependencies `cross-spawn` (7.0.6 -> 7.1.2), `dompurify` (3.4.13 -> 3.5.1), `markdown-it` (14.2.0 -> 14.3.3), `undici` (7.29.1 -> 7.30.5), `vite` (8.0.16 -> 8.4.2), and upgraded `react-router-dom` (`^6.30.0` -> `^7.18.7`, locking `react-router` / `react-router-dom` at `7.18.7`) to clear the React Router 6.x high-severity advisories. Clean locked install, `npm audit --audit-level=high` (0 high/critical; 14 moderate remain), lint, typecheck, build, unit tests with coverage, 275 component tests (with `--no-experimental-webstorage` on Node 26), 2 mocked browser workflows, and 21 synthetic auth tests pass.
 
 - **2026-10-21 measured performance baseline:** Current production build/Chromium 154 completed 12 cold/unthrottled route samples and 20 interaction checks. Under 4× CPU/150 ms/1.6 Mbps down/750 Kbps up, median public LCP is 2.228 s, teacher ready 2.669 s, student ready 3.676 s; queue ready 0.534 s and grades ready 0.890 s. Screenshots inspected; queue/audit pagination and grade batching verified. Native file selection has no observed long task and checksum parity passes. New dated evidence preserves the October 1 reference; physical-device/hosted-transfer targets remain outstanding. No frontend implementation changes.
 
