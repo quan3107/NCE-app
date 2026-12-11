@@ -136,7 +136,7 @@ filters, metric cards, tables and empty states. Database reads confirmed that
 login/dashboard/path-list browsing created no participation, opening a lesson
 created one daily fact, and completion did not duplicate it.
 
-**CSV limitation:** the browser generated a real authorized CSV blob and its
+**Historical CSV limitation (2026-09-22):** the browser generated a real authorized CSV blob and its
 visible download link. Automatic download, direct link activation and the
 browser download helper did not emit a download event or save a retrievable
 file in the available in-app browser. Real API CSV content was reconciled with
@@ -178,3 +178,83 @@ including two new route regressions; 19 backend analytics/authorization tests
 passed. Export and the prepared-link download helper were retried in the only
 connected browser (in-app browser); neither yielded a retrievable download.
 The browser-to-filesystem CSV limitation above remains unverified.
+
+### CSV file-saving follow-up — 2026-09-26
+
+**PASS.** Connected Chrome saved actual files after clicks on `/admin/analytics`.
+This closes the remaining DG-07 acceptance gap when combined with the preceding
+page/API/database and assignment-open checks. No application fix was needed.
+
+The actual app ran at `127.0.0.1:3047`, API at `127.0.0.1:4047/api/v1`, and a
+new disposable PostgreSQL 17 container `nce-dg07-download-20260926` served
+`nce_dg07_download` at port 55447. All 86 migrations and reference seeds were
+replayed. The API ran as `nce_runtime`; external delivery/AI were disabled or
+given dummy configuration. No response interception or API mocks were used.
+
+The fixture contained six users, two courses, five enrollments (one suspended
+student), three published text assignments, four submissions/current grades,
+and three daily activity facts. Historical facts and the coverage start were
+set only in this disposable database. Alpha includes quoted Unicode titles,
+scores of 40/50 and 0/50, submissions exactly at the opening UTC midnight and
+the final day's last millisecond, and a third submission exactly at the next
+midnight that must be excluded. Beta supplies separate activity and a 25/100
+score. This makes course/date leakage observable.
+
+The download directory had no analytics file before testing. Actual UI Export
+CSV clicks and the fallback click produced these completed files:
+
+| Action / applied scope | Saved file under `/home/dinhquan/Downloads` | Bytes | CSV fields |
+| --- | --- | ---: | ---: |
+| Export: Alpha, 2026-09-20 through 2026-09-22 UTC | `admin-analytics.csv` | 1,890 | 49 |
+| Prepared Alpha fallback link | `admin-analytics (1).csv` | 1,890 | 49 |
+| Export: Beta, 2026-09-21 only UTC | `admin-analytics (2).csv` | 1,627 | 43 |
+
+The first file's modification time was `2026-09-26T09:29:02.039Z`; Beta's was
+`2026-09-26T09:30:07.264Z`. No corresponding `.crdownload` remained. The original
+and fallback SHA-256 were
+`6b2ba3ad8854d7d46ee7f30bbaa46e700c9853dc99d6eb9c36fc7b078e55170b`;
+Beta's was `1a53f6e586f687f777a471ee5b049718ad5f6d4d2896aff790f9af56d3a09100`.
+The fallback bytes were identical to the original export.
+
+Every saved CSV field matched a fresh real JSON API report for its applied
+filters, accounting for CSV's explicit `Unavailable` marker and formula-safe
+apostrophe prefix. Only `generatedAt` differed across requests; the saved
+timestamp was independently checked against the export session. Raw bytes
+confirmed UTF-8 BOM, quoted Unicode/comma/quote preservation, CRLF and
+`'=SUM(1,2) Download` remaining inert text. Independent database reads, rather
+than the application aggregate query, also reconciled the report:
+
+| Metric | Alpha / three days | Beta / one day |
+| --- | ---: | ---: |
+| Students / teachers / enrollments / eligible learners | 3 / 1 / 3 / 2 | 2 / 1 / 2 / 2 |
+| Observed active / no recorded activity | 1 / 1 | 1 / 1 |
+| Daily learners | 1, 0, 0 | 1 |
+| Current assignment progress | 3 / 4 | 1 / 2 |
+| Submitted / on time / late / awaiting grading | 2 / 1 / 1 / 0 | 1 / 1 / 0 / 0 |
+| Result percentage / scored samples | 40 / 2 | 25 / 1 |
+
+The displayed filters, current-state labels, unavailable publication, progress,
+submission counts and result samples were inspected in browser screenshots.
+Applying Beta removed the Alpha prepared link before the next export.
+
+**Browser limits:** in-app Browser Export CSV and prepared-link activation each
+timed out waiting for a download event after eight seconds; neither exposed a
+retrievable saved file. The supported download event has no file-path/save API,
+and that tab advertised no download-storage capability. Its saving remains
+unverified. Chrome's `chrome://downloads/` page was blocked by the browser tool
+URL policy and was not bypassed. Chrome saving is established by the newly
+created completed filesystem files, their timestamps and inspected bytes,
+independently of that unavailable history page. No direct API CSV response was
+substituted for a browser download.
+
+Evidence is retained in `/tmp/nce-dg07-download-20260926`: `verification.json`,
+`alpha-browser-download.csv`, `alpha-fallback-browser-download.csv`,
+`beta-browser-download.csv`, filtered API JSON, raw disposable database records,
+fixture/verifier scripts and migration logs. Five backend admin analytics tests
+passed; eight existing teacher analytics component tests passed as supplemental
+checks. The existing runtime-role SQL probe passed as the migration owner; its
+initial attempt as `nce_runtime` correctly denied assuming `anon` and could not
+run the full multi-role matrix. Markdown formatting and diff whitespace checks
+passed. Full suites/builds were not repeated because application code did not
+change. Disposable servers/database were stopped after verification; existing
+uncommitted project changes were preserved.

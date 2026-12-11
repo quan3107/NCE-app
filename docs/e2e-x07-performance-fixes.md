@@ -6,6 +6,13 @@ Why: Measured improvements, proven causes and release acceptance are different c
 
 # X-07 performance fixes — 2026-10-01
 
+**Current-checkout measurement (2026-10-21):** A fresh production-build rehearsal
+at `3286d6fa` completed 5,886 requests/2,727 activities with zero unexpected errors;
+API p95/p99 was 37.4/54.5 ms, public LCP median 2.228 s and teacher ready median
+2.669 s. See the [new dated baseline and comparison](performance/x07/baseline-20261021/README.md)
+for the newer Chromium, date-rebased fresh fixture, integrity checks and limits.
+The October 1 adopted reference below is retained; full X-07 acceptance remains open.
+
 **Current performance baseline adopted by the user on 2026-10-05; measured on
 2026-10-01. Focused fixes verified; X-07 remains BLOCKED for full acceptance.** Approved
 performance targets, a physical mid-range device baseline and hosted storage

@@ -8,6 +8,9 @@ import { resolve } from "node:path";
 const dir = process.env.X07_EVIDENCE_DIR ?? "/tmp/nce-x07-performance-20260926";
 const legacy = process.argv.includes('--legacy');
 const fixture = JSON.parse(readFileSync(`${dir}/fixture.json`));
+// Rebased fixtures need matching analytics dates to keep the measured query populated.
+const analyticsDay = (day) => new Date(Date.parse(`${day}T00:00:00Z`) +
+  (fixture.dateShiftDays ?? 0) * 86_400_000).toISOString().slice(0, 10);
 const { password } = JSON.parse(readFileSync(`${dir}/credentials.json`));
 // This owner read only describes the task-owned fixture; all measured HTTP uses normal auth/RLS.
 const require = createRequire(`${resolve(import.meta.dirname, "../../..")}/backend/package.json`);
@@ -184,7 +187,7 @@ async function action(vu, step) {
       if (page.length !== (teacher ? 50 : 1)) throw new Error("Expected populated historical submission page");
     } else if (seq === 3 && teacher) {
       name = "analytics-filter";
-      await request(vu, `/analytics/teacher?courseId=${a.courseId}&from=2026-06-01&to=2026-09-26`);
+      await request(vu, `/analytics/teacher?courseId=${a.courseId}&from=${analyticsDay('2026-06-01')}&to=${analyticsDay('2026-09-26')}`);
     } else if (seq === 3) {
       name = "grade-detail";
       await request(vu, `/submissions/${s.id}/grade`, "GET", null, [200, 404]);
