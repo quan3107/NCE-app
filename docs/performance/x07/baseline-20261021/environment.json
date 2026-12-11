@@ -1,0 +1,41 @@
+{
+  "date": "2026-10-21T09:56:10.079Z",
+  "revision": "3286d6fab254565fb187fc385bd49625b1e25791",
+  "branch": "main",
+  "workingCopyStatus": " M PROGRESS.md\n M docs/admin-analytics.md\n M docs/e2e-user-stories.md\n M docs/performance/x07/fixture.mjs\n M docs/performance/x07/load.mjs\n M docs/performance/x07/setup.mjs\n M package-lock.json\n",
+  "node": "v26.8.1",
+  "chromium": "Chromium 154.0.8037.97 Arch Linux",
+  "os": {
+    "type": "Linux",
+    "release": "7.2.8-9-omarchy",
+    "cpus": 14,
+    "cpuModel": "Intel(R) Core(TM) Ultra 5 225H",
+    "totalMemoryBytes": 32491659264
+  },
+  "postgres": "PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "container": {
+    "name": "nce-x07-performance-20261021",
+    "cpus": 2,
+    "memoryBytes": 2147483648,
+    "bind": "127.0.0.1:55448"
+  },
+  "fixtureDateShiftDays": 20,
+  "changesFromOctober1": [
+    "New disposable fixture and random local account password",
+    "Fixture and analytics dates shifted forward 20 days",
+    "Chromium 154 instead of 152",
+    "Current production builds and installed dependencies"
+  ],
+  "lockfileSha256": {
+    "package-lock.json": "fe98cda269b031cfa33bcf1c083521be9a6e4bc95a654576153e5645158cb19e",
+    "frontend/package-lock.json": "92e9d8f5fc901a71d0a1648a4665ebd18637a389e31dd9c3dcf532abd1dd8191",
+    "backend/package-lock.json": "9d8a6f112521ef584972901f62d0f5cbe1123dd25c7a2079d391abc1dcefe822"
+  },
+  "measuredHarnessSha256": {
+    "docs/performance/x07/setup.mjs": "9a9be46134614b023481b4d104d90b26d5debda62d4664d912ec894d6fec16dc",
+    "docs/performance/x07/fixture.mjs": "46b075e162c0a718cddb8e0d7bb481fa9d993ee2d6040e58c092c682c06da658",
+    "docs/performance/x07/load.mjs": "c4a8971e9b0bd2f00f48b072fe848036c2d70cddbb117653c50bda6104f623ea",
+    "docs/performance/x07/browser.mjs": "39842b4890cd5a3a9d53f610f0a63479ac589afd78774cb261e161fe485afaeb"
+  },
+  "externalServices": "AI disabled; Google/Brevo dummy credentials; R2 unset; browser non-loopback requests blocked"
+}

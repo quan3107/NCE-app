@@ -1,0 +1,13 @@
+{
+  "source": {
+    "date": "2026-10-21",
+    "revision": "3286d6fab254565fb187fc385bd49625b1e25791",
+    "rawEvidence": "/tmp/nce-x07-performance-20261021",
+    "acceptance": "Measurements only; no approved SLO or release PASS",
+    "scripts": "docs/performance/x07"
+  },
+  "browser": "154.0.8037.97",
+  "initialLoads": "browser-load-summary.json",
+  "actions": "browser-action-summary.json",
+  "limitations": "Three cold samples per route under synthetic CDP throttles; one unthrottled reference and one sample per action; event durations are not field INP."
+}

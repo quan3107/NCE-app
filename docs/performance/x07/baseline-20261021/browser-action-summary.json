@@ -1,0 +1,355 @@
+{
+  "source": {
+    "date": "2026-10-21",
+    "revision": "3286d6fab254565fb187fc385bd49625b1e25791",
+    "rawEvidence": "/tmp/nce-x07-performance-20261021",
+    "acceptance": "Measurements only; no approved SLO or release PASS",
+    "scripts": "docs/performance/x07"
+  },
+  "actions": [
+    {
+      "name": "student-assignment-list",
+      "readyMs": 451.4206800000029,
+      "requestCount": 6,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 48,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 32.19999999925494,
+        "p95": 32.19999999925494,
+        "max": 32.19999999925494
+      },
+      "longTasks": { "n": 1, "p50": 84, "p95": 84, "max": 84 },
+      "domElements": 1715,
+      "failure": null
+    },
+    {
+      "name": "student-search-type",
+      "readyMs": 976.7092269999994,
+      "requestCount": 2,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 64,
+      "eventToTwoFramesMs": {
+        "n": 28,
+        "p50": 23.299999998882413,
+        "p95": 53.29999999888241,
+        "max": 57.19999999925494
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 894,
+      "failure": null
+    },
+    {
+      "name": "upload-open",
+      "readyMs": 2647.3177989999967,
+      "requestCount": 31,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 112,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 70.09999999962747,
+        "p95": 70.09999999962747,
+        "max": 70.09999999962747
+      },
+      "longTasks": { "n": 1, "p50": 70, "p95": 70, "max": 70 },
+      "domElements": 203,
+      "failure": null
+    },
+    {
+      "name": "upload-2MiB-failure",
+      "readyMs": 266.910069000005,
+      "requestCount": 1,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 0,
+      "eventToTwoFramesMs": {
+        "n": 2,
+        "p50": 37,
+        "p95": 37.59999999962747,
+        "max": 37.59999999962747
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 220,
+      "failure": null
+    },
+    {
+      "name": "teacher-analytics-route",
+      "readyMs": 1088.245814000009,
+      "requestCount": 5,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 48,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 30.699999999254942,
+        "p95": 30.699999999254942,
+        "max": 30.699999999254942
+      },
+      "longTasks": { "n": 1, "p50": 206, "p95": 206, "max": 206 },
+      "domElements": 288,
+      "failure": null
+    },
+    {
+      "name": "teacher-analytics-filter",
+      "readyMs": 266.40656400000444,
+      "requestCount": 1,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 0,
+      "eventToTwoFramesMs": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 281,
+      "failure": null
+    },
+    {
+      "name": "teacher-submissions-queue",
+      "readyMs": 534.2390619999933,
+      "requestCount": 4,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 40,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 26.40000000037253,
+        "p95": 26.40000000037253,
+        "max": 26.40000000037253
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 561,
+      "failure": null
+    },
+    {
+      "name": "teacher-queue-next",
+      "readyMs": 374.59426800000074,
+      "requestCount": 1,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 32,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 18.899999998509884,
+        "p95": 18.899999998509884,
+        "max": 18.899999998509884
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 554,
+      "pagination": { "firstRows": 50, "secondRows": 50, "disjoint": true },
+      "failure": null
+    },
+    {
+      "name": "teacher-queue-previous",
+      "readyMs": 373.64383299999463,
+      "requestCount": 1,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 24,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 22.40000000037253,
+        "p95": 22.40000000037253,
+        "max": 22.40000000037253
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 554,
+      "restoredFirstPage": true,
+      "failure": null
+    },
+    {
+      "name": "teacher-assignment-list",
+      "readyMs": 904.4530229999946,
+      "requestCount": 4,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 40,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 25.90000000037253,
+        "p95": 25.90000000037253,
+        "max": 25.90000000037253
+      },
+      "longTasks": { "n": 1, "p50": 57, "p95": 57, "max": 57 },
+      "domElements": 1501,
+      "failure": null
+    },
+    {
+      "name": "large-reading-open",
+      "readyMs": 1949.2513699999981,
+      "requestCount": 23,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 40,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 32.40000000037253,
+        "p95": 32.40000000037253,
+        "max": 32.40000000037253
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 417,
+      "failure": null
+    },
+    {
+      "name": "large-reading-edit",
+      "readyMs": 372.7905759999994,
+      "requestCount": 3,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 88,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 78.80000000074506,
+        "p95": 78.80000000074506,
+        "max": 78.80000000074506
+      },
+      "longTasks": { "n": 2, "p50": 68, "p95": 74, "max": 74 },
+      "domElements": 489,
+      "failure": null
+    },
+    {
+      "name": "large-reading-type",
+      "readyMs": 1514.0872209999943,
+      "requestCount": 0,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 40,
+      "eventToTwoFramesMs": {
+        "n": 40,
+        "p50": 27.59999999962747,
+        "p95": 31,
+        "max": 35.59999999962747
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 489,
+      "failure": null
+    },
+    {
+      "name": "large-reading-expand",
+      "readyMs": 147.14035099999455,
+      "requestCount": 2,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 104,
+      "eventToTwoFramesMs": {
+        "n": 2,
+        "p50": 8.700000001117587,
+        "p95": 13.400000000372529,
+        "max": 13.400000000372529
+      },
+      "longTasks": { "n": 1, "p50": 94, "p95": 94, "max": 94 },
+      "domElements": 489,
+      "failure": null
+    },
+    {
+      "name": "audit-first-page",
+      "readyMs": 2680.1475729999947,
+      "requestCount": 29,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 0,
+      "eventToTwoFramesMs": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "longTasks": { "n": 1, "p50": 61, "p95": 61, "max": 61 },
+      "domElements": 661,
+      "failure": null
+    },
+    {
+      "name": "audit-next-page",
+      "readyMs": 865.0030540000007,
+      "requestCount": 1,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 32,
+      "eventToTwoFramesMs": { "n": 1, "p50": 19, "p95": 19, "max": 19 },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 661,
+      "pagination": { "firstRows": 50, "secondRows": 50, "overlap": 0 },
+      "failure": null
+    },
+    {
+      "name": "audit-previous-page",
+      "readyMs": 403.3396570000041,
+      "requestCount": 1,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 32,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 20.300000000745058,
+        "p95": 20.300000000745058,
+        "max": 20.300000000745058
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 661,
+      "restoredFirstPage": true,
+      "failure": null
+    },
+    {
+      "name": "student-grades-route",
+      "readyMs": 889.573181,
+      "requestCount": 10,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 1,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 48,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 24.200000001117587,
+        "p95": 24.200000001117587,
+        "max": 24.200000001117587
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 706,
+      "failure": null
+    },
+    {
+      "name": "upload-failure-remove",
+      "readyMs": 73.71929499999987,
+      "requestCount": 0,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 40,
+      "eventToTwoFramesMs": {
+        "n": 1,
+        "p50": 36.90000000037253,
+        "p95": 36.90000000037253,
+        "max": 36.90000000037253
+      },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 203,
+      "failure": null
+    },
+    {
+      "name": "upload-failure-cancel",
+      "readyMs": 70.89148099999966,
+      "requestCount": 0,
+      "gradeRequests": 0,
+      "gradeBatchRequests": 0,
+      "gradeStatuses": {},
+      "maxInteractionEventMs": 40,
+      "eventToTwoFramesMs": { "n": 1, "p50": 25, "p95": 25, "max": 25 },
+      "longTasks": { "n": 0, "p50": null, "p95": null, "max": 0 },
+      "domElements": 174,
+      "failure": null
+    }
+  ]
+}

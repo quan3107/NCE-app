@@ -1,0 +1,327 @@
+{
+  "source": {
+    "date": "2026-10-21",
+    "revision": "3286d6fab254565fb187fc385bd49625b1e25791",
+    "rawEvidence": "/tmp/nce-x07-performance-20261021",
+    "acceptance": "Measurements only; no approved SLO or release PASS",
+    "scripts": "docs/performance/x07"
+  },
+  "conditions": {
+    "staffReads": "aggregate dashboard, bounded summaries and cursor pages",
+    "users": 50,
+    "students": 48,
+    "teachers": 2,
+    "rampMs": 30000,
+    "warmupMs": 60000,
+    "measurementMs": 300000,
+    "pacing": "3–8 seconds after each completed activity",
+    "network": "HTTP keepalive loopback, no synthetic network latency or CPU throttle; same host generator/API/PostgreSQL",
+    "pool": "API pg.Pool default 10; transaction maxWait default 5000ms; no application tuning",
+    "login": "separate loopback source addresses; all authentication defaults retained; password login uses failure counters"
+  },
+  "fixtureHistorical": {
+    "users": 103,
+    "courses": 4,
+    "enrollments": 200,
+    "assignments": 120,
+    "submissions": 4800,
+    "grades": 3400,
+    "learning_activity_days": 100
+  },
+  "datasetAtStart": {
+    "users": 103,
+    "courses": 4,
+    "enrollments": 200,
+    "assignments": 120,
+    "submissions": 4848,
+    "grades": 3400,
+    "drafts": 48
+  },
+  "requests": 5886,
+  "errors": 0,
+  "requestsPerSecond": 19.62,
+  "bytes": 114976932,
+  "latencyMs": {
+    "n": 5886,
+    "p50": 12.842706000024918,
+    "p95": 37.42428700000164,
+    "p99": 54.45963800000027,
+    "max": 90.00569900003029
+  },
+  "peakInflight": 19,
+  "actions": 2727,
+  "actionsPerSecond": 9.09,
+  "activityErrors": 0,
+  "endpoints": {
+    "GET /assignments/:id/submissions": {
+      "n": 440,
+      "p50": 5.437129999976605,
+      "p95": 11.805382999998983,
+      "p99": 21.777454999973997,
+      "max": 30.561507000005804,
+      "errors": 0,
+      "bytes": 1085480,
+      "statuses": { "200": 440 }
+    },
+    "GET /courses/:id/assignments/:id": {
+      "n": 439,
+      "p50": 7.251389000011841,
+      "p95": 15.4781079999957,
+      "p99": 26.760134999989532,
+      "max": 79.29887800000142,
+      "errors": 0,
+      "bytes": 172088,
+      "statuses": { "200": 439 }
+    },
+    "GET /assignments/summaries": {
+      "n": 19,
+      "p50": 6.6815219999989495,
+      "p95": 12.96887300000526,
+      "p99": 12.96887300000526,
+      "max": 12.96887300000526,
+      "errors": 0,
+      "bytes": 253603,
+      "statuses": { "200": 19 }
+    },
+    "POST /assignments/:id/submissions": {
+      "n": 434,
+      "p50": 24.71704200003296,
+      "p95": 45.49980199999118,
+      "p99": 54.32541499999934,
+      "max": 71.46971199999098,
+      "errors": 0,
+      "bytes": 1062432,
+      "statuses": { "201": 434 }
+    },
+    "GET /submissions/:id/grade": {
+      "n": 435,
+      "p50": 10.932226000004448,
+      "p95": 26.331185000002733,
+      "p99": 39.91930399998091,
+      "max": 74.79026299997349,
+      "errors": 0,
+      "bytes": 182253,
+      "statuses": { "200": 339, "404": 96 }
+    },
+    "GET /assignments/accessible": {
+      "n": 869,
+      "p50": 11.233738999988418,
+      "p95": 28.32479099999182,
+      "p99": 43.747409000003245,
+      "max": 50.63472400000319,
+      "errors": 0,
+      "bytes": 56451109,
+      "statuses": { "200": 869 }
+    },
+    "GET /submissions/accessible": {
+      "n": 435,
+      "p50": 11.522463000030257,
+      "p95": 33.31138500000816,
+      "p99": 43.496399999945424,
+      "max": 50.76565899999696,
+      "errors": 0,
+      "bytes": 52586280,
+      "statuses": { "200": 435 }
+    },
+    "GET /assignments/pending-count": {
+      "n": 435,
+      "p50": 13.237852999998722,
+      "p95": 39.42707200004952,
+      "p99": 61.167299999971874,
+      "max": 73.2027250000101,
+      "errors": 0,
+      "bytes": 5220,
+      "statuses": { "200": 435 }
+    },
+    "GET /config/dashboard-widgets": {
+      "n": 454,
+      "p50": 11.717975000006845,
+      "p95": 37.50604199999361,
+      "p99": 55.068986999976914,
+      "max": 58.40057299999171,
+      "errors": 0,
+      "bytes": 492069,
+      "statuses": { "200": 454 }
+    },
+    "GET /notifications": {
+      "n": 454,
+      "p50": 13.004622000007657,
+      "p95": 38.73498100001598,
+      "p99": 58.177321000024676,
+      "max": 72.17906699999003,
+      "errors": 0,
+      "bytes": 908,
+      "statuses": { "200": 454 }
+    },
+    "GET /me/dashboard-config": {
+      "n": 454,
+      "p50": 14.942910999991,
+      "p95": 44.40376900002593,
+      "p99": 61.48930200000177,
+      "max": 66.75699399999576,
+      "errors": 0,
+      "bytes": 472243,
+      "statuses": { "200": 454 }
+    },
+    "GET /courses": {
+      "n": 454,
+      "p50": 14.377826000010828,
+      "p95": 43.04480199998943,
+      "p99": 53.694896000029985,
+      "max": 58.37180299998727,
+      "errors": 0,
+      "bytes": 619710,
+      "statuses": { "200": 454 }
+    },
+    "GET /me": {
+      "n": 454,
+      "p50": 16.191755999985617,
+      "p95": 47.830924999987474,
+      "p99": 65.61631200002739,
+      "max": 72.21754600002896,
+      "errors": 0,
+      "bytes": 1161021,
+      "statuses": { "200": 454 }
+    },
+    "GET /assignments/overview": {
+      "n": 19,
+      "p50": 12.89351500000339,
+      "p95": 53.46432999998797,
+      "p99": 53.46432999998797,
+      "max": 53.46432999998797,
+      "errors": 0,
+      "bytes": 17909,
+      "statuses": { "200": 19 }
+    },
+    "GET /analytics/teacher": {
+      "n": 37,
+      "p50": 27.2233899999992,
+      "p95": 83.15462800004752,
+      "p99": 90.00569900003029,
+      "max": 90.00569900003029,
+      "errors": 0,
+      "bytes": 18076,
+      "statuses": { "200": 37 }
+    },
+    "GET /assignments/:id/overview": {
+      "n": 18,
+      "p50": 7.572089999972377,
+      "p95": 16.596062000025995,
+      "p99": 16.596062000025995,
+      "max": 16.596062000025995,
+      "errors": 0,
+      "bytes": 9144,
+      "statuses": { "200": 18 }
+    },
+    "GET /submissions/summaries": {
+      "n": 36,
+      "p50": 7.201180000032764,
+      "p95": 14.507362000003923,
+      "p99": 23.29879999998957,
+      "max": 23.29879999998957,
+      "errors": 0,
+      "bytes": 387387,
+      "statuses": { "200": 36 }
+    }
+  },
+  "activities": {
+    "student:submission-page": {
+      "n": 440,
+      "p50": 5.453965999942739,
+      "p95": 11.84145599999465,
+      "p99": 21.790861000015866,
+      "max": 30.641600000031758,
+      "errors": 0
+    },
+    "student:assignment-detail": {
+      "n": 439,
+      "p50": 7.276343000004999,
+      "p95": 15.497429999988526,
+      "p99": 26.79410499999358,
+      "max": 79.33553500002017,
+      "errors": 0
+    },
+    "teacher:assignment-list": {
+      "n": 19,
+      "p50": 6.742313000009744,
+      "p95": 13.00455300003523,
+      "p99": 13.00455300003523,
+      "max": 13.00455300003523,
+      "errors": 0
+    },
+    "student:draft-save": {
+      "n": 434,
+      "p50": 24.746420999988914,
+      "p95": 45.52258599997731,
+      "p99": 54.397979000001214,
+      "max": 71.49281699999119,
+      "errors": 0
+    },
+    "student:grade-detail": {
+      "n": 435,
+      "p50": 10.962495999992825,
+      "p95": 26.35563099999854,
+      "p99": 39.9549929999921,
+      "max": 74.83113599999342,
+      "errors": 0
+    },
+    "student:assignment-list": {
+      "n": 434,
+      "p50": 7.8836499999742955,
+      "p95": 14.131379000027664,
+      "p99": 18.2252359999693,
+      "max": 39.60574600000109,
+      "errors": 0
+    },
+    "student:dashboard": {
+      "n": 435,
+      "p50": 16.587636000011116,
+      "p95": 47.40638699999545,
+      "p99": 62.676416999980574,
+      "max": 73.83007699999143,
+      "errors": 0
+    },
+    "teacher:dashboard": {
+      "n": 19,
+      "p50": 33.4368030000187,
+      "p95": 90.27783700003056,
+      "p99": 90.27783700003056,
+      "max": 90.27783700003056,
+      "errors": 0
+    },
+    "teacher:assignment-detail": {
+      "n": 18,
+      "p50": 7.5873680000077,
+      "p95": 16.858024999964982,
+      "p99": 16.858024999964982,
+      "max": 16.858024999964982,
+      "errors": 0
+    },
+    "teacher:submission-page": {
+      "n": 18,
+      "p50": 6.747892000013962,
+      "p95": 23.358868999988772,
+      "p99": 23.358868999988772,
+      "max": 23.358868999988772,
+      "errors": 0
+    },
+    "teacher:analytics-filter": {
+      "n": 18,
+      "p50": 15.144330999988597,
+      "p95": 28.061550999991596,
+      "p99": 28.061550999991596,
+      "max": 28.061550999991596,
+      "errors": 0
+    },
+    "teacher:submission-next-page": {
+      "n": 18,
+      "p50": 7.978354000020772,
+      "p95": 14.544771999993827,
+      "p99": 14.544771999993827,
+      "max": 14.544771999993827,
+      "errors": 0
+    }
+  },
+  "measurementStartedAt": "2026-10-21T10:00:33.702Z",
+  "drainTailMs": 65.52528500003973
+}

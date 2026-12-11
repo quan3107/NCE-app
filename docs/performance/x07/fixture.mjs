@@ -9,7 +9,13 @@ const require = createRequire(`${repo}/backend/package.json`);
 const { Client } = require("pg");
 const bcrypt = require("bcrypt");
 const { buildReadingConfigOfficialFull } = await import(`${repo}/backend/dist/prisma/seeds/ieltsOfficialFixtures.js`);
-const dir = "/tmp/nce-x07-performance-20260926";
+const dir = process.env.X07_EVIDENCE_DIR ?? "/tmp/nce-x07-performance-20260926";
+// Preserve the original deadline/analytics ages when measuring on a later date.
+// Zero keeps historical reproduction unchanged; rebased runs record the shift.
+const dateShiftDays = Number(process.env.X07_FIXTURE_DATE_SHIFT_DAYS ?? 0);
+if (!Number.isSafeInteger(dateShiftDays) || Math.abs(dateShiftDays) > 3650)
+  throw new Error("X07_FIXTURE_DATE_SHIFT_DAYS must be an integer within ten years.");
+const shifted = (value) => new Date(Date.parse(value) + dateShiftDays * 86_400_000).toISOString();
 const db = new Client({ connectionString: "postgres://postgres:x07-local-owner@127.0.0.1:55448/nce_x07" });
 await db.connect();
 const uid = (n) => `70000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -77,9 +83,9 @@ try {
           courses[c].id,
           assignments.at(-1).title,
           assignments.at(-1).type,
-          a < 24 ? "2026-09-20T12:00:00Z" : "2026-10-10T12:00:00Z",
+          shifted(a < 24 ? "2026-09-20T12:00:00Z" : "2026-10-10T12:00:00Z"),
           JSON.stringify(config),
-          "2026-06-01T00:00:00Z",
+          shifted("2026-06-01T00:00:00Z"),
         ],
       );
     }
@@ -98,7 +104,7 @@ try {
           a.id,
           users[s].id,
           graded ? "graded" : "submitted",
-          "2026-09-19T12:00:00Z",
+          shifted("2026-09-19T12:00:00Z"),
           JSON.stringify({ content: text, version: 1 }),
         ],
       );
@@ -111,7 +117,7 @@ try {
             courses.find((c) => c.id === a.courseId).owner,
             65 + (s % 30),
             "Clear structure; develop evidence in the next revision.",
-            "2026-09-20T12:00:00Z",
+            shifted("2026-09-20T12:00:00Z"),
           ],
         );
     }
@@ -119,9 +125,9 @@ try {
     await db.query("INSERT INTO learning_activity_days (student_id,course_id,day) VALUES ($1,$2,$3)", [
       users[i].id,
       courses[i < 50 ? 0 : 2].id,
-      "2026-09-19",
+      shifted("2026-09-19T00:00:00Z").slice(0, 10),
     ]);
-  await db.query("UPDATE learning_activity_coverage SET started_at='2026-06-01T00:00:00Z'");
+  await db.query("UPDATE learning_activity_coverage SET started_at=$1", [shifted("2026-06-01T00:00:00Z")]);
   await db.query("COMMIT");
   await db.query("ANALYZE");
 } catch (e) {
@@ -143,6 +149,7 @@ writeFileSync(
   `${dir}/fixture.json`,
   JSON.stringify(
     {
+      dateShiftDays,
       users,
       courses,
       assignments,

@@ -1,0 +1,64 @@
+{
+  "source": {
+    "date": "2026-10-21",
+    "revision": "3286d6fab254565fb187fc385bd49625b1e25791",
+    "rawEvidence": "/tmp/nce-x07-performance-20261021",
+    "acceptance": "Measurements only; no approved SLO or release PASS",
+    "scripts": "docs/performance/x07"
+  },
+  "conditions": "Single exploratory sample per operation; 4x CPU, 150 ms, 1.6 Mbps down/750 Kbps up; separate after-load run",
+  "measurements": [
+    {
+      "name": "upload-buffer",
+      "wallMs": 831.7306850000004,
+      "checksumMatchesSelectedBytes": true,
+      "stages": [
+        {
+          "label": "file-read",
+          "start": 4563.800000000745,
+          "syncMs": 0.40000000037252903,
+          "duration": 39.69999999925494
+        },
+        {
+          "label": "sha256",
+          "start": 4603.5,
+          "syncMs": 6.200000001117587,
+          "duration": 6.900000000372529
+        }
+      ],
+      "longTasks": { "count": 1, "maxMs": 517 }
+    },
+    {
+      "name": "upload-path",
+      "wallMs": 284.5010490000004,
+      "checksumMatchesSelectedBytes": true,
+      "stages": [
+        {
+          "label": "file-read",
+          "start": 4043.199999999255,
+          "syncMs": 0.2000000011175871,
+          "duration": 28.5
+        },
+        {
+          "label": "sha256",
+          "start": 4071.699999999255,
+          "syncMs": 6.099999999627471,
+          "duration": 6.800000000745058
+        }
+      ],
+      "longTasks": { "count": 0, "maxMs": 0 }
+    },
+    {
+      "name": "reading-type",
+      "wallMs": 1552.2024120000005,
+      "stages": [],
+      "longTasks": { "count": 0, "maxMs": 0 }
+    },
+    {
+      "name": "reading-switch",
+      "wallMs": 155.87459200000012,
+      "stages": [],
+      "longTasks": { "count": 1, "maxMs": 94 }
+    }
+  ]
+}
