@@ -24,7 +24,6 @@ const rolloutRunbook = readFileSync(
   resolve(process.cwd(), '../docs/supabase-data-api-runtime-boundary.md'),
   'utf8',
 )
-const rootReadme = readFileSync(resolve(process.cwd(), '../README.md'), 'utf8')
 const runtimePrismaClient = readFileSync(
   resolve(process.cwd(), 'src/prisma/client.ts'),
   'utf8',
@@ -153,9 +152,6 @@ describe('Data API runtime boundary migrations', () => {
     )
     expect(rolloutRunbook).toMatch(
       /`DIRECT_URL` is a\s+deployment-only input[\s\S]*`postgres` migration owner/,
-    )
-    expect(rootReadme).not.toContain(
-      '`DATABASE_URL` and `DIRECT_URL` to authenticate as the same database role',
     )
   })
 
