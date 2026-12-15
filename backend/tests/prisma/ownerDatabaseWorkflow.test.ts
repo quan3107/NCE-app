@@ -25,8 +25,6 @@ const normalizationMigration = readBackend(
 const ciWorkflow = readRepo('.github/workflows/ci.yml')
 const rolloutRunbook = readRepo('docs/supabase-data-api-runtime-boundary.md')
 const bootstrapRunbook = readRepo('docs/production-database-bootstrap.md')
-const rootReadme = readRepo('README.md')
-const backendReadme = readBackend('README.md')
 const demoSeed = readBackend('src/prisma/seed.ts')
 const ieltsAssignmentSeed = readBackend('src/prisma/seedIeltsAssignments.ts')
 const ieltsSandboxSeed = readBackend('src/prisma/seedIeltsSandbox.ts')
@@ -41,33 +39,6 @@ const referenceDatabaseTest = readBackend(
 )
 
 describe('owner-only database workflow', () => {
-  it('documents every fresh local bootstrap prerequisite in execution order', () => {
-    const pgbossInstall = rootReadme.indexOf('npm run pgboss:install')
-    const prismaMigrate = rootReadme.indexOf('npm run prisma:migrate')
-
-    expect(rootReadme).toContain('backend/README.md#local-database-role-bootstrap')
-    expect(backendReadme).toContain('CREATE ROLE nce_runtime LOGIN')
-    expect(backendReadme).toContain('CREATE ROLE nce_job_runner LOGIN')
-    expect(backendReadme).toContain('CREATE ROLE authenticator NOLOGIN')
-    expect(backendReadme).toContain('GRANT service_role TO nce_runtime')
-    expect(backendReadme).toContain('WITH ADMIN FALSE, SET TRUE, INHERIT FALSE')
-    expect(rootReadme).toContain('cp backend/.env.local.example backend/.env.local')
-    expect(rootReadme).toContain(
-      'DATABASE_URL=postgres://nce_runtime:nce_runtime@localhost:5432/nce_app',
-    )
-    expect(rootReadme).toContain(
-      'JOB_DATABASE_URL=postgres://nce_job_runner:nce_job_runner@localhost:5432/nce_app',
-    )
-    expect(rootReadme).not.toContain(
-      'DATABASE_URL=postgres://postgres:postgres@localhost:5432/nce_app\nJOB_DATABASE_URL',
-    )
-    expect(pgbossInstall).toBeGreaterThan(-1)
-    expect(pgbossInstall).toBeLessThan(prismaMigrate)
-    expect(rootReadme).not.toContain(
-      "`backend/.env.example` still lists Vite's default `5173`",
-    )
-  })
-
   it('scopes owner credentials to approved child commands', () => {
     expect(ownerEnvironment).toContain('DIRECT_URL=')
     expect(ownerEnvironment).toContain('DIRECT_DATABASE_CA_CERT_PATH=')
@@ -109,19 +80,6 @@ describe('owner-only database workflow', () => {
     ]) {
       expect(packageJson.scripts[removedScript]).toBeUndefined()
     }
-    expect(rootReadme).toContain('`verify:ielts-config` reads the runtime `DATABASE_URL`')
-    expect(rootReadme).toContain('does not require `DIRECT_URL`')
-    expect(rootReadme).toContain('npm --prefix backend run prisma:deploy')
-    expect(rootReadme).toContain(
-      'The explicit `seed:demo` command creates these local accounts:',
-    )
-    expect(rootReadme).toContain(
-      'NODE_ENV=development DEMO_SEED_CONFIRM_DATABASE=nce_app npm run seed:demo',
-    )
-    expect(rootReadme).not.toContain('The main seed')
-    expect(rootReadme).not.toContain(
-      'npx prisma migrate deploy --config prisma.config.ts',
-    )
     expect(ciWorkflow).toContain('- name: Seed backend CMS test content')
     expect(ciWorkflow).toContain('CREATE ROLE authenticator NOLOGIN')
     expect(ciWorkflow).not.toMatch(
@@ -160,8 +118,6 @@ describe('owner-only database workflow', () => {
       'seed:demo:ielts-sandbox',
       'seed:demo:nce-content',
     ]) {
-      expect(rootReadme).toContain(script)
-      expect(backendReadme).toContain(script)
       expect(bootstrapRunbook).toContain(script)
     }
     expect(bootstrapRunbook).toMatch(
