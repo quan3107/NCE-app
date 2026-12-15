@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-15** Removed README assertions from database tests. The role, migration, seed and runbook checks remain. All 1,221 backend tests passed across local runs without the READMEs. The environment defaults ran separately and two database test files passed when rerun serially after parallel timeouts.
+
 - **2026-12-11 CI dependency advisory repair:** Updated locked backend dependencies `body-parser` (2.3.0 -> 2.4.0), `cross-spawn` (7.0.6 -> 7.1.2), `vite` (8.0.16 -> 8.4.2), `zod` (4.4.3 -> 4.6.7), and added an `effect` override (`3.22.6`, from `3.20.0`) in `backend/package.json` to keep Prisma at `7.9.0` while clearing the `effect` ReDoS advisory. Clean locked install, `npm audit --audit-level=high` (0 high/critical; 12 moderate remain), lint, build, `prisma:validate`, OpenAPI validation, and 1,132 available tests (90 skipped) pass.
 
 - **2026-10-21 measured performance baseline:** Fresh isolated production API/PostgreSQL rehearsal at 100 students/50 paced accounts: 5,886 requests, 2,727 activities in five minutes, zero unexpected errors, request p95/p99 37.4/54.5 ms and draft-save p95 45.5 ms. All 48 drafts, 3,400 grades, complete pagination and four Reading configs verified; 86 deployed migrations and runtime/schema probes pass. Historical container/user edits preserved; new services stopped with database/evidence retained. Current comparison and environment differences: `docs/performance/x07/baseline-20261021/README.md`. No application change or release SLO/PASS claim.
@@ -283,6 +285,8 @@ and
 - **Archived milestone:** PR-40 introduced the NCE content schema and `seed:nce-content`; full details remain in the backend archive.
 
 ## Frontend
+
+- **2026-12-15** The real-backend browser step now uses the public demo password directly. All 14 focused workflow and script tests and 11 seeded browser tests passed without the READMEs.
 
 - **2026-12-11 CI dependency advisory repair:** Updated locked frontend dependencies `cross-spawn` (7.0.6 -> 7.1.2), `dompurify` (3.4.13 -> 3.5.1), `markdown-it` (14.2.0 -> 14.3.3), `undici` (7.29.1 -> 7.30.5), `vite` (8.0.16 -> 8.4.2), `@playwright/test` (`1.60.0` -> `1.66.0` for Ubuntu 26.04 GitHub Actions runners), and upgraded `react-router-dom` (`^6.30.0` -> `^7.18.7`, locking `react-router` / `react-router-dom` at `7.18.7`) to clear the React Router 6.x high-severity advisories. Clean locked install, `npm audit --audit-level=high` (0 high/critical; 14 moderate remain), lint, typecheck, build, unit tests with coverage, 275 component tests (with `--no-experimental-webstorage` on Node 26), 2 mocked browser workflows, and 21 synthetic auth tests pass.
 
