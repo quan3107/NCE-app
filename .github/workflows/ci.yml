@@ -398,13 +398,6 @@ jobs:
         env:
           DEMO_SEED_CONFIRM_DATABASE: nce_test
 
-      - name: Load ephemeral browser account password
-        run: |
-          demo_password="$(awk -F '\`' '/^\| Admin/{print $4; exit}' README.md)"
-          test -n "$demo_password"
-          echo "::add-mask::$demo_password"
-          echo "PLAYWRIGHT_TEST_PASSWORD=$demo_password" >> "$GITHUB_ENV"
-
       - name: Install frontend browser dependencies
         run: |
           npm ci --ignore-scripts
@@ -416,3 +409,5 @@ jobs:
         working-directory: frontend
         env:
           PLAYWRIGHT_BACKEND_COMMAND: npm start
+          # Public demo fixture from backend/src/prisma/seed.ts for the disposable CI database.
+          PLAYWRIGHT_TEST_PASSWORD: 'Passw0rd!'
