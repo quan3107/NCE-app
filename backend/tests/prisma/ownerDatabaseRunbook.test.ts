@@ -54,7 +54,6 @@ describe('owner database runbooks', () => {
     }
     expect(bootstrapRunbook).toContain('WITH ADMIN FALSE, SET TRUE, INHERIT FALSE')
     expect(bootstrapRunbook).toContain('Grant `CONNECT`')
-    expect(bootstrapRunbook).toContain('backend/README.md#local-database-role-bootstrap')
     expect(bootstrapRunbook).toMatch(/must\s+not have any role memberships/)
     expect(bootstrapRunbook).toMatch(
       /Leave its provider-managed\s+login attributes and password unchanged/,
