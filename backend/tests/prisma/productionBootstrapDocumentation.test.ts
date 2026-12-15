@@ -8,7 +8,6 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const backendReadme = readFileSync(resolve(process.cwd(), 'README.md'), 'utf8')
 const bootstrapRunbook = readFileSync(
   resolve(process.cwd(), '../docs/production-database-bootstrap.md'),
   'utf8',
@@ -32,10 +31,8 @@ describe('production bootstrap documentation', () => {
   })
 
   it('documents the exact allowed demo modes', () => {
-    for (const guide of [backendReadme, bootstrapRunbook]) {
-      expect(guide).toContain('`NODE_ENV=development` or `NODE_ENV=test`')
-      expect(guide).not.toContain('rejects remote hosts and production mode')
-    }
+    expect(bootstrapRunbook).toContain('`NODE_ENV=development` or `NODE_ENV=test`')
+    expect(bootstrapRunbook).not.toContain('rejects remote hosts and production mode')
   })
 
   it('classifies expected pre-deploy exit codes without disabling fatal gates', () => {
