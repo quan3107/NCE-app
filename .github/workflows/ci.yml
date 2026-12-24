@@ -146,20 +146,6 @@ jobs:
   integration:
     name: Backend build, database checks, and seeded browser tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: nce_test
-          POSTGRES_USER: nce
-          POSTGRES_PASSWORD: nce
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U nce -d nce_test"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 50
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://nce_runtime:nce_runtime@localhost:5432/nce_test
@@ -191,8 +177,13 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
 
-      - name: Build backend and prepare Chromium in parallel
+      - name: Start PostgreSQL, build backend and prepare Chromium in parallel
         run: |
+          docker run --detach --rm --name nce-postgres \
+            --publish 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=nce_test -e POSTGRES_USER=nce -e POSTGRES_PASSWORD=nce \
+            postgres:17 &
+          postgres_pid=$!
           (
             cd frontend
             npm ci --ignore-scripts --prefer-offline --no-audit
@@ -203,10 +194,19 @@ jobs:
           npm ci --ignore-scripts --prefer-offline --no-audit
           npm run build
           wait "$browser_pid"
+          wait "$postgres_pid"
+
+      - name: Wait for PostgreSQL to accept TCP connections
+        run: |
+          timeout 50s bash -c '
+            until docker exec nce-postgres pg_isready -h 127.0.0.1 -U nce -d nce_test; do
+              sleep 1
+            done
+          '
 
       - name: Create backend database roles
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i nce-postgres psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
@@ -301,10 +301,10 @@ jobs:
 
       - name: Verify non-superuser runtime role boundary
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             -c 'ALTER ROLE postgres RESET app.current_user_role;'
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -338,7 +338,7 @@ jobs:
           END
           $$;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce_runtime -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -372,7 +372,7 @@ jobs:
           SELECT count(*) FROM public.auth_sessions;
           ROLLBACK;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce_job_runner -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -384,24 +384,24 @@ jobs:
           $$;
           SELECT version FROM pgboss.version;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE nce_unreviewed_runtime_role NOLOGIN;
           GRANT nce_unreviewed_runtime_role TO nce_runtime
             WITH ADMIN FALSE, SET TRUE, INHERIT FALSE;
           SQL
-          if docker exec -i "${{ job.services.postgres.id }}" \
+          if docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/runtimeRoleBoundary.probe.sql; then
             echo "runtime role probe accepted an unexpected nce_runtime membership"
             exit 1
           fi
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           REVOKE nce_unreviewed_runtime_role FROM nce_runtime;
           DROP ROLE nce_unreviewed_runtime_role;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/runtimeRoleBoundary.probe.sql
 
@@ -411,15 +411,15 @@ jobs:
 
       - name: Verify replayed schema and CMS integrity
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/schemaGovernance.probe.sql
-          docker exec -i "${{ job.services.postgres.id }}" psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
+          docker exec -i nce-postgres psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/adminAnalytics.probe.sql
 
       - name: Copy the verified database for browser fixtures
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d postgres -v ON_ERROR_STOP=1 \
             -c 'CREATE DATABASE nce_browser TEMPLATE nce_test'
 
@@ -458,3 +458,10 @@ jobs:
           PLAYWRIGHT_BACKEND_COMMAND: npm start
           # Public demo fixture from backend/src/prisma/seed.ts for the disposable CI database.
           PLAYWRIGHT_TEST_PASSWORD: 'Passw0rd!'
+
+      - name: Stop PostgreSQL
+        if: always()
+        run: |
+          if docker container inspect nce-postgres >/dev/null 2>&1; then
+            docker stop nce-postgres
+          fi
