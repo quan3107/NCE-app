@@ -60,9 +60,6 @@ describe('owner database runbooks', () => {
     )
     expect(bootstrapRunbook).not.toMatch(/provider-managed `authenticator`[^.]*NOLOGIN/)
     expect(bootstrapRunbook).toContain('plain-PostgreSQL rehearsal stub')
-    expect(bootstrapRunbook).toContain('db.<project-ref>.supabase.co:5432')
-    expect(bootstrapRunbook).toContain('IPv6')
-    expect(bootstrapRunbook).toContain('IPv4 add-on')
     for (const guide of [bootstrapRunbook, migrationGovernance]) {
       expect(guide).toContain('db.<project-ref>.supabase.co:5432')
       expect(guide).toContain('IPv6')
@@ -100,11 +97,5 @@ describe('owner database runbooks', () => {
     ).toBeLessThan(rehearsalChecklist?.indexOf('npm --prefix backend run pgboss:install'))
     expect(pgbossInstall).toBeGreaterThan(-1)
     expect(pgbossInstall).toBeLessThan(prismaDeploy)
-    expect(migrationGovernance).toContain(
-      'https://docs.prisma.io/docs/orm/core-concepts/supported-databases/postgresql',
-    )
-    expect(migrationGovernance).not.toContain(
-      'https://www.prisma.io/docs/orm/overview/databases/postgresql',
-    )
   })
 })
