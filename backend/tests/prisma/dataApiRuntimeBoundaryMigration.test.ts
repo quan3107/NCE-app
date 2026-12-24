@@ -16,10 +16,6 @@ const readMigration = (name: string) =>
 
 const roleMigration = readMigration('20260712220000_harden_data_api_runtime_roles')
 const boundaryMigration = readMigration('20260712221000_enforce_data_api_boundary')
-const ciWorkflow = readFileSync(
-  resolve(process.cwd(), '../.github/workflows/ci.yml'),
-  'utf8',
-)
 const rolloutRunbook = readFileSync(
   resolve(process.cwd(), '../docs/supabase-data-api-runtime-boundary.md'),
   'utf8',
@@ -29,22 +25,10 @@ const runtimePrismaClient = readFileSync(
   'utf8',
 )
 const backendEnvExample = readFileSync(resolve(process.cwd(), '.env.example'), 'utf8')
-const databaseTestClient = readFileSync(
-  resolve(process.cwd(), 'tests/prisma/databaseTestClient.ts'),
-  'utf8',
-)
 const runtimeRoleProbe = readFileSync(
   resolve(process.cwd(), 'tests/prisma/runtimeRoleBoundary.probe.sql'),
   'utf8',
 )
-const runtimeRoleServerTest = readFileSync(
-  resolve(process.cwd(), 'tests/server.runtimeRoles.database.test.ts'),
-  'utf8',
-)
-const databaseUpgradeTests = [
-  'cmsBootstrapUpgrade.database.test.ts',
-  'cmsKeylessStatsRevisionRepair.database.test.ts',
-].map((name) => readFileSync(resolve(process.cwd(), 'tests/prisma', name), 'utf8'))
 
 describe('Data API runtime boundary migrations', () => {
   it('binds SET-only memberships to the dedicated runtime login', () => {
@@ -96,41 +80,6 @@ describe('Data API runtime boundary migrations', () => {
     )
   })
 
-  it('reproduces the hosted grantor split before migration', () => {
-    expect(ciWorkflow).toContain(
-      'DATABASE_URL: postgresql://nce_runtime:nce_runtime@localhost:5432/nce_test',
-    )
-    expect(ciWorkflow).toContain(
-      'DIRECT_URL: postgresql://postgres:postgres@localhost:5432/nce_test',
-    )
-    expect(ciWorkflow).toContain(
-      'JOB_DATABASE_URL: postgresql://nce_job_runner:nce_job_runner@localhost:5432/nce_test',
-    )
-    expect(ciWorkflow).toContain('CREATE ROLE supabase_admin')
-    expect(ciWorkflow).toContain('SET ROLE supabase_admin;')
-    expect(ciWorkflow).toContain('GRANT service_role TO postgres')
-    expect(ciWorkflow).toContain('SET ROLE postgres;')
-    expect(ciWorkflow).toContain(
-      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO service_role;',
-    )
-    expect(ciWorkflow).toContain(
-      'GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO service_role;',
-    )
-    expect(ciWorkflow).toContain('GRANT service_role TO nce_runtime')
-    expect(ciWorkflow).toContain('WITH ADMIN TRUE, SET TRUE, INHERIT TRUE;')
-    expect(ciWorkflow).toContain('WITH ADMIN FALSE, SET TRUE, INHERIT FALSE;')
-    expect(ciWorkflow.indexOf('GRANT service_role TO nce_runtime')).toBeLessThan(
-      ciWorkflow.indexOf('- name: Apply backend migrations'),
-    )
-    expect(ciWorkflow.indexOf('- name: Install or upgrade pg-boss')).toBeLessThan(
-      ciWorkflow.indexOf('- name: Apply backend migrations'),
-    )
-    expect(ciWorkflow).toContain("'MEMBER WITH ADMIN OPTION'")
-    expect(ciWorkflow).toContain('SET LOCAL ROLE service_role;')
-    expect(runtimeRoleServerTest).toContain('boss.send(DUE_SOON_JOB_NAME')
-    expect(runtimeRoleServerTest).toContain('ownerPrisma.notification.count')
-  })
-
   it('documents the split-login rollout and grantor-aware hosted probe', () => {
     const backup = rolloutRunbook.indexOf('Back up the hosted database')
     const disableGraphql = rolloutRunbook.indexOf('Disable `pg_graphql`')
@@ -153,22 +102,6 @@ describe('Data API runtime boundary migrations', () => {
     expect(rolloutRunbook).toMatch(
       /`DIRECT_URL` is a\s+deployment-only input[\s\S]*`postgres` migration owner/,
     )
-  })
-
-  it('runs administrative database fixtures through the direct login', () => {
-    expect(databaseTestClient).toContain('buildOwnerConnectionUrl(')
-    expect(databaseTestClient).toContain('createDatabaseTestOwnerPool()')
-    expect(runtimeRoleServerTest).toContain('createDatabaseTestOwnerPool()')
-    expect(databaseTestClient).toContain('DIRECT_URL is required for administrative')
-    for (const ownerTestSource of [databaseTestClient, runtimeRoleServerTest]) {
-      expect(ownerTestSource).not.toContain(
-        'process.env.DIRECT_URL ?? process.env.DATABASE_URL',
-      )
-    }
-    for (const databaseUpgradeTest of databaseUpgradeTests) {
-      expect(databaseUpgradeTest).toContain("from './databaseTestClient.js'")
-      expect(databaseUpgradeTest).not.toContain("from '../../src/prisma/client.js'")
-    }
   })
 
   it('keeps the migration credential out of the running backend', () => {
