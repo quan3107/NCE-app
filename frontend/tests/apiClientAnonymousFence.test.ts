@@ -1,16 +1,16 @@
 /**
  * Location: tests/apiClientAnonymousFence.test.ts
- * Purpose: Verify optional anonymous requests retain session fencing.
- * Why: Public data admitted before login must not return into the new session.
+ * Purpose: Verify anonymous admission and session changes.
+ * Why: Required requests must fail before fetch and optional ones must not cross a login.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { apiClient } from "../src/lib/apiClient";
+import { ApiError, apiClient } from "../src/lib/apiClient";
 import { AuthCoordinator } from "../src/lib/auth-coordinator";
 import { authBridge } from "../src/lib/authBridge";
 
-test("anonymous optional work aborts when login changes the session", async () => {
+function configureAnonymousSession() {
   const coordinator = new AuthCoordinator();
   coordinator.finishBootstrap();
   authBridge.configure({
@@ -18,6 +18,27 @@ test("anonymous optional work aborts when login changes the session", async () =
     admit: (mode) => coordinator.admit(mode),
     isCurrent: (value) => coordinator.isCurrent(value),
   });
+  return coordinator;
+}
+
+test("anonymous required admission rejects with the ApiError contract", async (t) => {
+  const coordinator = configureAnonymousSession();
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+
+  try {
+    await assert.rejects(
+      () => apiClient("/anonymous-required", { auth: "required" }),
+      (error: unknown) => error instanceof ApiError && error.status === 401,
+    );
+    assert.equal(fetch.mock.callCount(), 0);
+  } finally {
+    coordinator.dispose();
+    authBridge.reset();
+  }
+});
+
+test("anonymous optional work aborts when login changes the session", async () => {
+  const coordinator = configureAnonymousSession();
   let requestSignal: AbortSignal | undefined;
   let requestStarted!: () => void;
   const started = new Promise<void>((resolve) => {
@@ -49,6 +70,7 @@ test("anonymous optional work aborts when login changes the session", async () =
     releaseResponse();
     await assert.rejects(request, /session changed/i);
   } finally {
+    coordinator.dispose();
     globalThis.fetch = originalFetch;
     authBridge.reset();
   }
