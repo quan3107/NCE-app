@@ -26,7 +26,7 @@ env:
 
 jobs:
   root:
-    name: Root install and audit
+    name: Dependency audits and OpenAPI
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -39,14 +39,25 @@ jobs:
           cache: npm
 
       - name: Install root dependencies
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
 
-      - name: Audit root dependencies and validate OpenAPI
-        run: npm audit --audit-level=high && npm run openapi:validate
+      - name: Audit all three lockfiles and validate OpenAPI
+        run: |
+          npm --prefix frontend audit --audit-level=high &
+          frontend_pid=$!
+          npm --prefix backend audit --audit-level=high &
+          backend_pid=$!
+          npm audit --audit-level=high
+          npm run openapi:validate
+          wait "$frontend_pid"
+          wait "$backend_pid"
 
   frontend:
     name: Frontend install, lint, test, and build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -59,67 +70,96 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
-        working-directory: frontend
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
 
-      - name: Audit frontend dependencies
-        run: npm audit --audit-level=high
-        working-directory: frontend
-
-      - name: Install frontend browser dependencies
-        run: npx playwright install --with-deps chromium
-        working-directory: frontend
-
-      - name: Lint frontend
-        run: npm run lint
-        working-directory: frontend
-
-      - name: Typecheck frontend
-        run: npm run typecheck
-        working-directory: frontend
+      - name: Lint and typecheck while preparing Chromium
+        run: |
+          bash ../.github/scripts/prepare-chromium.sh &
+          browser_pid=$!
+          npm run lint &
+          lint_pid=$!
+          npm run typecheck
+          wait "$lint_pid"
+          wait "$browser_pid"
 
       - name: Test frontend with coverage
         run: npm run test:coverage
-        working-directory: frontend
-
-      - name: Test frontend components
-        run: npm run test:components
-        working-directory: frontend
 
       - name: Build frontend
         run: npm run build
-        working-directory: frontend
 
       - name: Test mocked frontend classroom workflow
         run: npm run e2e:mocked
-        working-directory: frontend
 
       - name: Test synthetic frontend auth races
         run: npm run e2e:synthetic
+
+  components:
+    name: Frontend component tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Test frontend components
+        run: npm run test:components
 
   backend:
-    name: Backend install, audit, lint, build, and test
+    name: Backend lint and unit tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: nce_test
-          POSTGRES_USER: nce
-          POSTGRES_PASSWORD: nce
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U nce -d nce_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://nce_runtime:nce_runtime@localhost:5432/nce_test
-      JOB_DATABASE_URL: postgresql://nce_job_runner:nce_job_runner@localhost:5432/nce_test
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/nce_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Generate backend Prisma client
+        run: npm run prisma:generate
+
+      - name: Lint backend
+        run: npm run lint
+
+      # The integration job runs the complementary set after migration replay.
+      - name: Test backend units
+        run: npx vitest run --exclude '**/*.database.test.ts'
+
+  integration:
+    name: Backend build and ${{ matrix.suite }} tests
+    runs-on: ubuntu-latest
+    # Both suites boot the compiled server and mutate the database.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: database
+            lockfiles: backend/package-lock.json
+          - suite: browser
+            lockfiles: '*/package-lock.json'
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://nce_runtime:nce_runtime@127.0.0.1:5432/nce_test
+      JOB_DATABASE_URL: postgresql://nce_job_runner:nce_job_runner@127.0.0.1:5432/nce_test
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/nce_test
       JWT_PRIVATE_KEY_PATH: tests/runtime/generated-jwt-private.pem
       JWT_PUBLIC_KEY_PATH: tests/runtime/generated-jwt-public.pem
       GOOGLE_CLIENT_ID: test-google-client-id
@@ -135,30 +175,61 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.suite == 'browser' && 1 || 0 }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
+          package-manager-cache: false
 
-      - name: Install backend dependencies
-        run: npm ci --ignore-scripts
-        working-directory: backend
+      - name: Cache npm downloads for this suite
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/.npm-frontend
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ matrix.suite }}-${{ hashFiles(matrix.lockfiles) }}
 
-      - name: Audit backend dependencies
-        run: npm audit --audit-level=high
-        working-directory: backend
+      - name: Start PostgreSQL and prepare the test environment
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          docker run --detach --name nce-postgres \
+            --publish 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=nce_test -e POSTGRES_USER=nce -e POSTGRES_PASSWORD=nce \
+            postgres:17 &
+          postgres_pid=$!
+          if [[ "$SUITE" == browser ]]; then
+            (
+              cd frontend
+              export NPM_CONFIG_CACHE="$HOME/.npm-frontend"
+              npm ci --ignore-scripts --prefer-offline --no-audit
+              bash ../.github/scripts/prepare-chromium.sh
+            ) &
+            browser_pid=$!
+          fi
+          cd backend
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run build
+          if [[ "$SUITE" == browser ]]; then
+            wait "$browser_pid"
+          fi
+          wait "$postgres_pid"
 
-      - name: Generate backend Prisma client
-        run: npm run prisma:generate
-        working-directory: backend
+      - name: Wait for PostgreSQL to accept TCP connections
+        run: |
+          until docker exec nce-postgres pg_isready -h 127.0.0.1 -U nce -d nce_test; do
+            if [[ $(docker inspect -f '{{.State.Running}}' nce-postgres) != true || $SECONDS -ge 50 ]]; then
+              docker logs nce-postgres
+              exit 1
+            fi
+            sleep 1
+          done
 
       - name: Create backend database roles
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
+          docker exec -i nce-postgres psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
@@ -236,27 +307,36 @@ jobs:
         working-directory: backend
 
       - name: Verify exact deployed migration history
+        if: matrix.suite == 'database'
         run: npm run prisma:migrations:verify:exact
         working-directory: backend
 
       - name: Reject edits to existing migration history
+        if: matrix.suite == 'database'
         run: >-
           npm run prisma:migrations:verify -- --git-base
           "${{ github.event.pull_request.base.sha || github.event.before || format('origin/{0}', github.event.repository.default_branch) }}"
         working-directory: backend
 
       - name: Compare replayed schema to Prisma in both directions
+        if: matrix.suite == 'database'
         run: |
-          npm run prisma:diff
+          npm run prisma:diff &
+          diff_pid=$!
           npm run prisma:diff:reverse
+          wait "$diff_pid"
         working-directory: backend
 
-      - name: Verify non-superuser runtime role boundary
+      - name: Clear migration role default
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             -c 'ALTER ROLE postgres RESET app.current_user_role;'
-          docker exec -i "${{ job.services.postgres.id }}" \
+
+      - name: Verify non-superuser runtime role boundary
+        if: matrix.suite == 'database'
+        run: |
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -290,7 +370,7 @@ jobs:
           END
           $$;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce_runtime -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -324,7 +404,7 @@ jobs:
           SELECT count(*) FROM public.auth_sessions;
           ROLLBACK;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce_job_runner -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -336,50 +416,40 @@ jobs:
           $$;
           SELECT version FROM pgboss.version;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE nce_unreviewed_runtime_role NOLOGIN;
           GRANT nce_unreviewed_runtime_role TO nce_runtime
             WITH ADMIN FALSE, SET TRUE, INHERIT FALSE;
           SQL
-          if docker exec -i "${{ job.services.postgres.id }}" \
+          if docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/runtimeRoleBoundary.probe.sql; then
             echo "runtime role probe accepted an unexpected nce_runtime membership"
             exit 1
           fi
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           REVOKE nce_unreviewed_runtime_role FROM nce_runtime;
           DROP ROLE nce_unreviewed_runtime_role;
           SQL
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/runtimeRoleBoundary.probe.sql
 
       - name: Seed backend CMS test content
+        if: matrix.suite == 'database'
         run: npm run seed:cms
         working-directory: backend
 
       - name: Verify replayed schema and CMS integrity
+        if: matrix.suite == 'database'
         run: |
-          docker exec -i "${{ job.services.postgres.id }}" \
+          docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/schemaGovernance.probe.sql
-          docker exec -i "${{ job.services.postgres.id }}" psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
+          docker exec -i nce-postgres psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/adminAnalytics.probe.sql
-
-      - name: Lint backend
-        run: npm run lint
-        working-directory: backend
-
-      - name: Build backend
-        run: npx tsc --project tsconfig.json
-        working-directory: backend
-
-      - name: Test backend
-        run: npm test
-        working-directory: backend
 
       - name: Generate runtime JWT signing keys
         run: |
@@ -390,24 +460,32 @@ jobs:
             -out tests/runtime/generated-jwt-public.pem
         working-directory: backend
 
-      - name: Seed real-backend browser accounts
-        run: |
-          npm run seed:demo
-          npm run seed:demo:nce-content
+      - name: Test PostgreSQL
+        if: matrix.suite == 'database'
         working-directory: backend
         env:
-          DEMO_SEED_CONFIRM_DATABASE: nce_test
-
-      - name: Install frontend browser dependencies
-        run: |
-          npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
-        working-directory: frontend
+          RUN_REFERENCE_BOOTSTRAP_ENTRYPOINT_TEST: "true"
+        # These files take table locks and install triggers.
+        run: npx vitest run .database.test.ts --no-file-parallelism
 
       - name: Test seeded real-backend browser sessions
-        run: npm run e2e
-        working-directory: frontend
+        if: matrix.suite == 'browser'
+        run: |
+          npm --prefix backend run seed:reference
+          npm --prefix backend run seed:demo
+          npm --prefix backend run seed:demo:nce-content
+          unset DIRECT_URL DEMO_SEED_CONFIRM_DATABASE
+          cd frontend
+          npm run e2e -- --workers=2
         env:
+          DEMO_SEED_CONFIRM_DATABASE: nce_test
           PLAYWRIGHT_BACKEND_COMMAND: npm start
           # Public demo fixture from backend/src/prisma/seed.ts for the disposable CI database.
           PLAYWRIGHT_TEST_PASSWORD: 'Passw0rd!'
+
+      - name: Stop PostgreSQL
+        if: always()
+        run: |
+          if docker container inspect nce-postgres >/dev/null 2>&1; then
+            docker rm -fv nce-postgres
+          fi

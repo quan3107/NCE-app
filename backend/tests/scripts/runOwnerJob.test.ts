@@ -147,13 +147,14 @@ describe('owner job environment', () => {
     expect(childEnvironment).not.toHaveProperty('PGOPTIONS')
   })
 
-  it('strips a lowercase TLS override from the spawned owner child', () => {
-    const environment = {
+  it('strips TLS overrides and never confirms a demo reset for the owner child', () => {
+    const environment: NodeJS.ProcessEnv = {
       ...process.env,
       DIRECT_URL: 'postgresql://owner:owner@localhost:5432/nce',
       node_tls_reject_unauthorized: '0',
     }
     delete environment.NODE_TLS_REJECT_UNAUTHORIZED
+    delete environment.DEMO_SEED_CONFIRM_DATABASE
 
     const result = spawnSync(
       process.execPath,
@@ -162,7 +163,10 @@ describe('owner job environment', () => {
         'scripts/runOwnerJob.ts',
         'tsx',
         '-e',
-        "process.stdout.write(process.env.NODE_TLS_REJECT_UNAUTHORIZED ?? 'unset')",
+        `console.log(JSON.stringify({
+          tls: process.env.NODE_TLS_REJECT_UNAUTHORIZED,
+          confirmation: process.env.DEMO_SEED_CONFIRM_DATABASE,
+        }))`,
       ],
       {
         cwd: process.cwd(),
@@ -172,7 +176,7 @@ describe('owner job environment', () => {
     )
 
     expect(result.status).toBe(0)
-    expect(result.stdout).toBe('unset')
+    expect(JSON.parse(result.stdout)).toEqual({})
   })
 
   it.each(['postgresql://localhost:5432/nce', 'postgresql://owner:owner@localhost:5432'])(

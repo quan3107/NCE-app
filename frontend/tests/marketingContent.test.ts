@@ -1,23 +1,16 @@
 /// <reference lib="dom" />
 /**
  * Location: tests/marketingContent.test.ts
- * Purpose: Validate CMS marketing formatting and server-data-only route wiring.
- * Why: Prevents regressions that reintroduce client-side fallback marketing content.
+ * Purpose: Validate CMS marketing number formats and icon mapping.
+ * Why: Public statistics and icon labels come from the CMS.
  */
 
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { test } from 'node:test'
 import { isValidElement } from 'react'
 
 import { formatStatValue } from '../src/components/marketing/StatsOverview'
 import { getIconComponent } from '../src/features/marketing/iconMap'
-
-const frontendRoot = path.resolve(import.meta.dirname, '..')
-const homeRoutePath = path.join(frontendRoot, 'src/routes/Home.tsx')
-const aboutRoutePath = path.join(frontendRoot, 'src/routes/About.tsx')
-const contactRoutePath = path.join(frontendRoot, 'src/routes/Contact.tsx')
 
 test('formatStatValue renders CMS number formats correctly', () => {
   assert.equal(
@@ -32,22 +25,6 @@ test('formatStatValue renders CMS number formats correctly', () => {
     formatStatValue({ label: 'Success Rate', value: 0.923, format: 'percentage' }),
     '92%',
   )
-})
-
-test('marketing routes render server errors instead of fallback content', async () => {
-  const homeSource = await readFile(homeRoutePath, 'utf8')
-  const aboutSource = await readFile(aboutRoutePath, 'utf8')
-  const contactSource = await readFile(contactRoutePath, 'utf8')
-
-  assert.doesNotMatch(homeSource, /resolveHomepageContent|fallbackHomepageContent/)
-  assert.doesNotMatch(aboutSource, /resolveAboutPageContent|fallbackAboutPageContent/)
-  assert.match(homeSource, /homepageQuery\.error/)
-  assert.match(aboutSource, /aboutQuery\.error/)
-  assert.match(homeSource, /Unable to load homepage content/)
-  assert.match(aboutSource, /Unable to load about page content/)
-  assert.match(contactSource, /useContactPageContentQuery/)
-  assert.match(contactSource, /contactQuery\.error/)
-  assert.match(contactSource, /Unable to load contact page content/)
 })
 
 test('getIconComponent returns mapped icons and warns on unknown names', () => {

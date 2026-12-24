@@ -97,3 +97,15 @@ test("fails closed when an active OAuth lease has unreadable ownership", async (
     await removeIndexedDbAuthLease("oauth-reservation", ownerId);
   }
 });
+
+test("bounds lease cleanup when IndexedDB open stalls", async () => {
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true,
+    value: { open: () => ({}) },
+  });
+  const operations = createAuthCookieOperations({ operationTimeoutMs: 10 });
+
+  await expect(operations.releaseOAuthLease()).rejects.toMatchObject({
+    name: "AbortError",
+  });
+});

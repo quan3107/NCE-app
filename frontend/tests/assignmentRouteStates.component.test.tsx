@@ -22,6 +22,9 @@ vi.mock('@features/assignments/api', () => ({
   markSubmissionAsGraded: vi.fn(),
 }));
 vi.mock('@lib/router', () => ({ useRouter: () => ({ navigate }) }));
+vi.mock('@features/ielts-config/typeMetadata.api', () => ({
+  useIeltsTypeMetadata: () => ({ data: [], error: null, isLoading: false }),
+}));
 vi.mock('@features/assignments/staff-api', () => ({ useStaffSubmission: () => ({ submission: undefined, assignment: null, isLoading: state.isLoading, error: state.error }) }));
 vi.mock('@features/courses/api', () => ({ useCoursesQuery: () => ({ data: state.courses, isLoading: state.isLoading, error: state.error, refetch: state.refetch }) }));
 // Editor internals are covered separately; these regressions target route gates.

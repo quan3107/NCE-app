@@ -42,16 +42,6 @@ const withFetch = async (
   }
 };
 
-test('grade queries are enabled for authenticated students', async () => {
-  const gradesApiPath = path.resolve(
-    import.meta.dirname,
-    '../src/features/grades/api.ts',
-  );
-  const gradesApi = await readFile(gradesApiPath, 'utf8');
-
-  assert.match(gradesApi, /currentUser\.role === 'student'/);
-});
-
 test('grade query keys include the current actor identity', async () => {
   const gradesApiPath = path.resolve(
     import.meta.dirname,

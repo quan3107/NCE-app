@@ -116,21 +116,6 @@ async function collectDocumentedOperations(
   return operations;
 }
 
-function compareOperations(
-  mountedOperations: readonly string[],
-  documentedOperations: ReadonlySet<string>,
-) {
-  const mountedSet = new Set(mountedOperations);
-  return {
-    missing: mountedOperations.filter(
-      (operation) => !documentedOperations.has(operation),
-    ),
-    stale: [...documentedOperations]
-      .filter((operation) => !mountedSet.has(operation))
-      .sort(),
-  };
-}
-
 test('OpenAPI and mounted backend routes contain the same operations', async () => {
   const [mountedOperations, openApiSource] = await Promise.all([
     collectMountedOperations(),
@@ -138,23 +123,7 @@ test('OpenAPI and mounted backend routes contain the same operations', async () 
   ]);
   const documentedOperations = await collectDocumentedOperations(openApiSource);
 
-  assert.deepEqual(compareOperations(mountedOperations, documentedOperations), {
-    missing: [],
-    stale: [],
-  });
-});
-
-test('operation comparison reports an extra documented operation', () => {
-  const mountedOperations = ['GET /api/v1/health'];
-  const documentedOperations = new Set([
-    'GET /api/v1/health',
-    'POST /api/v1/stale',
-  ]);
-
-  assert.deepEqual(compareOperations(mountedOperations, documentedOperations), {
-    missing: [],
-    stale: ['POST /api/v1/stale'],
-  });
+  assert.deepEqual([...documentedOperations].sort(), mountedOperations);
 });
 
 test('OpenAPI reflects security-sensitive runtime contract details', async () => {
@@ -205,19 +174,4 @@ test('OpenAPI reflects security-sensitive runtime contract details', async () =>
   assert.match(submissionRequest, /additionalProperties: false/);
   assert.match(submissionRequest, /required: \[payload\]/);
   assert.doesNotMatch(gradeRequest, /graderId:/);
-});
-
-test('root package exposes deterministic OpenAPI validation', async () => {
-  const packageSource = await readFile(
-    path.join(repositoryRoot, 'package.json'),
-    'utf8',
-  );
-  const packageJson = JSON.parse(packageSource) as {
-    scripts?: Record<string, string>;
-  };
-
-  assert.equal(
-    packageJson.scripts?.['openapi:validate'],
-    'redocly lint --extends=spec docs/openapi/openapi.yaml',
-  );
 });

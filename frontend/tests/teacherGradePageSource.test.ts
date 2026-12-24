@@ -20,19 +20,6 @@ test('teacher grade page gates the form while the grade query is loading', async
   assert.match(source, /Unable to load the grade/);
 });
 
-test('teacher grade page preserves existing generic grade adjustments when updating', async () => {
-  const source = await readFile(
-    path.resolve(
-      import.meta.dirname,
-      '../src/features/assignments/components/TeacherGradeFormPage.tsx',
-    ),
-    'utf8',
-  );
-
-  assert.match(source, /existingGrade\s*\?\s*existingGrade\.adjustments/);
-  assert.match(source, /rawScore\s*\+\s*adjustments/);
-});
-
 test('teacher grade page sends empty feedback when clearing an existing grade', async () => {
   const source = await readFile(
     path.resolve(

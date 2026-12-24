@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-24 CI runtime** Removed 23 redundant checks, including assertions about workflow and test source. Each supplemental demo fixture still exercises the npm and direct entrypoints. Review restored four focused unit checks for owner commands, seed shutdown, transaction locking and migration modes, plus a rollback-only PostgreSQL check for NCE lesson replay. The owner launcher test now checks that the child receives no implicit demo confirmation. The two suites now build the server and migrate PostgreSQL on independent runners. Database test files still run serially to avoid lock conflicts. Each suite caches the dependencies it installs. PostgreSQL startup failures retain logs through diagnosis. All 86 migrations, both schema comparisons, role and integrity probes, lint and build passed. Updating the mysql2 override to 3.25.0 cleared the high-severity audit gate with Prisma unchanged at 7.9.0.
+
 - **2026-12-15** Removed README assertions from database tests. The role, migration, seed and runbook checks remain. All 1,221 backend tests passed across local runs without the READMEs. The environment defaults ran separately and two database test files passed when rerun serially after parallel timeouts.
 
 - **2026-12-11 CI dependency advisory repair:** Updated locked backend dependencies `body-parser` (2.3.0 -> 2.4.0), `cross-spawn` (7.0.6 -> 7.1.2), `vite` (8.0.16 -> 8.4.2), `zod` (4.4.3 -> 4.6.7), and added an `effect` override (`3.22.6`, from `3.20.0`) in `backend/package.json` to keep Prisma at `7.9.0` while clearing the `effect` ReDoS advisory. Clean locked install, `npm audit --audit-level=high` (0 high/critical; 12 moderate remain), lint, build, `prisma:validate`, OpenAPI validation, and 1,132 available tests (90 skipped) pass.
@@ -285,6 +287,8 @@ and
 - **Archived milestone:** PR-40 introduced the NCE content schema and `seed:nce-content`; full details remain in the backend archive.
 
 ## Frontend
+
+- **2026-12-24 CI runtime** Removed 29 redundant checks and consolidated five small suites. Review added a rendered loading announcement check and assertions for empty exercise answers. ESLint now checks browser auth and legacy storage access. The OpenAPI test compares the complete operation lists directly. The component job keeps two isolated workers. The workflow runs all three dependency audits alongside the test jobs. Updating parse5 to 8.1.1 cleared the frontend high-severity audit gate. The initial split at ec3624d7 took 84, 104 and 263 seconds on GitHub Actions (104-second median, 150.3-second mean, 216-second baseline median). The PR run spent 190 seconds downloading Ubuntu packages. Both browser jobs now install system packages only if the headless shell cannot launch. The target remains 108 seconds.
 
 - **2026-12-15** The real-backend browser step now uses the public demo password directly. All 14 focused workflow and script tests and 11 seeded browser tests passed without the READMEs.
 

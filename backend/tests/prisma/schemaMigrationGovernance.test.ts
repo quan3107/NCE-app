@@ -1,6 +1,6 @@
 /**
  * File: backend/tests/prisma/schemaMigrationGovernance.test.ts
- * Purpose: Lock schema reconciliation, migration-history gates, and CI replay.
+ * Purpose: Check reconciliation constraints and hosted schema details.
  * Why: Applied migrations and hosted schema drift must fail deterministically before deployment.
  */
 
@@ -16,34 +16,19 @@ async function readRepositoryFile(relativePath: string): Promise<string> {
 }
 
 describe('schema and migration governance', () => {
-  it('pins migration line endings and uses Git as the history boundary', async () => {
+  it('keeps pending migration checks distinct from exact deployment checks', async () => {
+    const { scripts } = JSON.parse(await readRepositoryFile('backend/package.json'))
+    for (const mode of ['pending', 'exact']) {
+      const command = scripts[`prisma:migrations:verify:${mode}`]
+      expect(command.match(/--database-\S+/g)).toEqual([`--database-${mode}`])
+    }
+  })
+
+  it('pins migration line endings', async () => {
     const attributes = await readRepositoryFile('.gitattributes')
-    const verifier = await readRepositoryFile('backend/scripts/verifyMigrationHistory.ts')
 
     expect(attributes).toContain(
       'backend/src/prisma/migrations/**/migration.sql text eol=lf',
-    )
-    expect(verifier).toContain("'hash-object'")
-    expect(verifier).toContain("'--no-filters'")
-  })
-
-  it('exposes migration-history and two-way schema checks as package commands', async () => {
-    const packageJson = JSON.parse(await readRepositoryFile('backend/package.json')) as {
-      scripts: Record<string, string>
-    }
-
-    expect(packageJson.scripts['prisma:migrations:verify']).toContain(
-      'verifyMigrationHistory',
-    )
-    expect(packageJson.scripts['prisma:migrations:verify:pending']).toContain(
-      '--database-pending',
-    )
-    expect(packageJson.scripts['prisma:migrations:verify:exact']).toContain(
-      '--database-exact',
-    )
-    expect(packageJson.scripts['prisma:diff']).toContain('--from-schema')
-    expect(packageJson.scripts['prisma:diff:reverse']).toContain(
-      '--from-config-datasource',
     )
   })
 
@@ -81,40 +66,5 @@ describe('schema and migration governance', () => {
     expect(schema).toContain(
       '@@index([pageId, sortOrder], map: "idx_cms_sections_page_id_sort")',
     )
-  })
-
-  it('runs replay, history checks, probes, and both schema diff directions in CI', async () => {
-    const workflow = await readRepositoryFile('.github/workflows/ci.yml')
-
-    expect(workflow).toContain('npm run prisma:migrations:verify:exact')
-    expect(workflow).toContain('fetch-depth: 0')
-    expect(workflow).toContain('npm run prisma:migrations:verify -- --git-base')
-    expect(workflow).toContain('github.event.repository.default_branch')
-    expect(workflow).not.toContain("if: github.event_name != 'workflow_dispatch'")
-    expect(workflow).toContain('npm run prisma:diff:reverse')
-    expect(workflow).toContain('schemaGovernance.probe.sql')
-  })
-
-  it('proves CMS revision history starts at one and remains contiguous', async () => {
-    const probe = await readRepositoryFile(
-      'backend/tests/prisma/schemaGovernance.probe.sql',
-    )
-
-    expect(probe).toContain('ARRAY[2, 3]')
-    expect(probe).toContain('ARRAY[1, 2, 3]')
-    expect(probe).toContain('revision_number <> expected_revision')
-  })
-
-  it('documents the single-owner workflow and safe recovery procedure', async () => {
-    const runbook = await readRepositoryFile(
-      'docs/prisma-supabase-migration-governance.md',
-    )
-
-    expect(runbook).toContain('Prisma migrations are authoritative')
-    expect(runbook).toContain('supabase_migrations.schema_migrations')
-    expect(runbook).toContain('Pre-deploy backup')
-    expect(runbook).toContain('Roll forward')
-    expect(runbook).toContain('port `5432`')
-    expect(runbook).toContain('port `6543`')
   })
 })

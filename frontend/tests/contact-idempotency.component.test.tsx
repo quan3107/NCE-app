@@ -1,11 +1,11 @@
 /**
  * Location: tests/contact-idempotency.component.test.tsx
- * Purpose: Define retry identity across multiple unresolved contact payloads.
+ * Purpose: Verify contact submission ordering, retry identity and preparation failures.
  * Why: Lost responses must not create duplicates when a user switches between drafts.
  */
 import assert from 'node:assert/strict';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, test, vi } from 'vitest';
 
@@ -52,10 +52,10 @@ function fillContactForm(subject: string) {
   });
 }
 
-test('reuses each unresolved key after switching from payload A to B and back', async () => {
-  const bodies: Array<Record<string, string>> = [];
-  let attempt = 0;
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+function mockContactRequests(
+  submit: (body: Record<string, string>) => Promise<Response>,
+) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
     if (url.endsWith('/api/v1/cms/contact-page-content')) {
       return new Response(JSON.stringify(contactContent), {
@@ -63,15 +63,91 @@ test('reuses each unresolved key after switching from payload A to B and back', 
       });
     }
     if (url.endsWith('/api/v1/contact') && init?.method === 'POST') {
-      bodies.push(JSON.parse(String(init.body)) as Record<string, string>);
-      attempt += 1;
-      if (attempt < 3) throw new TypeError('response lost');
-      return new Response(JSON.stringify({ accepted: true }), {
-        status: 202,
+      return submit(JSON.parse(String(init.body)) as Record<string, string>);
+    }
+    throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${url}`);
+  });
+}
+
+test('serializes key preparation and lets only the active draft reset', async () => {
+  const digestResolvers: Array<(value: ArrayBuffer) => void> = [];
+  vi.spyOn(globalThis.crypto.subtle, 'digest').mockImplementation(
+    () => new Promise<ArrayBuffer>((resolve) => digestResolvers.push(resolve)),
+  );
+  const postedSubjects: string[] = [];
+  mockContactRequests(async (body) => {
+    postedSubjects.push(body.subject ?? '');
+    if (body.subject === 'Draft B') {
+      return new Response(JSON.stringify({ message: 'Draft B failed.' }), {
+        status: 500,
         headers: { 'content-type': 'application/json' },
       });
     }
-    throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${url}`);
+    return new Response(JSON.stringify({ accepted: true }), {
+      status: 202,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
+
+  renderContact();
+  await screen.findByRole('heading', { name: 'Contact us' });
+  fillContactForm('Draft A');
+  const submitButton = screen.getByRole('button', { name: 'Send message' });
+
+  act(() => {
+    fireEvent.click(submitButton);
+    fireEvent.change(screen.getByLabelText('Subject'), {
+      target: { value: 'Draft B' },
+    });
+    fireEvent.click(submitButton);
+  });
+
+  await waitFor(() => assert.equal(digestResolvers.length, 1));
+  assert.ok(screen.getByRole('button', { name: 'Sending…' }).matches(':disabled'));
+  digestResolvers[0]?.(new Uint8Array([1]).buffer);
+
+  await waitFor(() => assert.equal(digestResolvers.length, 2));
+  assert.equal((screen.getByLabelText('Subject') as HTMLInputElement).value, 'Draft B');
+  digestResolvers[1]?.(new Uint8Array([2]).buffer);
+
+  assert.ok(await screen.findByRole('alert'));
+  assert.deepEqual(postedSubjects, ['Draft A', 'Draft B']);
+  assert.equal((screen.getByLabelText('Subject') as HTMLInputElement).value, 'Draft B');
+});
+
+test.each([
+  ['crypto.subtle', (crypto: Crypto) => ({ randomUUID: crypto.randomUUID })],
+  ['crypto.randomUUID', (crypto: Crypto) => ({ subtle: crypto.subtle })],
+])('surfaces missing %s without posting', async (_case, availableCrypto) => {
+  const browserCrypto = globalThis.crypto;
+  vi.stubGlobal('crypto', availableCrypto(browserCrypto));
+  let postCount = 0;
+  mockContactRequests(async () => {
+    postCount += 1;
+    return new Response(JSON.stringify({ accepted: true }), { status: 202 });
+  });
+
+  renderContact();
+  await screen.findByRole('heading', { name: 'Contact us' });
+  fillContactForm('Course access');
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+  assert.ok(await screen.findByText(/unable to prepare your message/i));
+  assert.equal(postCount, 0);
+  assert.ok(screen.getByRole('button', { name: 'Send message' }).matches(':enabled'));
+});
+
+test('reuses each unresolved key after switching from payload A to B and back', async () => {
+  const bodies: Array<Record<string, string>> = [];
+  let attempt = 0;
+  mockContactRequests(async (body) => {
+    bodies.push(body);
+    attempt += 1;
+    if (attempt < 3) throw new TypeError('response lost');
+    return new Response(JSON.stringify({ accepted: true }), {
+      status: 202,
+      headers: { 'content-type': 'application/json' },
+    });
   });
 
   renderContact();
@@ -101,23 +177,14 @@ test('reuses each unresolved key after switching from payload A to B and back', 
 test('reuses an unresolved key after a lost response and route remount', async () => {
   const bodies: Array<Record<string, string>> = [];
   let attempt = 0;
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = String(input);
-    if (url.endsWith('/api/v1/cms/contact-page-content')) {
-      return new Response(JSON.stringify(contactContent), {
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-    if (url.endsWith('/api/v1/contact') && init?.method === 'POST') {
-      bodies.push(JSON.parse(String(init.body)) as Record<string, string>);
-      attempt += 1;
-      if (attempt === 1) throw new TypeError('response lost');
-      return new Response(JSON.stringify({ accepted: true }), {
-        status: 202,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-    throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${url}`);
+  mockContactRequests(async (body) => {
+    bodies.push(body);
+    attempt += 1;
+    if (attempt === 1) throw new TypeError('response lost');
+    return new Response(JSON.stringify({ accepted: true }), {
+      status: 202,
+      headers: { 'content-type': 'application/json' },
+    });
   });
 
   const firstView = renderContact();
