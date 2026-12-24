@@ -144,8 +144,13 @@ jobs:
         run: npx vitest run --exclude '**/*.database.test.ts'
 
   integration:
-    name: Backend build, database checks, and seeded browser tests
+    name: Backend build and ${{ matrix.suite }} tests
     runs-on: ubuntu-latest
+    # Both suites boot the compiled server and mutate the database.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [database, browser]
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://nce_runtime:nce_runtime@localhost:5432/nce_test
@@ -177,23 +182,29 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
 
-      - name: Start PostgreSQL, build backend and prepare Chromium in parallel
+      - name: Start PostgreSQL and prepare the test environment
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           docker run --detach --rm --name nce-postgres \
             --publish 127.0.0.1:5432:5432 \
             -e POSTGRES_DB=nce_test -e POSTGRES_USER=nce -e POSTGRES_PASSWORD=nce \
             postgres:17 &
           postgres_pid=$!
-          (
-            cd frontend
-            npm ci --ignore-scripts --prefer-offline --no-audit
-            npx playwright install --with-deps --only-shell chromium
-          ) &
-          browser_pid=$!
+          if [[ "$SUITE" == browser ]]; then
+            (
+              cd frontend
+              npm ci --ignore-scripts --prefer-offline --no-audit
+              npx playwright install --with-deps --only-shell chromium
+            ) &
+            browser_pid=$!
+          fi
           cd backend
           npm ci --ignore-scripts --prefer-offline --no-audit
           npm run build
-          wait "$browser_pid"
+          if [[ "$SUITE" == browser ]]; then
+            wait "$browser_pid"
+          fi
           wait "$postgres_pid"
 
       - name: Wait for PostgreSQL to accept TCP connections
@@ -284,26 +295,35 @@ jobs:
         working-directory: backend
 
       - name: Verify exact deployed migration history
+        if: matrix.suite == 'database'
         run: npm run prisma:migrations:verify:exact
         working-directory: backend
 
       - name: Reject edits to existing migration history
+        if: matrix.suite == 'database'
         run: >-
           npm run prisma:migrations:verify -- --git-base
           "${{ github.event.pull_request.base.sha || github.event.before || format('origin/{0}', github.event.repository.default_branch) }}"
         working-directory: backend
 
       - name: Compare replayed schema to Prisma in both directions
+        if: matrix.suite == 'database'
         run: |
-          npm run prisma:diff
+          npm run prisma:diff &
+          diff_pid=$!
           npm run prisma:diff:reverse
+          wait "$diff_pid"
         working-directory: backend
 
-      - name: Verify non-superuser runtime role boundary
+      - name: Clear migration role default
         run: |
           docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             -c 'ALTER ROLE postgres RESET app.current_user_role;'
+
+      - name: Verify non-superuser runtime role boundary
+        if: matrix.suite == 'database'
+        run: |
           docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
@@ -410,18 +430,13 @@ jobs:
         working-directory: backend
 
       - name: Verify replayed schema and CMS integrity
+        if: matrix.suite == 'database'
         run: |
           docker exec -i nce-postgres \
             psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/schemaGovernance.probe.sql
           docker exec -i nce-postgres psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/adminAnalytics.probe.sql
-
-      - name: Copy the verified database for browser fixtures
-        run: |
-          docker exec -i nce-postgres \
-            psql -U nce -d postgres -v ON_ERROR_STOP=1 \
-            -c 'CREATE DATABASE nce_browser TEMPLATE nce_test'
 
       - name: Generate runtime JWT signing keys
         run: |
@@ -432,29 +447,25 @@ jobs:
             -out tests/runtime/generated-jwt-public.pem
         working-directory: backend
 
-      - name: Test PostgreSQL and seeded real-backend browser sessions
-        run: |
-          # Database files take table locks and install triggers on nce_test.
-          (
-            cd backend
-            RUN_REFERENCE_BOOTSTRAP_ENTRYPOINT_TEST=true \
-              npx vitest run .database.test.ts --no-file-parallelism
-          ) &
-          database_pid=$!
+      - name: Test PostgreSQL
+        if: matrix.suite == 'database'
+        working-directory: backend
+        env:
+          RUN_REFERENCE_BOOTSTRAP_ENTRYPOINT_TEST: "true"
+        # These files take table locks and install triggers.
+        run: npx vitest run .database.test.ts --no-file-parallelism
 
-          # Demo seeds reset data. Only the browser copy should see those writes.
-          export DATABASE_URL="${DATABASE_URL%/*}/nce_browser"
-          export JOB_DATABASE_URL="${JOB_DATABASE_URL%/*}/nce_browser"
-          export DIRECT_URL="${DIRECT_URL%/*}/nce_browser"
+      - name: Test seeded real-backend browser sessions
+        if: matrix.suite == 'browser'
+        run: |
           npm --prefix backend run seed:reference
           npm --prefix backend run seed:demo
           npm --prefix backend run seed:demo:nce-content
           unset DIRECT_URL DEMO_SEED_CONFIRM_DATABASE
           cd frontend
           npm run e2e -- --workers=2
-          wait "$database_pid"
         env:
-          DEMO_SEED_CONFIRM_DATABASE: nce_browser
+          DEMO_SEED_CONFIRM_DATABASE: nce_test
           PLAYWRIGHT_BACKEND_COMMAND: npm start
           # Public demo fixture from backend/src/prisma/seed.ts for the disposable CI database.
           PLAYWRIGHT_TEST_PASSWORD: 'Passw0rd!'
