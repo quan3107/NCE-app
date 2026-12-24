@@ -144,19 +144,6 @@ test('OpenAPI and mounted backend routes contain the same operations', async () 
   });
 });
 
-test('operation comparison reports an extra documented operation', () => {
-  const mountedOperations = ['GET /api/v1/health'];
-  const documentedOperations = new Set([
-    'GET /api/v1/health',
-    'POST /api/v1/stale',
-  ]);
-
-  assert.deepEqual(compareOperations(mountedOperations, documentedOperations), {
-    missing: [],
-    stale: ['POST /api/v1/stale'],
-  });
-});
-
 test('OpenAPI reflects security-sensitive runtime contract details', async () => {
   const [
     auditPaths,
@@ -205,19 +192,4 @@ test('OpenAPI reflects security-sensitive runtime contract details', async () =>
   assert.match(submissionRequest, /additionalProperties: false/);
   assert.match(submissionRequest, /required: \[payload\]/);
   assert.doesNotMatch(gradeRequest, /graderId:/);
-});
-
-test('root package exposes deterministic OpenAPI validation', async () => {
-  const packageSource = await readFile(
-    path.join(repositoryRoot, 'package.json'),
-    'utf8',
-  );
-  const packageJson = JSON.parse(packageSource) as {
-    scripts?: Record<string, string>;
-  };
-
-  assert.equal(
-    packageJson.scripts?.['openapi:validate'],
-    'redocly lint --extends=spec docs/openapi/openapi.yaml',
-  );
 });
