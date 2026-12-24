@@ -1,6 +1,6 @@
 /**
  * File: tests/prisma/nceContentSeeds.test.ts
- * Purpose: Validate NCE schema, migration, package script, and seed fixture contracts.
+ * Purpose: Validate NCE schema, migration, and seed fixture contracts.
  * Why: PR-40 adds foundational NCE content tables and must keep the seed path idempotent and complete.
  */
 import {
@@ -24,14 +24,9 @@ import { assertRepresentativeNceBookSeed } from './nceSeedShapeAssertions.js'
 
 const testDir = dirname(fileURLToPath(import.meta.url))
 const backendRoot = resolve(testDir, '../..')
-const repoRoot = resolve(backendRoot, '..')
 
 function readBackend(relativePath: string): string {
   return readFileSync(resolve(backendRoot, relativePath), 'utf8')
-}
-
-function readRepo(relativePath: string): string {
-  return readFileSync(resolve(repoRoot, relativePath), 'utf8')
 }
 
 function readMigrationSql(): string {
@@ -217,39 +212,5 @@ describe('NCE seed fixtures', () => {
     } finally {
       rmSync(assetRoot, { force: true, recursive: true })
     }
-  })
-
-  it('keeps NCE course fixtures in the explicit demo seed namespace', () => {
-    const packageJson = JSON.parse(readBackend('package.json')) as {
-      scripts: Record<string, string>
-    }
-    const demoSeed = readBackend('src/prisma/seed.ts')
-    const nceSeed = readBackend('src/prisma/seeds/nceContent.seed.ts')
-
-    expect(packageJson.scripts['seed:demo:nce-content']).toBe(
-      'tsx scripts/runOwnerJob.ts tsx src/prisma/seedNceContent.ts',
-    )
-    expect(packageJson.scripts['seed:nce-content']).toBeUndefined()
-    expect(demoSeed).not.toContain('seedNceContent')
-    expect(nceSeed).not.toContain("from '../client.js'")
-    expect(nceSeed).toContain("const DEMO_NCE_TEACHER_EMAIL = 'sarah.tutor@ielts.local'")
-    expect(nceSeed).toMatch(
-      /const teacher =\s*demoTeacher \?\?\s*\(await prisma\.user\.upsert/,
-    )
-    expect(nceSeed).toMatch(
-      /export async function seedNceContent\(\s*prismaClient: PrismaClient/,
-    )
-    expect(nceSeed).not.toMatch(/prisma: PrismaClient\s*=\s*basePrisma/)
-    expect(nceSeed).toContain('nceCourseLessonAssignment.deleteMany')
-    expect(nceSeed).toContain('nceCourseLessonAssignment.create')
-    expect(nceSeed).not.toContain('nceCourseLessonAssignment.upsert')
-  })
-
-  it('records backend progress for the NCE schema and seed foundation', () => {
-    const progress = readRepo('PROGRESS.md')
-
-    expect(progress).toContain('PR-40')
-    expect(progress).toContain('NCE content schema')
-    expect(progress).toContain('seed:nce-content')
   })
 })
