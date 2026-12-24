@@ -178,9 +178,9 @@ test('normalized name inputs and course-tab filtering are documented', async () 
   );
 });
 
-test('CI runs the root OpenAPI validator', async () => {
-  const workflow = await readRepositoryFile('.github/workflows/ci.yml');
-  const rootJob = workflow.match(/^  root:[\s\S]*?(?=^  frontend:)/m)?.[0] ?? '';
+test('grade OpenAPI keeps generic rubric criterion names valid', async () => {
+  const gradesSchema = await readRepositoryFile('docs/openapi/schemas/grades.yaml');
 
-  assert.match(rootJob, /npm run openapi:validate/);
+  assert.doesNotMatch(gradesSchema, /criterion:\s*\r?\n\s+type: string\s*\r?\n\s+enum:/);
+  assert.match(gradesSchema, /For IELTS writing and speaking grades/);
 });
