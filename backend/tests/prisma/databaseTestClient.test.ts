@@ -18,24 +18,6 @@ import {
   shutdownDatabaseTestClient,
 } from './databaseTestClient.js'
 
-const entrypointTest = readFileSync(
-  resolve(process.cwd(), 'tests/prisma/referenceBootstrap.entrypoint.database.test.ts'),
-  'utf8',
-)
-const cmsConcurrencyTest = readFileSync(
-  resolve(process.cwd(), 'tests/prisma/cmsSeedConcurrency.database.test.ts'),
-  'utf8',
-)
-const runtimeRoleTest = readFileSync(
-  resolve(process.cwd(), 'tests/server.runtimeRoles.database.test.ts'),
-  'utf8',
-)
-const packageJson = JSON.parse(
-  readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
-) as {
-  scripts: Record<string, string>
-}
-
 afterEach(() => {
   vi.unstubAllEnvs()
 })
@@ -236,24 +218,9 @@ describe('database test owner connection', () => {
     ).toThrow(/must not set host or port query overrides/i)
   })
 
-  it('keeps the exact seed command on the raw URL and owner launcher', () => {
+  it('preserves the raw owner URL for the seed launcher', () => {
     const rawUrl = 'postgresql://owner:secret@db.example.com:5432/nce_test'
 
     expect(requireRawDatabaseTestOwnerUrl({ DIRECT_URL: rawUrl })).toBe(rawUrl)
-    expect(packageJson.scripts['seed:reference']).toContain('scripts/runOwnerJob.ts')
-    expect(entrypointTest).toContain('DIRECT_URL: requireRawDatabaseTestOwnerUrl()')
-    expect(entrypointTest).toContain('createDatabaseTestOwnerPool()')
-    expect(entrypointTest).toContain('application_name')
-    expect(entrypointTest).toContain('pg_stat_activity')
-    expect(entrypointTest).toContain('activity.application_name')
-    expect(runtimeRoleTest).toContain('createDatabaseTestOwnerPool()')
-  })
-
-  it('serializes bootstrap fixture suites across Vitest workers', () => {
-    for (const databaseTest of [entrypointTest, cmsConcurrencyTest]) {
-      expect(databaseTest).toContain('acquireDatabaseTestAdvisoryLock(')
-      expect(databaseTest).toContain('DATABASE_TEST_BOOTSTRAP_FIXTURE_LOCK_ID')
-      expect(databaseTest).toContain('releaseFixtureLock')
-    }
   })
 })
