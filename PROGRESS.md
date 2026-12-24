@@ -13,7 +13,7 @@ and
 
 ## Backend
 
-- **2026-12-24 CI runtime** Removed 23 redundant checks, including assertions about workflow and test source. Each supplemental demo fixture still exercises the npm and direct entrypoints. All 1,105 unit tests and 93 PostgreSQL tests passed locally. The combined database and browser job finished last in a 111-second GitHub Actions run. The two suites now build the server and migrate PostgreSQL on independent runners. Database test files still run serially to avoid lock conflicts. All 86 migrations, both schema comparisons, role and integrity probes, lint and build passed. Updating the mysql2 override to 3.25.0 cleared the high-severity audit gate with Prisma unchanged at 7.9.0.
+- **2026-12-24 CI runtime** Removed 23 redundant checks, including assertions about workflow and test source. Each supplemental demo fixture still exercises the npm and direct entrypoints. Review restored four focused unit checks for owner commands, seed shutdown, transaction locking and migration modes, plus a rollback-only PostgreSQL check for NCE lesson replay. The owner launcher test now checks that the child receives no implicit demo confirmation. The two suites now build the server and migrate PostgreSQL on independent runners. Database test files still run serially to avoid lock conflicts. Each suite caches the dependencies it installs. PostgreSQL startup failures retain logs through diagnosis. All 86 migrations, both schema comparisons, role and integrity probes, lint and build passed. Updating the mysql2 override to 3.25.0 cleared the high-severity audit gate with Prisma unchanged at 7.9.0.
 
 - **2026-12-15** Removed README assertions from database tests. The role, migration, seed and runbook checks remain. All 1,221 backend tests passed across local runs without the READMEs. The environment defaults ran separately and two database test files passed when rerun serially after parallel timeouts.
 
@@ -288,7 +288,7 @@ and
 
 ## Frontend
 
-- **2026-12-24 CI runtime** Removed 29 redundant checks and consolidated five small suites. All 242 Node tests, 275 rendered component tests and 34 browser tests passed locally, along with lint, typecheck, build and OpenAPI validation. The component job keeps two isolated workers. The workflow runs all three dependency audits alongside the test jobs. Updating parse5 to 8.1.1 cleared the frontend high-severity audit gate. The longest local job took 67 seconds with warm caches. The GitHub Actions target is 108 seconds, down from a 216-second median.
+- **2026-12-24 CI runtime** Removed 29 redundant checks and consolidated five small suites. Review added a rendered loading announcement check and assertions for empty exercise answers. ESLint now checks browser auth and legacy storage access. The OpenAPI test compares the complete operation lists directly. The component job keeps two isolated workers. The workflow runs all three dependency audits alongside the test jobs. Updating parse5 to 8.1.1 cleared the frontend high-severity audit gate. The initial split at ec3624d7 took 84, 104 and 263 seconds on GitHub Actions (104-second median, 150.3-second mean, 216-second baseline median). The PR run spent 190 seconds downloading Ubuntu packages. Both browser jobs now install system packages only if the headless shell cannot launch. The target remains 108 seconds.
 
 - **2026-12-15** The real-backend browser step now uses the public demo password directly. All 14 focused workflow and script tests and 11 seeded browser tests passed without the READMEs.
 
