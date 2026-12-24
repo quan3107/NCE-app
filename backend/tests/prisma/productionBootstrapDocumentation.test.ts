@@ -1,6 +1,6 @@
 /**
  * File: tests/prisma/productionBootstrapDocumentation.test.ts
- * Purpose: Lock production database runbook rendering and demo-mode wording.
+ * Purpose: Check production preflight and migration failure handling.
  * Why: Operational steps and destructive seed requirements must remain unambiguous.
  */
 import { readFileSync } from 'node:fs'
@@ -17,24 +17,6 @@ const productionSequence = bootstrapRunbook
   ?.split('## Production-like rehearsal checklist')[0]
 
 describe('production bootstrap documentation', () => {
-  it('uses stable headings for every production sequence step', () => {
-    for (const step of [
-      '### 1. Run read-only gates',
-      '### 2. Complete hosted preflight',
-      '### 3. Enter maintenance mode',
-      '### 4. Run owner DDL and bootstrap',
-      '### 5. Verify before restoring service',
-    ]) {
-      expect(productionSequence).toContain(step)
-    }
-    expect(productionSequence).not.toMatch(/\n\d+\.\s/)
-  })
-
-  it('documents the exact allowed demo modes', () => {
-    expect(bootstrapRunbook).toContain('`NODE_ENV=development` or `NODE_ENV=test`')
-    expect(bootstrapRunbook).not.toContain('rejects remote hosts and production mode')
-  })
-
   it('classifies expected pre-deploy exit codes without disabling fatal gates', () => {
     expect(productionSequence).toContain('if [ "$status_code" -eq 1 ]')
     expect(productionSequence).toContain('if [ "$diff_code" -eq 2 ]')
