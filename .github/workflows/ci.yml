@@ -26,7 +26,7 @@ env:
 
 jobs:
   root:
-    name: Root install and audit
+    name: Dependency audits and OpenAPI
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -39,14 +39,25 @@ jobs:
           cache: npm
 
       - name: Install root dependencies
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
 
-      - name: Audit root dependencies and validate OpenAPI
-        run: npm audit --audit-level=high && npm run openapi:validate
+      - name: Audit all three lockfiles and validate OpenAPI
+        run: |
+          npm --prefix frontend audit --audit-level=high &
+          frontend_pid=$!
+          npm --prefix backend audit --audit-level=high &
+          backend_pid=$!
+          npm audit --audit-level=high
+          npm run openapi:validate
+          wait "$frontend_pid"
+          wait "$backend_pid"
 
   frontend:
     name: Frontend install, lint, test, and build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -59,47 +70,81 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
-        working-directory: frontend
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
 
-      - name: Audit frontend dependencies
-        run: npm audit --audit-level=high
-        working-directory: frontend
-
-      - name: Install frontend browser dependencies
-        run: npx playwright install --with-deps chromium
-        working-directory: frontend
-
-      - name: Lint frontend
-        run: npm run lint
-        working-directory: frontend
-
-      - name: Typecheck frontend
-        run: npm run typecheck
-        working-directory: frontend
+      - name: Lint and typecheck while preparing Chromium
+        run: |
+          npx playwright install --with-deps --only-shell chromium &
+          browser_pid=$!
+          npm run lint &
+          lint_pid=$!
+          npm run typecheck
+          wait "$lint_pid"
+          wait "$browser_pid"
 
       - name: Test frontend with coverage
         run: npm run test:coverage
-        working-directory: frontend
-
-      - name: Test frontend components
-        run: npm run test:components
-        working-directory: frontend
 
       - name: Build frontend
         run: npm run build
-        working-directory: frontend
 
       - name: Test mocked frontend classroom workflow
         run: npm run e2e:mocked
-        working-directory: frontend
 
       - name: Test synthetic frontend auth races
         run: npm run e2e:synthetic
+
+  components:
+    name: Frontend component tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Test frontend components
+        run: npm run test:components
 
   backend:
-    name: Backend install, audit, lint, build, and test
+    name: Backend lint and unit tests
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Generate backend Prisma client
+        run: npm run prisma:generate
+
+      - name: Lint backend
+        run: npm run lint
+
+      # The integration job runs the complementary set after migration replay.
+      - name: Test backend units
+        run: npx vitest run --exclude '**/*.database.test.ts'
+
+  integration:
+    name: Backend build, database checks, and seeded browser tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -111,10 +156,10 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U nce -d nce_test"
-          --health-interval 10s
+          --health-cmd "pg_isready -h 127.0.0.1 -U nce -d nce_test"
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://nce_runtime:nce_runtime@localhost:5432/nce_test
@@ -142,19 +187,22 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
-      - name: Install backend dependencies
-        run: npm ci --ignore-scripts
-        working-directory: backend
-
-      - name: Audit backend dependencies
-        run: npm audit --audit-level=high
-        working-directory: backend
-
-      - name: Generate backend Prisma client
-        run: npm run prisma:generate
-        working-directory: backend
+      - name: Build backend and prepare Chromium in parallel
+        run: |
+          (
+            cd frontend
+            npm ci --ignore-scripts --prefer-offline --no-audit
+            npx playwright install --with-deps --only-shell chromium
+          ) &
+          browser_pid=$!
+          cd backend
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run build
+          wait "$browser_pid"
 
       - name: Create backend database roles
         run: |
@@ -369,17 +417,11 @@ jobs:
           docker exec -i "${{ job.services.postgres.id }}" psql -U nce -d nce_test -v ON_ERROR_STOP=1 \
             < backend/tests/prisma/adminAnalytics.probe.sql
 
-      - name: Lint backend
-        run: npm run lint
-        working-directory: backend
-
-      - name: Build backend
-        run: npx tsc --project tsconfig.json
-        working-directory: backend
-
-      - name: Test backend
-        run: npm test
-        working-directory: backend
+      - name: Copy the verified database for browser fixtures
+        run: |
+          docker exec -i "${{ job.services.postgres.id }}" \
+            psql -U nce -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE DATABASE nce_browser TEMPLATE nce_test'
 
       - name: Generate runtime JWT signing keys
         run: |
@@ -390,24 +432,29 @@ jobs:
             -out tests/runtime/generated-jwt-public.pem
         working-directory: backend
 
-      - name: Seed real-backend browser accounts
+      - name: Test PostgreSQL and seeded real-backend browser sessions
         run: |
-          npm run seed:demo
-          npm run seed:demo:nce-content
-        working-directory: backend
-        env:
-          DEMO_SEED_CONFIRM_DATABASE: nce_test
+          # Database files take table locks and install triggers on nce_test.
+          (
+            cd backend
+            RUN_REFERENCE_BOOTSTRAP_ENTRYPOINT_TEST=true \
+              npx vitest run .database.test.ts --no-file-parallelism
+          ) &
+          database_pid=$!
 
-      - name: Install frontend browser dependencies
-        run: |
-          npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
-        working-directory: frontend
-
-      - name: Test seeded real-backend browser sessions
-        run: npm run e2e
-        working-directory: frontend
+          # Demo seeds reset data. Only the browser copy should see those writes.
+          export DATABASE_URL="${DATABASE_URL%/*}/nce_browser"
+          export JOB_DATABASE_URL="${JOB_DATABASE_URL%/*}/nce_browser"
+          export DIRECT_URL="${DIRECT_URL%/*}/nce_browser"
+          npm --prefix backend run seed:reference
+          npm --prefix backend run seed:demo
+          npm --prefix backend run seed:demo:nce-content
+          unset DIRECT_URL DEMO_SEED_CONFIRM_DATABASE
+          cd frontend
+          npm run e2e -- --workers=2
+          wait "$database_pid"
         env:
+          DEMO_SEED_CONFIRM_DATABASE: nce_browser
           PLAYWRIGHT_BACKEND_COMMAND: npm start
           # Public demo fixture from backend/src/prisma/seed.ts for the disposable CI database.
           PLAYWRIGHT_TEST_PASSWORD: 'Passw0rd!'
