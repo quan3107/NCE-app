@@ -16,6 +16,14 @@ async function readRepositoryFile(relativePath: string): Promise<string> {
 }
 
 describe('schema and migration governance', () => {
+  it('keeps pending migration checks distinct from exact deployment checks', async () => {
+    const { scripts } = JSON.parse(await readRepositoryFile('backend/package.json'))
+    for (const mode of ['pending', 'exact']) {
+      const command = scripts[`prisma:migrations:verify:${mode}`]
+      expect(command.match(/--database-\S+/g)).toEqual([`--database-${mode}`])
+    }
+  })
+
   it('pins migration line endings', async () => {
     const attributes = await readRepositoryFile('.gitattributes')
 
