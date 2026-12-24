@@ -4,14 +4,11 @@
  * Why: Demo fixtures must fail closed before any production-owned data can be deleted.
  */
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 import { Client } from 'pg'
 
 import { assertDemoSeedTarget } from '../../scripts/runDemoSeed.js'
-
-const tsxCli = resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs')
 
 function runDirectSeed(databaseUrl: string) {
   const environment = {
@@ -21,7 +18,7 @@ function runDirectSeed(databaseUrl: string) {
   }
   delete environment.DEMO_SEED_CONFIRM_DATABASE
 
-  return spawnSync(process.execPath, [tsxCli, 'src/prisma/seed.ts'], {
+  return spawnSync(process.execPath, ['--import', 'tsx', 'src/prisma/seed.ts'], {
     cwd: process.cwd(),
     encoding: 'utf8',
     env: environment,
