@@ -8,9 +8,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, test, vi } from 'vitest';
 import { TeacherNceLessonEditorPage } from '../src/features/nce-content/components/TeacherNceLessonEditorPage';
+import { RouteLoading } from '../src/routes/RouteLoading';
 
 vi.mock('@lib/router', () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+test('the route fallback announces loading politely', () => {
+  render(<RouteLoading />);
+  const status = screen.getByRole('status');
+  assert.equal(status.getAttribute('aria-live'), 'polite');
+  assert.match(status.textContent ?? '', /loading/i);
+});
 
 for (const failure of ['lesson', 'books', 'units', 'missing']) {
   test(`lesson editor gates ${failure} failure and recovers through Retry`, async () => {
