@@ -8,7 +8,6 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const tsxCli = resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs')
 const npmCli = process.env.npm_execpath
 if (!npmCli) throw new Error('npm_execpath is required for npm entrypoint tests.')
 const fixtureSeeds = [
@@ -28,18 +27,10 @@ const fixtureSeeds = [
     success: 'NCE content seed complete',
   },
 ] as const
-const unsafeTargets = [
-  {
-    label: 'remote',
-    databaseUrl: 'postgresql://owner:secret@127.0.0.2:1/nce_demo',
-    error: /loopback database/,
-  },
-  {
-    label: 'unconfirmed loopback',
-    databaseUrl: 'postgresql://owner:secret@127.0.0.1:1/nce_demo',
-    error: /DEMO_SEED_CONFIRM_DATABASE=nce_demo/,
-  },
-] as const
+// The shared policy suite covers both failures in detail. Exercise each fixture
+// once via the owner launcher and once directly, with no reachable database.
+const remote = 'postgresql://owner:secret@127.0.0.2:1/nce_demo'
+const unconfirmed = 'postgresql://owner:secret@127.0.0.1:1/nce_demo'
 
 function environment(databaseUrl: string, npmEntrypoint: boolean) {
   const childEnvironment = { ...process.env }
@@ -66,32 +57,32 @@ function assertFailedBeforeDatabase(
 
 describe('supplemental demo fixture seed policy', () => {
   for (const fixture of fixtureSeeds) {
-    for (const target of unsafeTargets) {
-      it(`rejects a ${target.label} target through ${fixture.command}`, () => {
-        const result = spawnSync(
-          process.execPath,
-          [npmCli, 'run', fixture.command, '--silent'],
-          {
-            cwd: process.cwd(),
-            encoding: 'utf8',
-            env: environment(target.databaseUrl, true),
-            timeout: 8_000,
-          },
-        )
-
-        assertFailedBeforeDatabase(result, target.error, fixture.success)
-      })
-
-      it(`rejects a ${target.label} target through ${fixture.source}`, () => {
-        const result = spawnSync(process.execPath, [tsxCli, fixture.source], {
-          cwd: process.cwd(),
+    it(`rejects a remote target through ${fixture.command}`, () => {
+      const result = spawnSync(
+        process.execPath,
+        [npmCli, 'run', fixture.command, '--silent'],
+        {
           encoding: 'utf8',
-          env: environment(target.databaseUrl, false),
+          env: environment(remote, true),
           timeout: 8_000,
-        })
+        },
+      )
 
-        assertFailedBeforeDatabase(result, target.error, fixture.success)
+      assertFailedBeforeDatabase(result, /loopback database/, fixture.success)
+    })
+
+    it(`rejects an unconfirmed loopback target through ${fixture.source}`, () => {
+      const result = spawnSync(process.execPath, ['--import', 'tsx', fixture.source], {
+        encoding: 'utf8',
+        env: environment(unconfirmed, false),
+        timeout: 8_000,
       })
-    }
+
+      assertFailedBeforeDatabase(
+        result,
+        /DEMO_SEED_CONFIRM_DATABASE=nce_demo/,
+        fixture.success,
+      )
+    })
   }
 })
