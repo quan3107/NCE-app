@@ -251,6 +251,33 @@ test("reloads the latest server draft when resolving a version conflict", () => 
   );
 });
 
+test("shows publish and rollback version conflicts in a clean editor", () => {
+  cmsState.publishError = Object.assign(new Error("version conflict"), {
+    status: 409,
+  });
+  cmsState.rollbackError = Object.assign(new Error("version conflict"), {
+    status: 409,
+  });
+
+  renderAdminCmsPage();
+
+  assert.ok(
+    screen.getByText(
+      "The draft changed before it could be published. Review the refreshed draft and try again.",
+    ),
+  );
+  assert.ok(
+    screen.getByText(
+      "The draft changed before the revision could be restored. Review the refreshed draft and try again.",
+    ),
+  );
+  assert.ok(
+    screen.queryByText(
+      "This draft changed on the server. Reload before saving or publishing.",
+    ) === null,
+  );
+});
+
 test("disables rollback while the selected draft is loading", () => {
   cmsState.draftLoading = true;
   renderAdminCmsPage();
