@@ -215,6 +215,7 @@ test('TeacherNceLessonEditorPage keeps add-after-remove keys unique in the saved
     fireEvent.change(exercisePrompts[1], { target: { value: 'Prompt three' } });
 
     const answerKeys = screen.getAllByLabelText('Answer Key JSON') as HTMLTextAreaElement[];
+    assert.deepEqual(JSON.parse(answerKeys[0].value).answers, []);
     fireEvent.change(answerKeys[0], { target: { value: '{"answers":["two"]}' } });
     fireEvent.change(answerKeys[1], { target: { value: '{"answers":["three"]}' } });
 
