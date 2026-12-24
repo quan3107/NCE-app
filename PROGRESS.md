@@ -13,7 +13,7 @@ and
 
 ## Backend
 
-- **2026-12-24 CI runtime** Removed 23 redundant checks, including assertions about workflow and test source. Each supplemental demo fixture still exercises the npm and direct entrypoints. All 1,105 unit tests and 93 PostgreSQL tests passed locally. The database files run serially while Playwright uses a separate copy of the migrated database. All 86 migrations, both schema comparisons, role and integrity probes, lint and build passed. Updating the mysql2 override to 3.25.0 cleared the high-severity audit gate with Prisma unchanged at 7.9.0.
+- **2026-12-24 CI runtime** Removed 23 redundant checks, including assertions about workflow and test source. Each supplemental demo fixture still exercises the npm and direct entrypoints. All 1,105 unit tests and 93 PostgreSQL tests passed locally. The combined database and browser job finished last in a 111-second GitHub Actions run. The two suites now build the server and migrate PostgreSQL on independent runners. Database test files still run serially to avoid lock conflicts. All 86 migrations, both schema comparisons, role and integrity probes, lint and build passed. Updating the mysql2 override to 3.25.0 cleared the high-severity audit gate with Prisma unchanged at 7.9.0.
 
 - **2026-12-15** Removed README assertions from database tests. The role, migration, seed and runbook checks remain. All 1,221 backend tests passed across local runs without the READMEs. The environment defaults ran separately and two database test files passed when rerun serially after parallel timeouts.
 
