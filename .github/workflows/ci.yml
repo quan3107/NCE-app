@@ -74,7 +74,7 @@ jobs:
 
       - name: Lint and typecheck while preparing Chromium
         run: |
-          npx playwright install --with-deps --only-shell chromium &
+          bash ../.github/scripts/prepare-chromium.sh &
           browser_pid=$!
           npm run lint &
           lint_pid=$!
@@ -150,12 +150,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [database, browser]
+        include:
+          - suite: database
+            lockfiles: backend/package-lock.json
+          - suite: browser
+            lockfiles: '*/package-lock.json'
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://nce_runtime:nce_runtime@localhost:5432/nce_test
-      JOB_DATABASE_URL: postgresql://nce_job_runner:nce_job_runner@localhost:5432/nce_test
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/nce_test
+      DATABASE_URL: postgresql://nce_runtime:nce_runtime@127.0.0.1:5432/nce_test
+      JOB_DATABASE_URL: postgresql://nce_job_runner:nce_job_runner@127.0.0.1:5432/nce_test
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/nce_test
       JWT_PRIVATE_KEY_PATH: tests/runtime/generated-jwt-private.pem
       JWT_PUBLIC_KEY_PATH: tests/runtime/generated-jwt-public.pem
       GOOGLE_CLIENT_ID: test-google-client-id
@@ -171,22 +175,27 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.suite == 'browser' && 1 || 0 }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
+          package-manager-cache: false
+
+      - name: Cache npm downloads for this suite
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/.npm-frontend
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ matrix.suite }}-${{ hashFiles(matrix.lockfiles) }}
 
       - name: Start PostgreSQL and prepare the test environment
         env:
           SUITE: ${{ matrix.suite }}
         run: |
-          docker run --detach --rm --name nce-postgres \
+          docker run --detach --name nce-postgres \
             --publish 127.0.0.1:5432:5432 \
             -e POSTGRES_DB=nce_test -e POSTGRES_USER=nce -e POSTGRES_PASSWORD=nce \
             postgres:17 &
@@ -194,8 +203,9 @@ jobs:
           if [[ "$SUITE" == browser ]]; then
             (
               cd frontend
+              export NPM_CONFIG_CACHE="$HOME/.npm-frontend"
               npm ci --ignore-scripts --prefer-offline --no-audit
-              npx playwright install --with-deps --only-shell chromium
+              bash ../.github/scripts/prepare-chromium.sh
             ) &
             browser_pid=$!
           fi
@@ -209,11 +219,13 @@ jobs:
 
       - name: Wait for PostgreSQL to accept TCP connections
         run: |
-          timeout 50s bash -c '
-            until docker exec nce-postgres pg_isready -h 127.0.0.1 -U nce -d nce_test; do
-              sleep 1
-            done
-          '
+          until docker exec nce-postgres pg_isready -h 127.0.0.1 -U nce -d nce_test; do
+            if [[ $(docker inspect -f '{{.State.Running}}' nce-postgres) != true || $SECONDS -ge 50 ]]; then
+              docker logs nce-postgres
+              exit 1
+            fi
+            sleep 1
+          done
 
       - name: Create backend database roles
         run: |
@@ -426,6 +438,7 @@ jobs:
             < backend/tests/prisma/runtimeRoleBoundary.probe.sql
 
       - name: Seed backend CMS test content
+        if: matrix.suite == 'database'
         run: npm run seed:cms
         working-directory: backend
 
@@ -474,5 +487,5 @@ jobs:
         if: always()
         run: |
           if docker container inspect nce-postgres >/dev/null 2>&1; then
-            docker stop nce-postgres
+            docker rm -fv nce-postgres
           fi
