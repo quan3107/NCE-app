@@ -49,6 +49,22 @@ export default defineConfig([
     },
   },
   {
+    files: ['e2e/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.name="apiClient"]:not(:has(ObjectExpression.arguments:nth-child(2) > Property[key.name="auth"]))',
+          message: 'Declare an explicit auth mode in the apiClient options.',
+        },
+        {
+          selector: 'CallExpression[callee.property.name=/^(getItem|setItem)$/][arguments.0.value="currentUser"]:matches([callee.object.name="localStorage"], [callee.object.property.name="localStorage"])',
+          message: 'Do not restore the legacy currentUser snapshot in browser tests.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.js'],
     ignores: ['build/**', 'node_modules/**'],
     extends: [js.configs.recommended],
