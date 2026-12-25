@@ -1,0 +1,85 @@
+# deploy/compose.yaml — rehearse the production backend on a private local network.
+# Start postgres alone first. Only a separate owner job may initialize the database.
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nce
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # TCP avoids reporting the temporary socket-only initialization server as ready.
+      test:
+        ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "nce"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://nce_runtime:${NCE_RUNTIME_PASSWORD:?Set a URL-safe runtime password}@postgres:5432/nce
+      JOB_DATABASE_URL: postgresql://nce_job_runner:${NCE_JOB_PASSWORD:?Set a URL-safe job password}@postgres:5432/nce
+      JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public
+      NCE_ASSET_ROOT: /srv/nce/audio
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set allowed origins}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set the rehearsal client ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set the rehearsal client secret}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?Set the HTTPS callback}
+      BREVO_API_KEY: ${BREVO_API_KEY:?Set the rehearsal API key}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:?Set the sender name}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:?Set the sender email}
+    secrets:
+      - jwt_private
+      - jwt_public
+    volumes:
+      - type: bind
+        source: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/audio
+        target: /srv/nce/audio
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:4000/health', {signal: AbortSignal.timeout(3000)})
+          .then(async response => {
+            if (response.status !== 200 || (await response.json()).ok !== true) process.exit(1)
+          })
+          .catch(() => process.exit(1))
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  postgres_data:
+
+secrets:
+  postgres_password:
+    file: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/postgres_password
+  jwt_private:
+    file: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/jwt_private.pem
+  jwt_public:
+    file: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/jwt_public.pem
