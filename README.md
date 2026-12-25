@@ -92,6 +92,9 @@ npm --prefix frontend ci
 
 ### 2. Configure Environment Files
 
+Use these files for development only. For the private Compose exercise and hosted
+targets, see [environment isolation and required settings](deploy/environments.md).
+
 ```bash
 cp backend/.env.example backend/.env
 cp backend/.env.local.example backend/.env.local

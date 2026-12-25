@@ -1,0 +1,71 @@
+<!-- deploy/environments.md separates local inputs from release settings and identifies their consumers. -->
+
+# Environment isolation
+
+Keep each environment's settings, database, RSA keypair and protected assets
+separate. Reuse the same environment's keypair across releases. Never copy a
+developer environment file to a deployment host.
+
+- **Development** uses [the local setup](../README.md#2-configure-environment-files).
+  The API reads `backend/.env`. Owner commands use `backend/.env.local`.
+  Vite can read `frontend/.env`. Use the tracked backend examples only as
+  templates. Keep generated files in `backend/keys/` private.
+- **Offline rehearsal** uses [private Compose](README.md) with a fresh project,
+  a private settings directory outside the checkout and synthetic values.
+  Compose maps `NCE_RUNTIME_PASSWORD` and `NCE_JOB_PASSWORD` into separate
+  URLs. `NCE_REHEARSAL_DIR` selects the key files, PostgreSQL password file
+  and audio source. Neither service publishes ports. This exercise cannot
+  validate external providers.
+- **Hosted rehearsal** uses controlled test accounts, a separate private
+  bucket and rehearsal origins. **Production** requires explicit approval
+  and its own credentials, origins, data and bucket. Inject only the selected
+  target's settings at runtime. Keep owner inputs in a separate administrative
+  job. Build the frontend with only the chosen public API base.
+
+## Hosted API and in-process worker
+
+Use `NODE_ENV=production` for every rehearsal and production process. The
+backend skips its development dotenv load in production. Set inputs explicitly
+and avoid inherited developer settings. Do not pass runtime secrets as build
+arguments or print environment dumps, expanded Compose files or provider URLs
+containing credentials.
+
+- Set `DATABASE_URL` for `nce_runtime` and `JOB_DATABASE_URL` for
+  `nce_job_runner`. Use separate passwords on the same database. The latter
+  connects pg-boss to its queue. Both connections live in the API process.
+- Set `JWT_PRIVATE_KEY_PATH` and `JWT_PUBLIC_KEY_PATH` to the matching RSA
+  files. Mount both and the protected audio directory at `NCE_ASSET_ROOT`
+  read-only and readable by the non-root API user.
+- Set `CORS_ALLOWED_ORIGINS` to comma-separated frontend origins without
+  paths. Set `TRUST_PROXY` to the actual trusted proxy addresses or CIDRs.
+  `PORT` defaults to 4000. Leave `AUTH_GOOGLE_TEST_FIXTURE_ENABLED` and
+  `AI_FEEDBACK_ENABLED` disabled.
+- Provide `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and the exact registered
+  HTTPS `GOOGLE_REDIRECT_URI` ending in `/api/v1/auth/google/callback`.
+  Without an explicit callback the application can derive a destination from
+  request headers. Verify the actual authorization redirect before release.
+- Provide `BREVO_API_KEY`, `BREVO_SENDER_NAME` and `BREVO_SENDER_EMAIL` for
+  the approved sender.
+- Provide `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and
+  `R2_SECRET_ACCESS_KEY`. Match `R2_JURISDICTION` to the bucket when it
+  differs from `default`. The storage client loads these settings on demand.
+  Require a private write and read before release.
+
+The [startup parser](../backend/src/config/env.ts) does not enforce every
+hosted requirement. A healthy API can still have an incorrect callback or
+[unconfigured storage](../backend/src/config/r2.ts).
+
+## Other consumers
+
+The [owner launcher](../backend/scripts/runOwnerJob.ts) takes `DIRECT_URL`
+only for short-lived administration. Supply `DIRECT_DATABASE_CA_CERT_PATH`
+for every non-loopback owner endpoint. Keep both settings and the database
+owner's password file away from the API and frontend.
+
+The browser receives `VITE_API_BASE_URL` at build time. Use the public HTTPS
+API base ending in `/api/v1`. Treat every `VITE_*` value as public.
+
+Git ignores local environment files and the documented key directory.
+Ignore rules do not protect previously tracked files, forced additions or
+arbitrary settings files. Keep private directories outside the repository,
+restrict access to the intended readers and retain only redacted evidence.
