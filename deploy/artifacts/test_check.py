@@ -1,7 +1,10 @@
 """deploy/artifacts/test_check.py proves each surface can independently block release."""
 
 from contextlib import chdir, redirect_stderr, redirect_stdout
+import gzip
+import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import secrets
@@ -22,13 +25,19 @@ def add(archive, name, data, metadata=None):
     archive.addfile(entry, io.BytesIO(data))
 
 
-def image(payload, metadata=None):
+def image(payload, metadata=None, substitute=False):
     layer = io.BytesIO()
     with tarfile.open(fileobj=layer, mode="w:gz") as inner:
         add(inner, "app/file", payload, metadata)
+    layers = ["layer"]
+    ids = ["sha256:" + hashlib.sha256(gzip.decompress(layer.getvalue())).hexdigest()]
+    if substitute:
+        layers.append("layer")
+        ids.append("sha256:" + "0" * 64)
     with tarfile.open("image.tar", "w") as outer:
-        add(outer, "manifest.json", b'[{"Config":"config","Layers":["layer"]}]')
-        add(outer, "config", b'{"rootfs":{"diff_ids":["fixture"]}}')
+        manifest = [{"Config": "config", "Layers": layers}]
+        add(outer, "manifest.json", json.dumps(manifest).encode())
+        add(outer, "config", json.dumps({"rootfs": {"diff_ids": ids}}).encode())
         add(outer, "layer", layer.getvalue())
 
 
@@ -84,7 +93,19 @@ class ArtifactTest(unittest.TestCase):
             subprocess.run(["git", "update-index", "--force-remove", "link"], check=True)
             image(b"ok", {"SCHILY.xattr.user.test": marker})
             self.verify("backend image", marker)
+            image(b"ok", substitute=True)
+            self.verify("backend image", marker)
             image(b"ok")
+            original = (public / "index.html").read_text()
+            for rel in ["stylesheet", "modulepreload"]:
+                (public / "index.html").write_text(original + f'<link rel="{rel}" href="/extra">')
+                self.verify("frontend", marker)
+                (public / "extra").touch()
+                self.verify("frontend", marker)
+                (public / "extra").write_bytes(b"nonempty")
+                self.verify("clean", marker)
+                (public / "extra").unlink()
+            (public / "index.html").write_text(original)
             (public / "lazy.js").write_bytes(b"chunk")
             (public / "app.js").write_bytes(b"")
             self.verify("frontend", marker)
