@@ -7,10 +7,10 @@ yarn-error.log*
 pnpm-debug.log*
 # Keep npm lockfiles tracked for reproducible, auditable installs.
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!/backend/.env.example
+!/backend/.env.local.example
+/backend/keys/
 
 # === Build outputs ===
 dist/
@@ -83,6 +83,7 @@ docs/*
 *.md
 !README.md
 !PROGRESS.md
+!/deploy/environments.md
 !docs/ai-feedback-prompts.md
 !docs/ai-feedback-setup.md
 !docs/npm-security-update-path-2026-05-25.md
