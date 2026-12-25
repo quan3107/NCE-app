@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-25 environment isolation** Documented [configuration ownership](deploy/environments.md) for local, offline and hosted use. Git now ignores environment overrides and the local JWT key directory while retaining both backend example files.
+
 - **2026-12-25 private Compose rehearsal** Tested [startup and recovery](deploy/README.md) at `05a61d35` on a fresh Ubuntu 24.04 AMD64 guest with PostgreSQL 17.12 and Node.js 24.24.0. Missing active IELTS configuration blocked startup. Both containers recovered automatically within 16 seconds of a supervised guest reboot. HTTP health, new pg-boss completions, private database access, the SQL marker and read-only audio checksum passed. Formal acceptance still requires environment and owner bootstrap verification.
 
 - **2026-12-25 backend image platforms** At `1edefeac3032f8c2946364df4c9b469ec324fa2d`, `node backend/scripts/verifyImagePlatforms.mjs` built and verified native `linux/amd64` (`x64`) and emulated `linux/arm64` (`arm64`) on Linux x64. Both passed image metadata and history checks. Offline runs verified Node.js 24.24.0, non-root execution, runtime files and exclusions, generated Prisma, native bcrypt, pg-boss import and exit 1 on missing configuration. Database readiness, worker execution and publishing remain out of scope.
