@@ -25,6 +25,45 @@ npm run build
 npm start
 ```
 
+## Production image
+
+The image runs `node dist/server.js` as the non-root `node` user on Node.js 24
+with `NODE_ENV=production`. The API listens on port 4000 by default and runs
+pg-boss in the same process. Build with Docker BuildKit and network access
+for the base image, Debian packages, npm and Prisma's schema engine download
+from `binaries.prisma.sh`. The build needs no database or credentials.
+For Node updates, refresh the multi-platform digest in `backend/Dockerfile`
+and verify it still includes Linux AMD64 and ARM64.
+
+At runtime, supply `DATABASE_URL`, `JOB_DATABASE_URL`, `CORS_ALLOWED_ORIGINS`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_NAME`
+and `BREVO_SENDER_EMAIL`. Mount the JWT keys and protected assets read-only
+and set `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH` and `NCE_ASSET_ROOT` to
+their paths inside the container. Use distinct runtime and job logins. Keep
+`DIRECT_URL` in the separate database bootstrap job. For hosted use, set the
+registered `GOOGLE_REDIRECT_URI` and supply the private bucket's R2 settings.
+
+From the repository root, build and inspect the image, then run offline checks.
+
+```bash
+docker build -t nce-backend:local backend
+docker image inspect --format '{{.Config.User}} {{json .Config.Cmd}} {{json .Config.Env}}' nce-backend:local
+docker history --no-trunc nce-backend:local
+docker run --rm --network none nce-backend:local sh -c 'id && ls -a && ls dist/prisma dist/jobs node_modules/.bin'
+docker run --rm --network none nce-backend:local node --input-type=module -e '
+  import { PrismaClient } from "./dist/prisma/generated.js"
+  import bcrypt from "bcrypt"
+  import assert from "node:assert/strict"
+  assert.equal(typeof PrismaClient, "function")
+  assert.ok(bcrypt.compareSync("smoke", bcrypt.hashSync("smoke", 4)))
+'
+docker run --rm --network none nce-backend:local
+```
+
+The last command should exit 1 with `Invalid environment configuration` for
+missing settings such as `DATABASE_URL`. This checks startup validation only.
+It does not establish database or job runner readiness.
+
 ## Database Seeding
 
 1. Set `NODE_ENV=development` or `NODE_ENV=test`; every other value is rejected. Confirm the database URL points to a disposable environment.
