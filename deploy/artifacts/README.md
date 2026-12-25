@@ -26,14 +26,30 @@ docker build -t nce-backend:local-canary backend > "$evidence/build.log" 2>&1
 docker image save nce-backend:local-canary -o "$evidence/image.tar"
 VITE_API_BASE_URL=https://api.example.test/api/v1 \
   npm --prefix frontend run build >> "$evidence/build.log" 2>&1
-NCE_CANARY="$marker" python3 -B deploy/artifacts/check.py \
-  "$evidence/image.tar" frontend/build "$evidence/build.log"
 python3 -B deploy/artifacts/test_check.py
 ```
 
-For the release gate include the complete captured rehearsal startup and
-deployment log alongside the build output in the same private log file.
-Inject the same marker in a synthetic private setting for that rehearsal.
+In the same shell, capture complete rehearsal deployment and startup output
+separately in `$evidence/deployment.log`. Inject the same marker in a
+synthetic private setting for that offline rehearsal. Keep the gate blocked
+if that capture is unavailable. For a local regression only, capture an
+expected network-isolated startup rejection instead. Omit this block when
+using a complete deployment log. A negative startup test cannot qualify
+a hosted release.
+
+```bash
+if docker run --rm --network none --env-file backend/.env nce-backend:local-canary \
+  > "$evidence/deployment.log" 2>&1; then exit 1; fi
+grep -q 'Invalid environment configuration' "$evidence/deployment.log"
+```
+
+Then run the full check from the repository root.
+
+```bash
+NCE_CANARY="$marker" python3 -B deploy/artifacts/check.py \
+  "$evidence/image.tar" frontend/build "$evidence/build.log" "$evidence/deployment.log"
+```
+
 Check that the selected public API base appears in the bundle. Never run
 the fixture against a live provider. Dispose of the checkout and evidence
 after recording only revision, surfaces checked and pass or fail.
@@ -41,7 +57,7 @@ after recording only revision, surfaces checked and pass or fail.
 Block acceptance on a failed command, absent evidence or marker match.
 The tests independently contaminate all four surfaces. The checker reads
 the Git index, one saved image including configuration and lower layers,
-the built frontend and a nonempty log. It checks exact marker bytes. It
+the built frontend and separate nonempty logs. It checks exact marker bytes. It
 cannot prove log completeness, detect unrelated or transformed secrets,
 inspect Git history or replace repository secret scanning. Review the
 deployment inputs and log redaction separately.
