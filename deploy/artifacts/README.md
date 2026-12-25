@@ -57,7 +57,10 @@ after recording only revision, surfaces checked and pass or fail.
 Block acceptance on a failed command, absent evidence or marker match.
 The tests independently contaminate all four surfaces. The checker reads
 the Git index, one saved image including configuration and lower layers,
-the built frontend and separate nonempty logs. It checks exact marker bytes. It
+the built frontend and separate nonempty logs. Use raw or gzip Docker
+layers. The scanner checks the decompressed tar bytes including headers.
+Local Vite entry scripts named by `index.html` must exist and be nonempty.
+It checks exact marker bytes. It
 cannot prove log completeness, detect unrelated or transformed secrets,
 inspect Git history or replace repository secret scanning. Review the
 deployment inputs and log redaction separately.
