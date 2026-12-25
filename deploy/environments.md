@@ -51,6 +51,7 @@ containing credentials.
   differs from `default`. The storage client loads these settings on demand.
   Require a private write and read before release.
 
+Run the [offline preflight](preflight/README.md) before every hosted start.
 The [startup parser](../backend/src/config/env.ts) does not enforce every
 hosted requirement. A healthy API can still have an incorrect callback or
 [unconfigured storage](../backend/src/config/r2.ts).
