@@ -2,7 +2,7 @@
  * scripts/deployment/preflight.ts — one offline check per hosted API process.
  * Import the real production readers only inside a redacted error boundary.
  */
-import { createPrivateKey, createPublicKey } from 'node:crypto'
+import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { assertDatabaseIdentities } from './databaseIdentities.js'
@@ -39,6 +39,10 @@ function checkMounts(privateInput: string, publicInput: string, audioInput: stri
       (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048 &&
       createPublicKey(privateKey).equals(publicKey),
   )
+  // Exercise RS256 as the API does without issuing a usable token.
+  const challenge = Buffer.from('nce-hosted-preflight')
+  const signature = sign('RSA-SHA256', challenge, privateKey)
+  requireSetting(verify('RSA-SHA256', challenge, publicKey, signature))
   requireSetting(statSync(audio).isDirectory())
   accessSync(audio, constants.R_OK | constants.X_OK)
 }
