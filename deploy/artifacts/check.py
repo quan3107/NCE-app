@@ -25,10 +25,22 @@ def scan(stream, marker):
 
 def check_index(marker):
     # Pass the search pattern on stdin and never print matching lines.
-    files = subprocess.check_output(["git", "ls-files", "-z"], stderr=subprocess.DEVNULL)
+    files = subprocess.check_output(
+        ["git", "ls-files", "--full-name", "--stage", "-z", "--", ":/"],
+        stderr=subprocess.DEVNULL,
+    )
     require(files and marker not in files)
+    # git grep skips symlinks. Inspect the indexed target, never its referent.
+    for entry in files.rstrip(b"\0").split(b"\0"):
+        mode, oid, stage = entry.split(b"\t", 1)[0].split()
+        require(stage == b"0" and mode in (b"100644", b"100755", b"120000"))
+        if mode == b"120000":
+            target = subprocess.check_output(
+                ["git", "cat-file", "blob", oid], stderr=subprocess.DEVNULL
+            )
+            require(marker not in target)
     result = subprocess.run(
-        ["git", "grep", "--cached", "-a", "-F", "-q", "-f", "-", "--"],
+        ["git", "grep", "--cached", "-a", "-F", "-q", "-f", "-", "--", ":/"],
         input=marker + b"\n", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         check=False,
     )
@@ -93,7 +105,7 @@ def check_image(path, marker):
 def main(args):
     surface = "inputs"
     try:
-        image, frontend, log = map(Path, args)
+        image, frontend, build, deployment = map(Path, args)
         marker = os.environ["NCE_CANARY"].encode()
         require(re.fullmatch(rb"nce-check-[0-9a-f]{32}", marker))
         surface = "Git index"
@@ -102,8 +114,11 @@ def main(args):
         check_image(image, marker)
         surface = "frontend"
         check_frontend(frontend, marker)
-        surface = "release log"
-        check_file(log, marker)
+        surface = "build log"
+        check_file(build, marker)
+        surface = "deployment log"
+        check_file(deployment, marker)
+        require(not build.samefile(deployment))
     except Exception:
         # Even parser errors and filenames can contain the marker.
         print(f"FAIL: {surface} contains a marker or lacks evidence", file=sys.stderr)
