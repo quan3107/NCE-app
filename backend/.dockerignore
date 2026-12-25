@@ -1,0 +1,30 @@
+# backend/.dockerignore — send only inputs needed to build the API and job runner.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+
+!src/app.ts
+!src/server.ts
+!src/config/*.ts
+!src/jobs/*.ts
+src/jobs/installPgBoss.ts
+!src/middleware/*.ts
+!src/modules/**/*.ts
+!src/types/*.ts
+!src/utils/*.ts
+!src/prisma/schema.prisma
+!src/prisma/client.ts
+!src/prisma/generated.ts
+!src/prisma/index.ts
+
+# Match descendants explicitly so the recursive module glob cannot re-include them.
+**/.*
+**/.*/**
+**/keys/**
+**/storage/**
+**/node_modules/**
+**/tests/**
+**/__tests__/**
+**/*.test.ts
+**/*.spec.ts
