@@ -11,16 +11,17 @@ or R2 access.
 
 ## Prepare the host
 
-Use a local Docker Engine with Buildx and Compose v2 or later. Check
-`docker context inspect --format '{{.Endpoints.docker.Host}}'` and
-`docker buildx inspect` for local endpoints. Use a clean checkout and record
-`git rev-parse HEAD`, `uname -m`, `docker version` and `docker compose version`.
+Use a local Linux Docker Engine with Buildx and Compose v2 or later.
+These commands pin the default Docker context and builder. They ignore
+ambient overrides and stop if that daemon or builder cannot be verified
+as local. Use a clean checkout and record `git rev-parse HEAD` and `uname -m`.
 Builds require [download access](../backend/README.md#production-image).
 Use a normal source checkout with readable package manifests. For an archive,
 extract the tracked sources with `umask 022` before creating private settings.
 Mode 0600 on `backend/package.json` can prevent the image's non-root user from
 reading the root-owned copy. Keep secrets outside that tree.
-The commands below use Bash from the repository root.
+Run the blocks in order from the repository root in a dedicated Bash shell.
+Stop on any error.
 
 Create a **new** private directory outside Git on persistent storage. Save its
 path and project name for future runs. Reuse both across restarts and upgrades.
@@ -28,24 +29,34 @@ Generate these synthetic settings only once. Changing the password file will
 not change an initialized database's password.
 
 ```bash
-d=$(mktemp -d "$HOME/nce-rehearsal-XXXXXXXX")
-project="nce-$(openssl rand -hex 8)"
+set -euo pipefail
+d=$(mktemp -d "${HOME:?}/nce-rehearsal-XXXXXXXX")
+project_id=$(openssl rand -hex 8)
+test -d "${d:?}"
+[[ $d == "$HOME"/nce-rehearsal-* ]]
+[[ $project_id =~ ^[a-f0-9]{16}$ ]]
+project="nce-$project_id"
+printf 'Private directory %s, project %s\n' "$d" "$project"
 (
-set -eu
 umask 077
+runtime_pw=$(openssl rand -hex 32)
+job_pw=$(openssl rand -hex 32)
+google_key=$(openssl rand -hex 16)
+brevo_key=$(openssl rand -hex 16)
+test "$runtime_pw" != "$job_pw"
 mkdir "$d/audio"
 openssl rand -hex 32 > "$d/postgres_password"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/jwt_private.pem"
 openssl pkey -in "$d/jwt_private.pem" -pubout -out "$d/jwt_public.pem"
 printf '%s\n' \
   "NCE_REHEARSAL_DIR=$d" \
-  "NCE_RUNTIME_PASSWORD=$(openssl rand -hex 32)" \
-  "NCE_JOB_PASSWORD=$(openssl rand -hex 32)" \
+  "NCE_RUNTIME_PASSWORD=$runtime_pw" \
+  "NCE_JOB_PASSWORD=$job_pw" \
   "CORS_ALLOWED_ORIGINS=https://app.example.invalid" \
   "GOOGLE_CLIENT_ID=synthetic" \
-  "GOOGLE_CLIENT_SECRET=$(openssl rand -hex 16)" \
+  "GOOGLE_CLIENT_SECRET=$google_key" \
   "GOOGLE_REDIRECT_URI=https://api.example.invalid/api/v1/auth/google/callback" \
-  "BREVO_API_KEY=$(openssl rand -hex 16)" \
+  "BREVO_API_KEY=$brevo_key" \
   "BREVO_SENDER_NAME=Rehearsal" \
   "BREVO_SENDER_EMAIL=check@example.invalid" > "$d/settings"
 )
@@ -69,17 +80,29 @@ passwords for the runtime and job accounts. The clean environment avoids
 shell overrides of the private settings.
 
 ```bash
+set -euo pipefail
+rehearsal_docker() {
+  env -i HOME="$HOME" PATH="$PATH" BUILDX_BUILDER=default docker --context default "$@"
+}
 rehearsal_compose() {
-  env -i HOME="$HOME" PATH="$PATH" docker compose \
+  rehearsal_docker compose \
     --env-file "${d:?Set the private directory}/settings" \
     -p "${project:?Set the project name}" -f deploy/compose.yaml "$@"
 }
 rehearsal_sql() {
   rehearsal_compose exec -T postgres psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d nce "$@"
 }
+endpoint=$(rehearsal_docker context inspect default --format '{{.Endpoints.docker.Host}}')
+[[ "$endpoint" == unix:///* ]]
+rehearsal_docker buildx inspect default | awk '
+  $1 == "Driver:" { local_driver = ($2 == "docker") }
+  $1 == "Endpoint:" { nodes++; if ($2 != "default") bad = 1 }
+  END { exit !(local_driver && nodes && !bad) }'
+rehearsal_docker version
+rehearsal_docker compose version
 rehearsal_compose config --quiet
 rehearsal_compose config --services
-rehearsal_compose build api
+rehearsal_compose build --builder default api
 rehearsal_compose run --rm --no-deps api node -p 'require("./package.json").name'
 rehearsal_compose up -d --wait --wait-timeout 90 postgres
 rehearsal_compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d nce
@@ -91,9 +114,9 @@ The one-off manifest check should print `backend`. Expect only `postgres`
 running, accepting TCP connections on major 17. An
 image's `5432/tcp` or `4000/tcp` entry alone does not publish a host port.
 Verify there are no host bindings with
-`docker inspect --format '{{json .HostConfig.PortBindings}}' "$(rehearsal_compose ps -q postgres)"`.
+`rehearsal_docker inspect --format '{{json .HostConfig.PortBindings}}' "$(rehearsal_compose ps -q postgres)"`.
 Confirm the project's default network is internal with
-`docker network inspect --format '{{.Internal}}' "${project}_default"`.
+`rehearsal_docker network inspect --format '{{.Internal}}' "${project}_default"`.
 
 ## Initialize before serving
 
@@ -154,32 +177,53 @@ even if a later check fails.
 
 ```bash
 (
-set -eu
-test "$(rehearsal_sql -c 'SELECT version FROM ielts_config_versions WHERE is_active')" = 1
+set -euo pipefail
+active_ielts() {
+  rehearsal_sql -c 'SELECT version FROM ielts_config_versions WHERE is_active'
+}
+test "$(active_ielts)" = 1
 rehearsal_compose stop api
 restore_ielts() {
-  rehearsal_compose stop api
-  rehearsal_sql -c 'UPDATE ielts_config_versions SET is_active=true WHERE version=1'
+  result=$?
+  trap - EXIT
+  set +e
+  rehearsal_compose stop api || result=1
+  rehearsal_sql -c 'UPDATE ielts_config_versions SET is_active=true WHERE version=1' || result=1
+  test "$(active_ielts)" = 1 || result=1
+  if [ "$result" -eq 0 ]; then
+    time rehearsal_compose up -d --wait --wait-timeout 90 api || result=1
+  fi
+  exit "$result"
 }
 trap restore_ielts EXIT
 rehearsal_sql -c 'UPDATE ielts_config_versions SET is_active=false WHERE version=1'
+remaining=$(active_ielts)
+test -z "$remaining"
 rehearsal_compose up -d --no-deps --force-recreate api
-sleep 6
+failed_api=$(rehearsal_compose ps -aq api)
+for attempt in {1..30}; do
+  state=$(rehearsal_docker inspect --format '{{.State.ExitCode}} {{.RestartCount}}' "$failed_api")
+  if [[ $state =~ ^1[[:space:]][1-9][0-9]*$ ]]; then break; fi
+  sleep 1
+done
 rehearsal_compose ps -a
-rehearsal_compose logs --tail 40 api | grep -o 'IELTS configuration readiness check failed'
+[[ $state =~ ^1[[:space:]][1-9][0-9]*$ ]]
+rehearsal_compose logs api | grep -o 'IELTS configuration readiness check failed'
+rehearsal_compose logs api | grep -o 'Startup blocked: IELTS configuration is not ready'
 )
-time rehearsal_compose up -d --wait --wait-timeout 90 api
 ```
 
 With no active version the production API must exit before listening. Expect
-exit 1 and restart attempts while PostgreSQL stays healthy. After recovery,
+exit 1 and restart attempts while PostgreSQL stays healthy. A failed drill
+attempts to restore the row and skips automatic recovery. Inspect the row and
+both service states before retrying. After successful recovery,
 wait at least ten seconds and terminate PID 1 from inside the API container.
 
 ```bash
 api_id=$(rehearsal_compose ps -q api)
-docker inspect --format '{{.RestartCount}} {{.State.Health.Status}}' "$api_id"
+rehearsal_docker inspect --format '{{.RestartCount}} {{.State.Health.Status}}' "$api_id"
 rehearsal_compose exec -T api sh -c 'kill -TERM 1'
-docker inspect --format '{{.RestartCount}} {{.State.Health.Status}}' "$api_id"
+rehearsal_docker inspect --format '{{.RestartCount}} {{.State.Health.Status}}' "$api_id"
 ```
 
 Repeat the inspection until the restart count increases and health returns,
