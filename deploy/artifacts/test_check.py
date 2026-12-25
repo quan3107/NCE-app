@@ -14,16 +14,18 @@ from unittest.mock import patch
 import check
 
 
-def add(archive, name, data):
+def add(archive, name, data, metadata=None):
     entry = tarfile.TarInfo(name)
+    if metadata:
+        entry.pax_headers = metadata
     entry.size = len(data)
     archive.addfile(entry, io.BytesIO(data))
 
 
-def image(payload):
+def image(payload, metadata=None):
     layer = io.BytesIO()
     with tarfile.open(fileobj=layer, mode="w:gz") as inner:
-        add(inner, "app/file", payload)
+        add(inner, "app/file", payload, metadata)
     with tarfile.open("image.tar", "w") as outer:
         add(outer, "manifest.json", b'[{"Config":"config","Layers":["layer"]}]')
         add(outer, "config", b'{"rootfs":{"diff_ids":["fixture"]}}')
@@ -43,7 +45,7 @@ class ArtifactTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q"], check=True)
             public = Path("public")
             public.mkdir()
-            (public / "index.html").write_bytes(b"index")
+            (public / "index.html").write_bytes(b'<script type="module" src="/app.js"></script>')
             for surface in [
                 "clean", "Git index", "backend image", "frontend", "build log", "deployment log",
             ]:
@@ -80,6 +82,12 @@ class ArtifactTest(unittest.TestCase):
             Path("link").unlink()
             self.verify("Git index", marker)
             subprocess.run(["git", "update-index", "--force-remove", "link"], check=True)
+            image(b"ok", {"SCHILY.xattr.user.test": marker})
+            self.verify("backend image", marker)
+            image(b"ok")
+            (public / "lazy.js").write_bytes(b"chunk")
+            (public / "app.js").write_bytes(b"")
+            self.verify("frontend", marker)
             (public / "app.js").unlink()
             self.verify("frontend", marker)
             Path("image.tar").write_bytes(b"not a tar")
