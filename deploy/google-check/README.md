@@ -25,5 +25,6 @@ Record only revision, environment label, UTC time and outcome. This does
 not test OAuth client ownership, callback completion or an actual login.
 
 ```bash
+NODE_ENV=test npm run prisma:generate
 ./node_modules/.bin/vitest run tests/scripts/probeGoogle.test.ts
 ```
