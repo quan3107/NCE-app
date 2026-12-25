@@ -78,6 +78,17 @@ class ArtifactTest(unittest.TestCase):
                             check=True,
                         )
 
+            # Compute a valid object id without storing the blob.
+            missing = subprocess.check_output(
+                ["git", "hash-object", "--stdin"], input=b"unwritten fixture"
+            ).strip().decode()
+            subprocess.run(
+                ["git", "update-index", "--add", "--cacheinfo", f"100644,{missing},absent"],
+                check=True,
+            )
+            self.verify("Git index", marker)
+            subprocess.run(["git", "update-index", "--force-remove", "absent"], check=True)
+
             Path("log").unlink()
             self.verify("deployment log", marker)
             Path("log").hardlink_to("build")
