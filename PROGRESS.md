@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-25 production image** Built the Node.js 24 API image locally on Linux AMD64. Offline checks verified non-root execution, Prisma and bcrypt, API and pg-boss imports, and rejection of missing configuration. ARM64, database readiness and worker execution remain separate checks.
+
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with self-hosted PostgreSQL prerequisites, worker shutdown, rollback and restore checks, and a hosted X-07 test plan. Production starts with a fresh database. No runtime changes or deployments.
 
 - **2026-12-24 CI runtime** Removed 23 redundant checks, including assertions about workflow and test source. Each supplemental demo fixture still exercises the npm and direct entrypoints. Review restored four focused unit checks for owner commands, seed shutdown, transaction locking and migration modes, plus a rollback-only PostgreSQL check for NCE lesson replay. The owner launcher test now checks that the child receives no implicit demo confirmation. The two suites now build the server and migrate PostgreSQL on independent runners. Database test files still run serially to avoid lock conflicts. Each suite caches the dependencies it installs. PostgreSQL startup failures retain logs through diagnosis. All 86 migrations, both schema comparisons, role and integrity probes, lint and build passed. Updating the mysql2 override to 3.25.0 cleared the high-severity audit gate with Prisma unchanged at 7.9.0.
