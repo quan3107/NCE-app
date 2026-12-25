@@ -35,7 +35,12 @@ function readPassword(input: string | undefined, role: string, target: string) {
 export function assertDatabaseIdentities(env: NodeJS.ProcessEnv, target: string) {
   const runtime = readPassword(env.DATABASE_URL, 'nce_runtime', target)
   const jobs = readPassword(env.JOB_DATABASE_URL, 'nce_job_runner', target)
-  if (!runtime || !jobs || runtime === jobs) {
+  // Even with complete URLs, pg inherits session options from the environment.
+  // Keep the same ambient PG* boundary as the short-lived owner launcher.
+  const inheritedOptions = Object.entries(env).some(
+    ([name, value]) => /^PG/i.test(name) && Boolean(value),
+  )
+  if (inheritedOptions || !runtime || !jobs || runtime === jobs) {
     throw new Error(
       'Require separate nce_runtime and nce_job_runner credentials on the approved database',
     )
