@@ -23,6 +23,37 @@ it('matches pg decoding without opening a connection', () => {
   expect(new pg.Client({ connectionString: jobs }).user).toBe('nce_job_runner')
 })
 
+it.each([
+  'PGOPTIONS',
+  'PGUSER',
+  'PGPASSWORD',
+  'PGSSLMODE',
+  'PGHOSTADDR',
+  'pgport',
+  'PgDatabase',
+])('rejects inherited %s even with two complete URLs', (name) => {
+  const env = {
+    DATABASE_URL: runtime,
+    JOB_DATABASE_URL: jobs,
+    [name]: 'synthetic-private',
+  }
+  expect(() => assertDatabaseIdentities(env, target)).toThrow(
+    /^Require separate nce_runtime and nce_job_runner credentials on the approved database$/,
+  )
+})
+
+it('ignores unset and empty driver overrides', () => {
+  assertDatabaseIdentities(
+    {
+      DATABASE_URL: runtime,
+      JOB_DATABASE_URL: jobs,
+      PGOPTIONS: '',
+      PGUSER: undefined,
+    },
+    target,
+  )
+})
+
 it('requires both URLs and an independently approved database', () => {
   for (const env of [{}, { DATABASE_URL: runtime }, { JOB_DATABASE_URL: jobs }]) {
     expect(() => assertDatabaseIdentities(env, target)).toThrow()
