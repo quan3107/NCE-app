@@ -47,10 +47,12 @@ def check_index(marker):
             require(marker not in target)
     result = subprocess.run(
         ["git", "grep", "--cached", "-a", "-F", "-q", "-f", "-", "--", ":/"],
-        input=marker + b"\n", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        input=marker + b"\n", stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         check=False,
     )
-    require(result.returncode == 1)
+    # A missing blob can produce a diagnostic and the same status as no match.
+    # Never relay stderr. It may contain a path with the marker.
+    require(result.returncode == 1 and not result.stderr)
 
 
 def check_file(path, marker):
