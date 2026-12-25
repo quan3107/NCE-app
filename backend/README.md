@@ -64,6 +64,29 @@ The last command should exit 1 with `Invalid environment configuration` for
 missing settings such as `DATABASE_URL`. This checks startup validation only.
 It does not establish database or job runner readiness.
 
+### Verify both Linux platforms
+
+From the repository root, run the following with a local Docker daemon and Buildx.
+The builds need the download access described above. Leave runtime settings unset.
+
+```bash
+node backend/scripts/verifyImagePlatforms.mjs
+```
+
+The command checks Buildx and the active Docker context. It blocks builds
+unless both the builder and daemon are local. It builds each supported
+target with `--load` from the same backend context and replaces the local tags
+`nce-backend:verify-linux-amd64` and `nce-backend:verify-linux-arm64`.
+It checks image metadata and history, then uses `--network none` to verify
+the actual architecture, Node.js 24, non-root execution, runtime files and
+exclusions, generated Prisma client, native bcrypt, pg-boss import and exit
+code 1 on missing configuration.
+
+The bounded JSON report omits raw logs and distinguishes native and emulated
+runs by host architecture. Any failed check or unavailable target returns a
+nonzero exit code. The command installs no emulators, pushes no images and
+does not test database readiness or run workers.
+
 ## Database Seeding
 
 1. Set `NODE_ENV=development` or `NODE_ENV=test`; every other value is rejected. Confirm the database URL points to a disposable environment.

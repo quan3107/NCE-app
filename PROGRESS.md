@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-25 backend image platforms** At `1edefeac3032f8c2946364df4c9b469ec324fa2d`, `node backend/scripts/verifyImagePlatforms.mjs` built and verified native `linux/amd64` (`x64`) and emulated `linux/arm64` (`arm64`) on Linux x64. Both passed image metadata and history checks. Offline runs verified Node.js 24.24.0, non-root execution, runtime files and exclusions, generated Prisma, native bcrypt, pg-boss import and exit 1 on missing configuration. Database readiness, worker execution and publishing remain out of scope.
+
 - **2026-12-25 production image** Built the Node.js 24 API image locally on Linux AMD64. Offline checks verified non-root execution, Prisma and bcrypt, API and pg-boss imports, and rejection of missing configuration. ARM64, database readiness and worker execution remain separate checks.
 
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with self-hosted PostgreSQL prerequisites, worker shutdown, rollback and restore checks, and a hosted X-07 test plan. Production starts with a fresh database. No runtime changes or deployments.
