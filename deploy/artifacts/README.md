@@ -58,9 +58,12 @@ Block acceptance on a failed command, absent evidence or marker match.
 The tests independently contaminate all four surfaces. The checker reads
 the Git index, one saved image including configuration and lower layers,
 the built frontend and separate nonempty logs. Use raw or gzip Docker
-layers. The scanner checks the decompressed tar bytes including headers.
-Local Vite entry scripts named by `index.html` must exist and be nonempty.
-It checks exact marker bytes. It
-cannot prove log completeness, detect unrelated or transformed secrets,
-inspect Git history or replace repository secret scanning. Review the
-deployment inputs and log redaction separately.
+layers. The scanner checks uncompressed tar bytes including headers and
+matches each layer to the image configuration's digest. Local entry scripts,
+stylesheets, icons and preload links in `index.html` must exist and be nonempty.
+
+This is an exact marker check on trusted local build output. It does not
+authenticate artifacts, reconstruct the dynamic import graph, prove log
+completeness, detect unrelated or transformed secrets, inspect Git history
+or replace repository secret scanning. Review the deployment inputs and log
+redaction separately.
