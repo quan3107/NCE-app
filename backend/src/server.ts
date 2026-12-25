@@ -3,6 +3,8 @@
  * Purpose: Bootstrap the HTTP server for local development and production entry.
  * Why: Ensures the backend runs from TypeScript using the Express app factory.
  */
+// Check the effective owner boundary before the application reads any settings.
+import "./config/apiCredentials.js";
 import { createServer } from "node:http";
 
 import { app } from "./app.js";
