@@ -51,6 +51,7 @@ beforeAll(() => {
   writeFileSync(join(root, 'permissive'), keys.privateKey, { mode: 0o600 })
   chmodSync(join(root, 'permissive'), 0o644)
   writeFileSync(join(root, 'public'), keys.publicKey)
+  writeFileSync(join(root, 'indented'), ' ' + keys.publicKey)
   writeFileSync(join(root, 'unrelated'), pair().publicKey)
   writeFileSync(join(root, 'malformed'), 'synthetic-private', { mode: 0o600 })
 }, 30000)
@@ -98,6 +99,7 @@ it.each([
   { PGOPTIONS: 'synthetic' },
   { JWT_PRIVATE_KEY: 'synthetic' },
   { JWT_PUBLIC_KEY_PATH: join(root, 'unrelated') },
+  { JWT_PUBLIC_KEY_PATH: join(root, 'indented') },
   { JWT_PRIVATE_KEY_PATH: join(root, 'permissive') },
   { JWT_PRIVATE_KEY_PATH: join(root, 'absent') },
   { PORT: '65536' },
@@ -109,6 +111,8 @@ it.each([
   { CORS_ALLOWED_ORIGINS: 'not-a-url-synthetic' },
   { CORS_ALLOWED_ORIGINS: 'http://app.example.test' },
   { TRUST_PROXY: '0.0.0.0/0' },
+  { TRUST_PROXY: '::1/64.0' },
+  { LOG_LEVEL: 'invalid' },
   { R2_BUCKET: 'INVALID' },
   { R2_SECRET_ACCESS_KEY: 'short' },
   { R2_JURISDICTION: 'eu' },
