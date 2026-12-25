@@ -35,14 +35,18 @@ class ArtifactTest(unittest.TestCase):
         marker = "nce-check-" + secrets.token_hex(16)
         payload = marker.encode()
         with TemporaryDirectory() as root, chdir(root), patch.dict(
-            os.environ, {"NCE_CANARY": marker}, clear=True
+            os.environ,
+            {"NCE_CANARY": marker, "PATH": os.environ.get("PATH", os.defpath)},
+            clear=True,
         ):
             # Use a disposable index, never the caller's Git directory or index.
             subprocess.run(["git", "init", "-q"], check=True)
             public = Path("public")
             public.mkdir()
             (public / "index.html").write_bytes(b"index")
-            for surface in ["clean", "Git index", "backend image", "frontend", "release log"]:
+            for surface in [
+                "clean", "Git index", "backend image", "frontend", "build log", "deployment log",
+            ]:
                 with self.subTest(surface=surface):
                     Path("tracked").write_bytes(payload if surface == "Git index" else b"ok")
                     subprocess.run(["git", "add", "tracked"], check=True)
@@ -50,11 +54,32 @@ class ArtifactTest(unittest.TestCase):
                     (public / "app.js").write_bytes(
                         payload if surface == "frontend" else b"https://api.example.test"
                     )
-                    Path("log").write_bytes(payload if surface == "release log" else b"ok")
+                    Path("build").write_bytes(payload if surface == "build log" else b"build")
+                    Path("log").write_bytes(payload if surface == "deployment log" else b"deploy")
                     self.verify(surface, marker)
+                    if surface == "Git index":
+                        (public / "tracked").write_bytes(b"clean")
+                        subprocess.run(["git", "add", "public/tracked"], check=True)
+                        with chdir(public):
+                            self.verify("Git index", marker)
+                        subprocess.run(
+                            ["git", "update-index", "--force-remove", "public/tracked"],
+                            check=True,
+                        )
 
+            Path("log").unlink()
+            self.verify("deployment log", marker)
+            Path("log").hardlink_to("build")
+            self.verify("deployment log", marker)
+            Path("log").unlink()
             Path("log").write_bytes(b"")
-            self.verify("release log", marker)
+            self.verify("deployment log", marker)
+            Path("log").write_bytes(b"deploy")
+            Path("link").symlink_to(marker)
+            subprocess.run(["git", "add", "link"], check=True)
+            Path("link").unlink()
+            self.verify("Git index", marker)
+            subprocess.run(["git", "update-index", "--force-remove", "link"], check=True)
             (public / "app.js").unlink()
             self.verify("frontend", marker)
             Path("image.tar").write_bytes(b"not a tar")
@@ -67,7 +92,7 @@ class ArtifactTest(unittest.TestCase):
     def verify(self, surface, marker):
         output = io.StringIO()
         with redirect_stderr(output), redirect_stdout(output):
-            status = check.main(["image.tar", "public", "log"])
+            status = check.main(["image.tar", "public", "build", "log"])
         self.assertFalse(marker in output.getvalue())
         self.assertEqual(status, 0 if surface == "clean" else 1)
         if status:
