@@ -1,0 +1,47 @@
+<!-- deploy/artifacts/README.md describes a synthetic leak regression before release. -->
+
+# Check release artifacts
+
+Use a disposable checkout and a clean build environment with Git, Python
+3.11+, Docker BuildKit and the project's Node version. Use only synthetic
+settings. Keep shell tracing off. From the repository root in Bash, verify
+the index matches the revision, then inject a unique private setting into
+the disposable inputs. Never overwrite existing files.
+
+```bash
+set -euo pipefail
+umask 077
+set -C
+test -z "$(git status --porcelain)"
+test ! -e backend/.env && test ! -e frontend/.env.local || exit 1
+test ! -e backend/keys || exit 1
+evidence=$(mktemp -d)
+marker="nce-check-$(openssl rand -hex 16)"
+mkdir backend/keys
+printf 'BREVO_API_KEY=%s\n' "$marker" > backend/.env
+printf '%s\n' "$marker" > backend/keys/check.pem
+printf 'BREVO_API_KEY=%s\n' "$marker" > frontend/.env.local
+npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
+docker build -t nce-backend:local-canary backend > "$evidence/build.log" 2>&1
+docker image save nce-backend:local-canary -o "$evidence/image.tar"
+VITE_API_BASE_URL=https://api.example.test/api/v1 \
+  npm --prefix frontend run build >> "$evidence/build.log" 2>&1
+NCE_CANARY="$marker" python3 -B deploy/artifacts/check.py \
+  "$evidence/image.tar" frontend/build "$evidence/build.log"
+python3 -B deploy/artifacts/test_check.py
+```
+
+For the release gate include the complete captured rehearsal startup and
+deployment log alongside the build output in the same private log file.
+Inject the same marker in a synthetic private setting for that rehearsal.
+Check that the selected public API base appears in the bundle. Never run
+the fixture against a live provider. Dispose of the checkout and evidence
+after recording only revision, surfaces checked and pass or fail.
+
+Block acceptance on a failed command, absent evidence or marker match.
+The tests independently contaminate all four surfaces. The checker reads
+the Git index, one saved image including configuration and lower layers,
+the built frontend and a nonempty log. It checks exact marker bytes. It
+cannot prove log completeness, detect unrelated or transformed secrets,
+inspect Git history or replace repository secret scanning. Review the
+deployment inputs and log redaction separately.
