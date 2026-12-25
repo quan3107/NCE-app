@@ -16,8 +16,9 @@ function checkMounts(privatePath: string, publicPath: string, audio: string) {
     requireSetting(isAbsolute(file) && statSync(file).isFile())
   }
   requireSetting((statSync(privatePath).mode & 0o037) === 0)
-  const privateKey = createPrivateKey(readFileSync(privatePath))
-  const publicPem = readFileSync(publicPath, 'utf8').trim()
+  // Parse the same unmodified PEM text as the token service.
+  const privateKey = createPrivateKey(readFileSync(privatePath, 'utf8'))
+  const publicPem = readFileSync(publicPath, 'utf8')
   requireSetting(/^-----BEGIN (RSA )?PUBLIC KEY-----/.test(publicPem))
   const publicKey = createPublicKey(publicPem)
   requireSetting(
@@ -49,6 +50,10 @@ async function main() {
       !env.JWT_PRIVATE_KEY && !env.JWT_PUBLIC_KEY && !env.NODE_TLS_REJECT_UNAUTHORIZED,
     )
     requireSetting(config.trustProxy.length && env.TRUST_PROXY?.trim())
+    // Compile the trust list exactly as the server does, without listening.
+    const { default: express } = await import('express')
+    express().set('trust proxy', config.trustProxy)
+    await import('../../src/config/logger.js')
     requireSetting(
       config.cors.allowedOrigins.every((origin) => new URL(origin).protocol === 'https:'),
     )
