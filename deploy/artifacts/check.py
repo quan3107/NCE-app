@@ -1,5 +1,7 @@
 """deploy/artifacts/check.py checks a disposable release for a synthetic marker."""
 
+import gzip
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import re
 import subprocess
 import sys
 import tarfile
+from urllib.parse import unquote, urlsplit
 
 
 def require(condition):
@@ -53,10 +56,31 @@ def check_file(path, marker):
         scan(stream, marker)
 
 
+class EntryScripts(HTMLParser):
+    """Collect local Vite entry points so a lazy chunk cannot mask a missing bundle."""
+
+    def __init__(self):
+        super().__init__()
+        self.entries = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "script" or "src" not in dict(attrs):
+            return
+        source = urlsplit(dict(attrs)["src"] or "")
+        if source.scheme or source.netloc:
+            return
+        path = Path(unquote(source.path).lstrip("/"))
+        require(path.parts and ".." not in path.parts)
+        self.entries.add(path)
+
+
 def check_frontend(root, marker):
     require(root.is_dir() and not root.is_symlink())
     check_file(root / "index.html", marker)
-    script = False
+    scripts = EntryScripts()
+    scripts.feed((root / "index.html").read_text(encoding="utf8"))
+    scripts.close()
+    require(scripts.entries)
     # iterdir propagates unreadable directory errors.
     pending = [root]
     while pending:
@@ -68,9 +92,9 @@ def check_frontend(root, marker):
                 require(path.is_file())
                 with path.open("rb") as stream:
                     scan(stream, marker)
-                if path.suffix == ".js" and path.stat().st_size:
-                    script = True
-    require(script)
+                if path.stat().st_size:
+                    scripts.entries.discard(path.relative_to(root))
+    require(not scripts.entries)
 
 
 def check_image(path, marker):
@@ -91,14 +115,20 @@ def check_image(path, marker):
         require(layers and len(layers) == len(json.loads(config)["rootfs"]["diff_ids"]))
         files = 0
         for name in layers:
-            # Inspect even lower layers hidden by a later deletion.
-            with tarfile.open(fileobj=member(name), mode="r|*") as layer:
+            # Scan the full uncompressed tar including PAX metadata. Support
+            # raw and gzip layers from Docker, reject unknown encodings.
+            compressed = member(name).read(2) == b"\x1f\x8b"
+            with member(name) as raw:
+                if compressed:
+                    with gzip.GzipFile(fileobj=raw, mode="rb") as stream:
+                        scan(stream, marker)
+                else:
+                    scan(raw, marker)
+            mode = "r|gz" if compressed else "r|"
+            with tarfile.open(fileobj=member(name), mode=mode) as layer:
                 for entry in layer:
-                    require(marker not in os.fsencode(entry.name))
-                    require(marker not in os.fsencode(entry.linkname))
                     if entry.isfile():
                         files += 1
-                        scan(layer.extractfile(entry), marker)
         require(files)
 
 
