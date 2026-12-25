@@ -1,0 +1,103 @@
+/**
+ * scripts/deployment/preflight.ts — one offline check per hosted API process.
+ * Import the real production readers only inside a redacted error boundary.
+ */
+import { createPrivateKey, createPublicKey } from 'node:crypto'
+import { accessSync, constants, readFileSync, statSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
+import { assertDatabaseIdentities } from './databaseIdentities.js'
+
+function requireSetting(valid: unknown) {
+  if (!valid) throw new Error('Invalid deployment input')
+}
+
+function checkMounts(privatePath: string, publicPath: string, audio: string) {
+  for (const file of [privatePath, publicPath]) {
+    requireSetting(isAbsolute(file) && statSync(file).isFile())
+  }
+  requireSetting((statSync(privatePath).mode & 0o037) === 0)
+  const privateKey = createPrivateKey(readFileSync(privatePath))
+  const publicPem = readFileSync(publicPath, 'utf8').trim()
+  requireSetting(/^-----BEGIN (RSA )?PUBLIC KEY-----/.test(publicPem))
+  const publicKey = createPublicKey(publicPem)
+  requireSetting(
+    privateKey.asymmetricKeyType === 'rsa' &&
+      (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048 &&
+      createPublicKey(privateKey).equals(publicKey),
+  )
+  requireSetting(isAbsolute(audio) && statSync(audio).isDirectory())
+  accessSync(audio, constants.R_OK | constants.X_OK)
+}
+
+async function main() {
+  let stage = 'API environment'
+  try {
+    // This must run first. A non-production mode can load developer dotenv files.
+    await import('../../src/config/deployment.js')
+    await import('../../src/config/apiCredentials.js')
+    const { config } = await import('../../src/config/env.js')
+    const env = process.env
+    requireSetting(config.nodeEnv === 'production' && config.port <= 65535)
+    requireSetting(
+      config.google.clientId.trim() &&
+        config.google.clientSecret.trim() &&
+        config.email.brevoApiKey.trim() &&
+        config.email.senderName.trim(),
+    )
+    requireSetting(!config.aiFeedback.enabled && !config.google.testFixture.enabled)
+    requireSetting(
+      !env.JWT_PRIVATE_KEY && !env.JWT_PUBLIC_KEY && !env.NODE_TLS_REJECT_UNAUTHORIZED,
+    )
+    requireSetting(config.trustProxy.length && env.TRUST_PROXY?.trim())
+    requireSetting(
+      config.cors.allowedOrigins.every((origin) => new URL(origin).protocol === 'https:'),
+    )
+
+    stage = 'approved targets'
+    const [database, callback, account, jurisdiction, bucket] = process.argv.slice(2)
+    requireSetting(
+      process.argv.length === 7 &&
+        database &&
+        callback &&
+        account &&
+        jurisdiction &&
+        bucket,
+    )
+
+    stage = 'database identities'
+    assertDatabaseIdentities(env, database)
+
+    stage = 'Google callback'
+    const registered = new URL(callback)
+    requireSetting(
+      registered.protocol === 'https:' &&
+        callback === registered.origin + '/api/v1/auth/google/callback' &&
+        config.google.redirectUri === callback,
+    )
+
+    stage = 'private storage'
+    const { getR2Settings } = await import('../../src/config/r2.js')
+    const settings = getR2Settings()
+    requireSetting(
+      settings.accountId === account &&
+        settings.bucket === bucket &&
+        settings.jurisdiction === jurisdiction &&
+        !bucket.includes('.'),
+    )
+
+    stage = 'key and audio mounts'
+    requireSetting(config.nceAssets.root === env.NCE_ASSET_ROOT)
+    checkMounts(
+      config.jwt.privateKeyPath,
+      config.jwt.publicKeyPath,
+      config.nceAssets.root,
+    )
+    console.log('Hosted settings passed offline preflight')
+  } catch {
+    // Zod issues, URL parser errors and filesystem diagnostics can expose inputs.
+    console.error(`Hosted preflight failed at ${stage}`)
+    process.exitCode = 1
+  }
+}
+
+await main()
