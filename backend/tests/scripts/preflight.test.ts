@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 
 const root = mkdtempSync(join(tmpdir(), 'nce-preflight-'))
@@ -95,6 +96,25 @@ it('checks complete synthetic settings without a database or providers', () => {
   const result = run({})
   expect(result.status).toBe(0)
   expect(result.stderr === '').toBe(true)
+}, 20000)
+
+it('rejects an unusable signature even when both PEMs parse and match', () => {
+  const preload = join(root, 'unusable-signature.mjs')
+  writeFileSync(
+    preload,
+    [
+      '// Simulate a signing failure only in the preflight subprocess.',
+      "import crypto from 'node:crypto'",
+      "import { syncBuiltinESMExports } from 'node:module'",
+      "import { mock } from 'node:test'",
+      "mock.method(crypto, 'sign', () => Buffer.alloc(256))",
+      'syncBuiltinESMExports()',
+    ].join('\n'),
+  )
+  const result = run({ NODE_OPTIONS: '--import=' + pathToFileURL(preload).href })
+  expect(result.status).toBe(1)
+  expect(result.stdout === '').toBe(true)
+  expect(result.stderr === 'Hosted preflight failed at key and audio mounts\n').toBe(true)
 }, 20000)
 
 it.each(Object.keys(env))(
