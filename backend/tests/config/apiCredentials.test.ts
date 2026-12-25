@@ -31,6 +31,7 @@ it.each([
 
 it('checks the Compose password file independently of environment variables', async () => {
   const lstatSync = vi.fn().mockReturnValue({})
+  vi.resetModules()
   vi.doMock('node:fs', () => ({ lstatSync }))
   const { assertApiCredentials: check } =
     await import('../../src/config/apiCredentials.js')
