@@ -27,7 +27,10 @@ npm start
 
 ## Production image
 
-The image runs `node dist/server.js` as the non-root `node` user on Node.js 24
+Keep the image's default command for rehearsal and production. Its deployment
+preload rejects any effective `NODE_ENV` other than `production` before loading
+the server. Running `node dist/server.js` directly skips this check.
+The image runs as the non-root `node` user on Node.js 24
 with `NODE_ENV=production`. The API listens on port 4000 by default and runs
 pg-boss in the same process. Build with Docker BuildKit and network access
 for the base image, Debian packages, npm and Prisma's schema engine download
