@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-25 hosted settings** Added the [offline preflight](deploy/preflight/README.md) for production mode, owner isolation, database identities, RSA files, audio access, Google registration and private R2 settings. Synthetic checks do not establish hosted readiness. Live storage and Google verification remain open.
+
 - **2026-12-25 environment isolation** Documented [configuration ownership](deploy/environments.md) for local, offline and hosted use. Git now ignores environment overrides and the local JWT key directory while retaining both backend example files.
 
 - **2026-12-25 private Compose rehearsal** Tested [startup and recovery](deploy/README.md) at `05a61d35` on a fresh Ubuntu 24.04 AMD64 guest with PostgreSQL 17.12 and Node.js 24.24.0. Missing active IELTS configuration blocked startup. Both containers recovered automatically within 16 seconds of a supervised guest reboot. HTTP health, new pg-boss completions, private database access, the SQL marker and read-only audio checksum passed. Formal acceptance still requires environment and owner bootstrap verification.
@@ -297,6 +299,8 @@ and
 - **Archived milestone:** PR-40 introduced the NCE content schema and `seed:nce-content`; full details remain in the backend archive.
 
 ## Frontend
+
+- **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
 
