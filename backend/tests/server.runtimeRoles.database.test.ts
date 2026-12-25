@@ -150,7 +150,7 @@ databaseDescribe('production server runtime roles', () => {
       privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
       publicKeyEncoding: { type: 'spki', format: 'pem' },
     })
-    const childEnv = {
+    const childEnv: NodeJS.ProcessEnv = {
       ...process.env,
       CORS_ALLOWED_ORIGINS: 'https://app.example.test',
       JWT_PRIVATE_KEY: jwtKeys.privateKey,
@@ -162,6 +162,9 @@ databaseDescribe('production server runtime roles', () => {
       PORT: String(port),
     }
     delete childEnv.DIRECT_URL
+    delete childEnv.DIRECT_DATABASE_CA_CERT_PATH
+    delete childEnv.POSTGRES_PASSWORD
+    delete childEnv.POSTGRES_PASSWORD_FILE
 
     const child = spawn(process.execPath, [serverEntry], {
       cwd: process.cwd(),

@@ -11,9 +11,12 @@ const container = process.env.X07_CONTAINER_NAME ?? "nce-x07-performance-2026092
 const owner = "postgres://postgres:x07-local-owner@127.0.0.1:55448/nce_x07";
 const runtime = "postgres://nce_runtime:x07-local-runtime@127.0.0.1:55448/nce_x07";
 const jobs = "postgres://nce_job_runner:x07-local-jobs@127.0.0.1:55448/nce_x07";
+// Exclude owner inputs from both inherited settings and older runtime.env files.
+const ownerInputs = new Set(["DIRECT_URL", "DIRECT_DATABASE_CA_CERT_PATH", "POSTGRES_PASSWORD", "POSTGRES_PASSWORD_FILE"]);
+const runtimeOnly = (env) => Object.fromEntries(Object.entries(env).filter(([key]) => !ownerInputs.has(key)));
 // Never inherit a hosted storage/AI credential into a disposable rehearsal.
 const localEnvironment = Object.fromEntries(
-  Object.entries(process.env).filter(([key]) => !key.startsWith("R2_") && key !== "AI_API_KEY"),
+  Object.entries(runtimeOnly(process.env)).filter(([key]) => !key.startsWith("R2_") && key !== "AI_API_KEY"),
 );
 const run = (cmd, args, options = {}) => execFileSync(cmd, args, { cwd: repo, ...options });
 async function startServers(env) {
@@ -29,7 +32,7 @@ async function startServers(env) {
     const fd = openSync(`${dir}/${name}.log`, "a");
     const child = spawn("node", args, {
       cwd,
-      env: { ...localEnvironment, ...env },
+      env: { ...localEnvironment, ...runtimeOnly(env) },
       detached: true,
       stdio: ["ignore", fd, fd],
     });
@@ -74,7 +77,6 @@ if (process.argv[2] === "stop") {
     PORT: "4008",
     DATABASE_URL: runtime,
     JOB_DATABASE_URL: jobs,
-    DIRECT_URL: owner,
     JWT_PRIVATE_KEY_PATH: `${dir}/private.pem`,
     JWT_PUBLIC_KEY_PATH: `${dir}/public.pem`,
     GOOGLE_CLIENT_ID: "local-disabled",
@@ -157,14 +159,14 @@ GRANT CONNECT ON DATABASE nce_x07 TO nce_runtime,nce_job_runner;`;
   for (const script of ["pgboss:install", "prisma:migrate:deploy", "seed:reference", "build"]) {
     const log = openSync(`${dir}/${script.replaceAll(":", "-")}.log`, "w");
     run("npm", ["--prefix", "backend", "run", script], {
-      env: { ...localEnvironment, ...env },
+      env: { ...localEnvironment, ...env, ...(script === "build" ? {} : { DIRECT_URL: owner }) },
       stdio: ["ignore", log, log],
     });
     console.log(`${script} completed; log saved.`);
   }
   const log = openSync(`${dir}/frontend-build.log`, "w");
   run("npm", ["--prefix", "frontend", "run", "build"], {
-    env: { ...process.env, VITE_API_BASE_URL: "http://127.0.0.1:4008/api/v1" },
+    env: { ...localEnvironment, VITE_API_BASE_URL: "http://127.0.0.1:4008/api/v1" },
     stdio: ["ignore", log, log],
   });
   run("node", [`${repo}/docs/performance/x07/fixture.mjs`], { env: { ...localEnvironment, ...env }, stdio: "inherit" });
