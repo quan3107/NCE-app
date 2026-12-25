@@ -4,7 +4,14 @@
  */
 import { spawnSync } from 'node:child_process'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -47,11 +54,14 @@ function pair() {
 beforeAll(() => {
   const keys = pair()
   mkdirSync(join(root, 'audio'))
+  mkdirSync(join(root, 'nested'))
+  symlinkSync(join(root, 'audio'), join(root, 'nested', 'link'), 'dir')
   writeFileSync(join(root, 'private'), keys.privateKey, { mode: 0o600 })
   writeFileSync(join(root, 'permissive'), keys.privateKey, { mode: 0o600 })
   chmodSync(join(root, 'permissive'), 0o644)
   writeFileSync(join(root, 'public'), keys.publicKey)
   writeFileSync(join(root, 'indented'), ' ' + keys.publicKey)
+  writeFileSync(join(root, 'combined'), keys.publicKey + keys.privateKey, { mode: 0o600 })
   writeFileSync(join(root, 'unrelated'), pair().publicKey)
   writeFileSync(join(root, 'malformed'), 'synthetic-private', { mode: 0o600 })
 }, 30000)
@@ -100,6 +110,11 @@ it.each([
   { JWT_PRIVATE_KEY: 'synthetic' },
   { JWT_PUBLIC_KEY_PATH: join(root, 'unrelated') },
   { JWT_PUBLIC_KEY_PATH: join(root, 'indented') },
+  { JWT_PUBLIC_KEY_PATH: join(root, 'combined') },
+  // The raw OS paths work through the symlink. The API resolves .. first.
+  { JWT_PRIVATE_KEY_PATH: `${root}/nested/link/../private` },
+  { JWT_PUBLIC_KEY_PATH: `${root}/nested/link/../public` },
+  { NCE_ASSET_ROOT: `${root}/nested/link/../audio` },
   { JWT_PRIVATE_KEY_PATH: join(root, 'permissive') },
   { JWT_PRIVATE_KEY_PATH: join(root, 'absent') },
   { PORT: '65536' },
