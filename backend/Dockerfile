@@ -28,4 +28,4 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 USER node
 EXPOSE 4000
-CMD ["node", "dist/server.js"]
+CMD ["node", "--import", "./dist/config/deployment.js", "dist/server.js"]

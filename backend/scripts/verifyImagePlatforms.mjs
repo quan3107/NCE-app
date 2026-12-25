@@ -123,7 +123,11 @@ function imageMetadata(tag) {
     variant: matchedString(image.Variant, /^v\d{1,2}$/),
     sizeBytes: Number.isSafeInteger(image.Size) ? image.Size : null,
     user: User === 'node' ? 'node' : null,
-    cmd: JSON.stringify(Cmd) === '["node","dist/server.js"]' ? Cmd : null,
+    cmd:
+      JSON.stringify(Cmd) ===
+      '["node","--import","./dist/config/deployment.js","dist/server.js"]'
+        ? Cmd
+        : null,
     NODE_ENV:
       Array.isArray(Env) && Env.includes('NODE_ENV=production') ? 'production' : null,
   }
@@ -145,7 +149,9 @@ function checkHistory(tag) {
     /devDependencies|tsconfig\.json|vitest\.config|eslint\.config|prisma\.config/i
   const unexpectedEnv = /^ENV (?!NODE_VERSION=|YARN_VERSION=|NODE_ENV=production\b)/m
   return (
-    /^CMD \["node",? "dist\/server\.js"\]/m.test(history) &&
+    /^CMD \["node",? "--import",? "\.\/dist\/config\/deployment\.js",? "dist\/server\.js"\]/m.test(
+      history,
+    ) &&
     /^ENTRYPOINT \["docker-entrypoint\.sh"\]/m.test(history) &&
     /^USER node\b/m.test(history) &&
     /^ENV NODE_ENV=production\b/m.test(history) &&
@@ -166,7 +172,7 @@ const filesProbe = String.raw`
   import assert from 'node:assert/strict'
 
   for (const file of [
-    'package.json', 'dist/server.js', 'dist/app.js',
+    'package.json', 'dist/server.js', 'dist/app.js', 'dist/config/deployment.js',
     'dist/prisma/generated.js', 'dist/jobs/jobRunner.js',
   ]) {
     assert.ok(statSync('/app/' + file).isFile())
