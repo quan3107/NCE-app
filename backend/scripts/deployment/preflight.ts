@@ -4,29 +4,42 @@
  */
 import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { assertDatabaseIdentities } from './databaseIdentities.js'
 
 function requireSetting(valid: unknown) {
   if (!valid) throw new Error('Invalid deployment input')
 }
 
-function checkMounts(privatePath: string, publicPath: string, audio: string) {
+function runtimePath(input: string) {
+  requireSetting(isAbsolute(input))
+  // Match the API's lexical normalization before the OS follows symlinks.
+  return resolve(input)
+}
+
+function checkMounts(privateInput: string, publicInput: string, audioInput: string) {
+  const privatePath = runtimePath(privateInput)
+  const publicPath = runtimePath(publicInput)
+  const audio = runtimePath(audioInput)
   for (const file of [privatePath, publicPath]) {
-    requireSetting(isAbsolute(file) && statSync(file).isFile())
+    requireSetting(statSync(file).isFile())
   }
   requireSetting((statSync(privatePath).mode & 0o037) === 0)
   // Parse the same unmodified PEM text as the token service.
   const privateKey = createPrivateKey(readFileSync(privatePath, 'utf8'))
   const publicPem = readFileSync(publicPath, 'utf8')
-  requireSetting(/^-----BEGIN (RSA )?PUBLIC KEY-----/.test(publicPem))
+  // OpenSSL can ignore trailing blocks. Never accept private material in
+  // the less restricted public file, even after a matching public key.
+  const singlePublicKey =
+    /^-----BEGIN ((?:RSA )?PUBLIC KEY)-----\r?\n[A-Za-z0-9+/=\r\n]+-----END \1-----\s*$/
+  requireSetting(singlePublicKey.test(publicPem))
   const publicKey = createPublicKey(publicPem)
   requireSetting(
     privateKey.asymmetricKeyType === 'rsa' &&
       (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048 &&
       createPublicKey(privateKey).equals(publicKey),
   )
-  requireSetting(isAbsolute(audio) && statSync(audio).isDirectory())
+  requireSetting(statSync(audio).isDirectory())
   accessSync(audio, constants.R_OK | constants.X_OK)
 }
 
