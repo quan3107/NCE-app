@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-29 private database initialization** Replayed [86 migrations](deploy/database/migrate.md) on isolated PostgreSQL 17.11 with the separate Node 24 owner image. Exact history, both schema diffs and all three database probes passed. [Reference replay](deploy/database/reference.md) preserved 22 table snapshots and customized CMS, navigation and IELTS values. Runtime readiness failed with IELTS disabled and passed after seeding. No database port was published. Hosted firewall and external reachability checks remain open.
+
 - **2026-12-25 hosted settings** Added the [offline preflight](deploy/preflight/README.md) for production mode, owner isolation, database identities, RSA files, audio access, Google registration and private R2 settings. Synthetic checks do not establish hosted readiness. Live storage and Google verification remain open.
 
 - **2026-12-25 environment isolation** Documented [configuration ownership](deploy/environments.md) for local, offline and hosted use. Git now ignores environment overrides and the local JWT key directory while retaining both backend example files.

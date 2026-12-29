@@ -126,9 +126,9 @@ before Prisma. Check exact history, both schema diffs and all three database
 probes. The private Compose database uses loopback inside its network namespace.
 Never publish PostgreSQL or send owner credentials to the API.
 
-Run `rehearsal_job seed:reference` twice. Verify reference counts and managed
-values are unchanged on replay and run `npm run verify:ielts-config` in the
-tools image with only the runtime `DATABASE_URL`. Stop on any failure.
+Follow [reference replay](database/reference.md) to run `seed:reference`
+twice, compare managed values and check IELTS readiness as `nce_runtime`.
+Require all three database probes to pass again. Stop on any failure.
 Do not run demo seeds. Compose never migrates or seeds automatically.
 
 ## Start and inspect the API
