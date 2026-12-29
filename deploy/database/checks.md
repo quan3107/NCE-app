@@ -25,8 +25,9 @@ rehearsal_sql < deploy/database/selfHosted.probe.sql
   Inspect any changes to grants and policies against the access matrix.
   No provider dashboard, grants or pooler are required.
 
-Review the IELTS version lookup for use of the version key and the notification
-lookup for filtering by user before sorting or limiting. On empty tables the
+Review the anonymous readiness query for filtering active IELTS versions
+and selecting the latest. Check the service role's queued notification scan
+for retry eligibility and oldest-first ordering. On empty tables the
 planner can prefer a scan or a small sort. Record which indexes it chooses.
 These plans verify query shape and permissions only. Recheck with representative
 synthetic volume before drawing performance conclusions or changing indexes.
