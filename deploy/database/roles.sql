@@ -1,5 +1,6 @@
 -- deploy/database/roles.sql — initial role DDL for create-roles.sh only.
 -- Fail inside its transaction before touching an existing installation.
+SET LOCAL search_path = pg_catalog;
 DO $bootstrap$
 BEGIN
   IF current_user <> 'postgres' OR session_user <> 'postgres'
@@ -10,9 +11,15 @@ BEGIN
   IF NOT EXISTS (SELECT FROM pg_available_extensions WHERE name = 'citext') THEN
     RAISE EXCEPTION 'citext must be available before migration';
   END IF;
-  IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('nce_app_anon', 'nce_app_authenticated'))
+  -- Roles are cluster-wide. Refuse other databases or custom roles too.
+  IF EXISTS (SELECT FROM pg_database WHERE datname NOT IN ('nce', 'postgres', 'template0', 'template1'))
+     OR EXISTS (SELECT FROM pg_roles WHERE rolname <> 'postgres' AND rolname !~ '^pg_')
+     OR EXISTS (SELECT FROM pg_namespace
+                WHERE nspname NOT IN ('public', 'pg_catalog', 'information_schema', 'pg_toast'))
+     OR EXISTS (SELECT FROM pg_extension WHERE extname <> 'plpgsql')
      OR EXISTS (SELECT FROM pg_class WHERE relnamespace = 'public'::regnamespace)
-     OR EXISTS (SELECT FROM pg_namespace WHERE nspname = 'pgboss') THEN
+     OR EXISTS (SELECT FROM pg_proc WHERE pronamespace = 'public'::regnamespace)
+     OR EXISTS (SELECT FROM pg_type WHERE typnamespace = 'public'::regnamespace) THEN
     RAISE EXCEPTION 'Expected an empty rehearsal database';
   END IF;
 END
