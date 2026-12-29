@@ -148,10 +148,14 @@ END
 $probe$;
 
 -- Review plans without executing the queries or reading student records.
-SET LOCAL ROLE anon;
-EXPLAIN (COSTS OFF) SELECT version FROM public.ielts_config_versions WHERE version = 1;
+-- The readiness reader uses the anonymous backend role.
+SET LOCAL ROLE nce_app_anon;
+EXPLAIN (COSTS OFF) SELECT version FROM public.ielts_config_versions
+WHERE is_active ORDER BY version DESC LIMIT 1;
+-- Match the batch selection in src/jobs/notificationDelivery.ts.
 SET LOCAL ROLE service_role;
-EXPLAIN (COSTS OFF) SELECT id FROM public.notifications
-WHERE user_id = '00000000-0000-0000-0000-000000000000' AND "deletedAt" IS NULL
-ORDER BY "createdAt" DESC LIMIT 10;
+EXPLAIN (COSTS OFF) SELECT * FROM public.notifications
+WHERE status = 'queued' AND "deletedAt" IS NULL
+  AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+ORDER BY "createdAt" ASC LIMIT 50;
 ROLLBACK;
