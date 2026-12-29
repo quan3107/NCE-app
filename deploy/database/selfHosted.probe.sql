@@ -70,14 +70,18 @@ BEGIN
     SELECT FROM pg_roles r
     WHERE r.rolname IN ('nce_runtime', 'nce_app_anon', 'nce_app_authenticated',
                         'service_role', 'anon', 'authenticated', 'authenticator')
-      AND has_schema_privilege(r.oid, 'pgboss', 'USAGE,CREATE')
+      AND (has_schema_privilege(r.oid, 'pgboss', 'USAGE,CREATE') OR EXISTS (
+        SELECT FROM pg_class c
+        WHERE c.relnamespace = 'pgboss'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+          AND (has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+               OR has_table_privilege(r.oid, c.oid, 'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
+      ))
   ) THEN
     RAISE EXCEPTION 'Unexpected application access to the queue schema';
   END IF;
 
   IF NOT has_schema_privilege('nce_job_runner', 'pgboss', 'USAGE')
      OR has_schema_privilege('nce_job_runner', 'pgboss', 'CREATE,USAGE WITH GRANT OPTION')
-     OR has_schema_privilege('nce_job_runner', 'app', 'USAGE,CREATE')
      OR to_regclass('pgboss.job') IS NULL THEN
     RAISE EXCEPTION 'Unexpected worker schema access or missing job table';
   END IF;
@@ -109,6 +113,18 @@ BEGIN
            AND has_function_privilege('nce_job_runner', p.oid, 'EXECUTE'))
   ) THEN
     RAISE EXCEPTION 'Unexpected worker function privileges';
+  END IF;
+
+  IF EXISTS (
+    SELECT FROM pg_roles r
+    WHERE r.rolname IN ('nce_runtime', 'nce_job_runner')
+      AND (has_schema_privilege(r.oid, 'app', 'USAGE,CREATE') OR EXISTS (
+        SELECT FROM pg_proc p
+        WHERE p.pronamespace = 'app'::regnamespace
+          AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+      ))
+  ) THEN
+    RAISE EXCEPTION 'Unexpected direct access to application functions';
   END IF;
 
   IF EXISTS (
