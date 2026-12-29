@@ -120,31 +120,16 @@ Confirm the project's default network is internal with
 
 ## Initialize before serving
 
-Follow the [plain PostgreSQL prerequisites](../docs/deployment-user-stories.md#dep-04--initialize-a-production-compatible-database-p0)
-and [owner procedure](../docs/production-database-bootstrap.md). Target database
-`nce`. Create `nce_runtime` and `nce_job_runner` with their corresponding settings
-and restricted grants. The image does not create those roles. Use a separate,
-short-lived owner job from the same release with `DIRECT_URL` scoped to that job.
-For a non-loopback connection such as `postgres`, require verified TLS, a matching
-certificate and `DIRECT_DATABASE_CA_CERT_PATH`. This local database uses plain
-TCP inside the private network. For the isolated rehearsal, share the database
-container's network namespace with the owner job using
-`--network "container:$(rehearsal_compose ps -q postgres)"` and target
-`127.0.0.1:5432`. Never publish the database port to run migrations.
+Follow [first-time database migration](database/migrate.md) to create the
+restricted roles, build the separate one-off owner image and install pg-boss
+before Prisma. Check exact history, both schema diffs and all three database
+probes. The private Compose database uses loopback inside its network namespace.
+Never publish PostgreSQL or send owner credentials to the API.
 
-Run `npm run pgboss:install` before `npm run prisma:migrate:deploy`. Verify exact
-history, both schema diffs and the role and governance probes. Run
-`npm run seed:reference` twice and check IELTS readiness. Do not run demo seeds.
-Compose never runs migrations or seeds automatically.
-
-The local test used the release Dockerfile's `builder` stage for tools. A
-temporary read-only mount at `/backend` supplied the tracked admin scripts,
-Prisma config, test defaults imported by that config, schema, migrations and
-seed sources. It also included the generated client from the same build and a
-`node_modules` link to `/app/node_modules`. Each owner command ran in a fresh
-container with only the owner password file and this staging directory mounted.
-Use a clean export without environment files. Never mount the developer checkout
-or copy admin tooling into the API image.
+Run `rehearsal_job seed:reference` twice. Verify reference counts and managed
+values are unchanged on replay and run `npm run verify:ielts-config` in the
+tools image with only the runtime `DATABASE_URL`. Stop on any failure.
+Do not run demo seeds. Compose never migrates or seeds automatically.
 
 ## Start and inspect the API
 
