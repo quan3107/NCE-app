@@ -17,7 +17,10 @@ create_rehearsal_roles
 ```
 
 The helper uses the documented noninteractive `rehearsal_sql` connection as
-`postgres` on `nce`. The four password prompts consume the two distinct
+`postgres`. It checks `postgres` and `template1` before the transaction on
+`nce`, since role creation affects the whole cluster. Keep other clients
+disconnected. The checks cannot protect against concurrent changes or prove
+the volume's origin. The four password prompts consume the two distinct
 generated passwords from the pipe. Do not type responses, put passwords in
 arguments or enable SQL logging. The role DDL and password changes share one
 transaction. Stop on any error. Do not retry after success, change the saved
