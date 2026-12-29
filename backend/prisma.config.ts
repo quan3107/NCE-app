@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url'
 import { config as loadEnv } from 'dotenv'
 import { defineConfig } from 'prisma/config'
 
-import { applyBackendTestEnvDefaults } from './tests/setup/testEnvDefaults.js'
-
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
 if (process.env.NODE_ENV === 'test') {
+  // Keep synthetic credentials out of the standalone owner image.
+  const { applyBackendTestEnvDefaults } = await import('./tests/setup/testEnvDefaults.js')
   applyBackendTestEnvDefaults()
 }
 
