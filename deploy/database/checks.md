@@ -21,7 +21,8 @@ rehearsal_sql < deploy/database/selfHosted.probe.sql
   leading indexes for public foreign keys and the partial navigation index.
 - The self-hosted probe checks PostgreSQL 17, role flags, membership paths,
   explicit CONNECT grants, queue schema access, direct login privileges,
-  public table RLS and absence of `pg_graphql`. It prints two read-only plans.
+  object ownership, public table RLS and absence of `pg_graphql`. It prints
+  two read-only plans.
   Inspect any changes to grants and policies against the access matrix.
   No provider dashboard, grants or pooler are required.
 
