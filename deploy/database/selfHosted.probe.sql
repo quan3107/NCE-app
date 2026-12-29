@@ -24,9 +24,10 @@ BEGIN
        OR rolbypassrls <> (rolname = 'service_role')
        OR rolcanlogin <> (rolname IN ('nce_runtime', 'nce_job_runner'))
        OR rolinherit <> (rolname NOT IN ('nce_runtime', 'nce_job_runner'))
+       OR has_database_privilege(r.oid, current_database(), 'CREATE')
        OR has_schema_privilege(r.oid, 'public', 'CREATE')
   ) THEN
-    RAISE EXCEPTION 'Unexpected role attributes or public schema creation privilege';
+    RAISE EXCEPTION 'Unexpected role attributes or creation privilege';
   END IF;
 
   -- PUBLIC can have CONNECT too. Require the direct grants from bootstrap.
@@ -64,21 +65,60 @@ BEGIN
     RAISE EXCEPTION 'Unexpected membership for a standalone role';
   END IF;
 
+  -- SET ROLE can cross the boundary even when the login has no direct grant.
+  IF EXISTS (
+    SELECT FROM pg_roles r
+    WHERE r.rolname IN ('nce_runtime', 'nce_app_anon', 'nce_app_authenticated',
+                        'service_role', 'anon', 'authenticated', 'authenticator')
+      AND has_schema_privilege(r.oid, 'pgboss', 'USAGE,CREATE')
+  ) THEN
+    RAISE EXCEPTION 'Unexpected application access to the queue schema';
+  END IF;
+
   IF NOT has_schema_privilege('nce_job_runner', 'pgboss', 'USAGE')
-     OR has_schema_privilege('nce_job_runner', 'pgboss', 'CREATE')
-     OR has_schema_privilege('nce_runtime', 'pgboss', 'USAGE')
-     OR EXISTS (
-       SELECT FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS need(privilege)
-       WHERE NOT has_table_privilege('nce_job_runner', 'pgboss.job', need.privilege)
-     )
-     OR EXISTS (
-       SELECT FROM pg_class c CROSS JOIN pg_roles r
-       WHERE r.rolname IN ('nce_runtime', 'nce_job_runner')
-         AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
-         AND (has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
-              OR has_table_privilege(r.oid, c.oid, 'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
-     ) THEN
-    RAISE EXCEPTION 'Unexpected queue or direct login privileges';
+     OR has_schema_privilege('nce_job_runner', 'pgboss', 'CREATE,USAGE WITH GRANT OPTION')
+     OR has_schema_privilege('nce_job_runner', 'app', 'USAGE,CREATE')
+     OR to_regclass('pgboss.job') IS NULL THEN
+    RAISE EXCEPTION 'Unexpected worker schema access or missing job table';
+  END IF;
+
+  -- The migration grants only DML on each queue table, including partitions.
+  IF EXISTS (
+    SELECT FROM pg_class c
+    WHERE c.relnamespace = 'pgboss'::regnamespace AND c.relkind IN ('r', 'p')
+      AND (
+        EXISTS (
+          SELECT FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS need(privilege)
+          WHERE NOT has_table_privilege('nce_job_runner', c.oid, need.privilege)
+        )
+        OR has_table_privilege('nce_job_runner', c.oid,
+          'TRUNCATE,TRIGGER,REFERENCES,MAINTAIN,DELETE WITH GRANT OPTION')
+        OR has_any_column_privilege('nce_job_runner', c.oid,
+          'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+      )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected worker privileges on queue tables';
+  END IF;
+
+  IF EXISTS (
+    SELECT FROM pg_proc p
+    WHERE (p.pronamespace = 'pgboss'::regnamespace
+           AND (NOT has_function_privilege('nce_job_runner', p.oid, 'EXECUTE')
+                OR has_function_privilege('nce_job_runner', p.oid, 'EXECUTE WITH GRANT OPTION')))
+       OR (p.pronamespace = 'public'::regnamespace AND p.prosecdef
+           AND has_function_privilege('nce_job_runner', p.oid, 'EXECUTE'))
+  ) THEN
+    RAISE EXCEPTION 'Unexpected worker function privileges';
+  END IF;
+
+  IF EXISTS (
+    SELECT FROM pg_class c CROSS JOIN pg_roles r
+    WHERE r.rolname IN ('nce_runtime', 'nce_job_runner')
+      AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+      AND (has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+           OR has_table_privilege(r.oid, c.oid, 'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
+  ) THEN
+    RAISE EXCEPTION 'Unexpected direct login privileges';
   END IF;
 
   IF EXISTS (
