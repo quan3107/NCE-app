@@ -1,0 +1,101 @@
+-- deploy/database/selfHosted.probe.sql — supplement both Prisma probes on plain PostgreSQL.
+-- Check local role attributes and the access paths a managed advisor would inspect.
+BEGIN READ ONLY;
+SET LOCAL search_path = pg_catalog;
+
+DO $probe$
+BEGIN
+  IF current_user <> 'postgres' OR session_user <> 'postgres'
+     OR current_database() <> 'nce'
+     OR current_setting('server_version_num')::int / 10000 <> 17 THEN
+    RAISE EXCEPTION 'Expected postgres on PostgreSQL 17 database nce';
+  END IF;
+  IF EXISTS (SELECT FROM pg_extension WHERE extname = 'pg_graphql') THEN
+    RAISE EXCEPTION 'pg_graphql must be absent';
+  END IF;
+
+  IF EXISTS (
+    SELECT FROM (VALUES
+      ('anon'), ('authenticated'), ('authenticator'), ('service_role'),
+      ('nce_app_anon'), ('nce_app_authenticated'), ('nce_runtime'), ('nce_job_runner')
+    ) expected(name)
+    LEFT JOIN pg_roles r ON r.rolname = expected.name
+    WHERE r.oid IS NULL OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication
+       OR rolbypassrls <> (rolname = 'service_role')
+       OR rolcanlogin <> (rolname IN ('nce_runtime', 'nce_job_runner'))
+       OR rolinherit <> (rolname NOT IN ('nce_runtime', 'nce_job_runner'))
+       OR has_schema_privilege(r.oid, 'public', 'CREATE')
+  ) THEN
+    RAISE EXCEPTION 'Unexpected role attributes or public schema creation privilege';
+  END IF;
+
+  -- PUBLIC can have CONNECT too. Require the direct grants from bootstrap.
+  IF EXISTS (
+    SELECT FROM pg_database d CROSS JOIN pg_roles r
+    WHERE d.datname = current_database() AND r.rolname IN ('nce_runtime', 'nce_job_runner')
+      AND NOT EXISTS (
+        SELECT FROM aclexplode(d.datacl) a
+        WHERE a.grantee = r.oid AND a.privilege_type = 'CONNECT'
+      )
+  ) THEN
+    RAISE EXCEPTION 'Restricted login lacks explicit CONNECT';
+  END IF;
+
+  -- runtimeRoleBoundary already checks all three runtime grants and their grantor.
+  -- Request roles inherit only their respective browser policies.
+  IF EXISTS (
+    SELECT FROM (VALUES ('nce_app_anon', 'anon'), ('nce_app_authenticated', 'authenticated'))
+      expected(child, parent)
+    LEFT JOIN pg_auth_members m ON m.member = expected.child::regrole
+    WHERE m.roleid IS DISTINCT FROM expected.parent::regrole
+       OR m.grantor <> 'postgres'::regrole OR m.admin_option
+       OR NOT m.inherit_option OR m.set_option
+  ) THEN
+    RAISE EXCEPTION 'Unexpected request role membership';
+  END IF;
+
+  IF EXISTS (
+    SELECT FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    WHERE member_role.rolname IN (
+      'anon', 'authenticated', 'authenticator', 'service_role', 'nce_job_runner'
+    )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected membership for a standalone role';
+  END IF;
+
+  IF NOT has_schema_privilege('nce_job_runner', 'pgboss', 'USAGE')
+     OR has_schema_privilege('nce_job_runner', 'pgboss', 'CREATE')
+     OR has_schema_privilege('nce_runtime', 'pgboss', 'USAGE')
+     OR EXISTS (
+       SELECT FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS need(privilege)
+       WHERE NOT has_table_privilege('nce_job_runner', 'pgboss.job', need.privilege)
+     )
+     OR EXISTS (
+       SELECT FROM pg_class c CROSS JOIN pg_roles r
+       WHERE r.rolname IN ('nce_runtime', 'nce_job_runner')
+         AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+         AND (has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+              OR has_table_privilege(r.oid, c.oid, 'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
+     ) THEN
+    RAISE EXCEPTION 'Unexpected queue or direct login privileges';
+  END IF;
+
+  IF EXISTS (
+    SELECT FROM pg_class
+    WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
+      AND NOT relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'A public table lacks row-level security';
+  END IF;
+END
+$probe$;
+
+-- Review plans without executing the queries or reading student records.
+SET LOCAL ROLE anon;
+EXPLAIN (COSTS OFF) SELECT version FROM public.ielts_config_versions WHERE version = 1;
+SET LOCAL ROLE service_role;
+EXPLAIN (COSTS OFF) SELECT id FROM public.notifications
+WHERE user_id = '00000000-0000-0000-0000-000000000000' AND "deletedAt" IS NULL
+ORDER BY "createdAt" DESC LIMIT 10;
+ROLLBACK;
