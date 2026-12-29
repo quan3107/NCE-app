@@ -137,6 +137,24 @@ BEGIN
     RAISE EXCEPTION 'Unexpected direct login privileges';
   END IF;
 
+  -- Owners can bypass RLS or change grants. Check installed objects directly,
+  -- independent of which account runs this probe.
+  IF EXISTS (
+    SELECT FROM pg_database WHERE datname = current_database() AND datdba <> 'postgres'::regrole
+  ) OR EXISTS (
+    SELECT FROM pg_namespace
+    WHERE (nspname IN ('app', 'pgboss') AND nspowner <> 'postgres'::regrole)
+       OR (nspname = 'public' AND nspowner <> 'pg_database_owner'::regrole)
+  ) OR EXISTS (
+    SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname IN ('public', 'app', 'pgboss') AND c.relowner <> 'postgres'::regrole
+  ) OR EXISTS (
+    SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname IN ('public', 'app', 'pgboss') AND p.proowner <> 'postgres'::regrole
+  ) THEN
+    RAISE EXCEPTION 'Unexpected database, schema, relation or routine owner';
+  END IF;
+
   IF EXISTS (
     SELECT FROM pg_class
     WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
