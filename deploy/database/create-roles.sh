@@ -3,7 +3,7 @@
 create_rehearsal_roles() (
   set +x
   set -euo pipefail
-  local runtime worker owner sql password
+  local runtime worker owner sql password guard
   # Accept only the generator's single-line format. Never evaluate the settings.
   runtime=$(sed -n 's/^NCE_RUNTIME_PASSWORD=//p' "$d/settings")
   worker=$(sed -n 's/^NCE_JOB_PASSWORD=//p' "$d/settings")
@@ -19,11 +19,18 @@ create_rehearsal_roles() (
     exit 1
   fi
 
+  # Roles are cluster-wide. Check the other databases first, then guard nce
+  # inside the same transaction as the role changes.
+  guard=$(<deploy/database/empty.sql)
+  [[ -n $guard ]] || exit 1
+  rehearsal_sql -d postgres --single-transaction -c "$guard" || exit 1
+  rehearsal_sql -d template1 --single-transaction -c "$guard" || exit 1
+
   # Keep SQL and password input separate. psql reads the confirmations from
   # stdin without a TTY and sends SCRAM verifiers instead of plaintext DDL.
   sql=$(<deploy/database/roles.sql)
   [[ -n $sql ]] || exit 1
   printf '%s\n' "$runtime" "$runtime" "$worker" "$worker" |
-    rehearsal_sql --single-transaction -c "$sql" \
+    rehearsal_sql --single-transaction -c "$guard" -c "$sql" \
       -c '\password nce_runtime' -c '\password nce_job_runner'
 )
