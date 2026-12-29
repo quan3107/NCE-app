@@ -31,9 +31,9 @@ BEGIN
                 OR datallowconn <> (datname <> 'template0')
                 OR datistemplate <> (datname IN ('template0', 'template1'))
                 OR datdba <> 'postgres'::regrole
-                OR (datistemplate AND datacl IS DISTINCT FROM
-                    '{=c/postgres,postgres=CTc/postgres}'::aclitem[])
                 OR (datname IN ('nce', 'postgres') AND datacl IS NOT NULL))
+     OR EXISTS (SELECT FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) a
+                WHERE a.grantee = 0 AND a.privilege_type = 'CREATE')
      OR EXISTS (SELECT FROM pg_tablespace
                 WHERE spcname NOT IN ('pg_default', 'pg_global') OR spcacl IS NOT NULL)
      OR EXISTS (SELECT FROM pg_roles WHERE rolname <> 'postgres' AND rolname !~ '^pg_')
