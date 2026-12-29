@@ -4,8 +4,9 @@ SET LOCAL search_path = pg_catalog;
 DO $empty$
 BEGIN
   IF current_user <> 'postgres' OR session_user <> 'postgres'
+     OR current_database() <> current_setting('nce.expected_database')
      OR current_setting('server_version_num')::int / 10000 <> 17 THEN
-    RAISE EXCEPTION 'Expected postgres on PostgreSQL 17';
+    RAISE EXCEPTION 'Expected postgres in the selected PostgreSQL 17 database';
   END IF;
   IF EXISTS (SELECT FROM pg_database
              WHERE datname NOT IN ('nce', 'postgres', 'template0', 'template1')
