@@ -12,6 +12,18 @@ BEGIN
      OR current_setting('server_version_num')::int / 10000 <> 17 THEN
     RAISE EXCEPTION 'Expected postgres in the selected PostgreSQL 17 database';
   END IF;
+  -- NOINHERIT cannot remove privileges granted to PUBLIC. Require the
+  -- unmodified PostgreSQL 17 public schema and reject other writable schemas.
+  IF NOT EXISTS (
+    SELECT FROM pg_namespace
+    WHERE nspname = 'public' AND nspowner = 'pg_database_owner'::regrole
+      AND nspacl = '{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}'::aclitem[]
+  ) OR EXISTS (
+    SELECT FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
+    WHERE a.grantee = 0 AND a.privilege_type = 'CREATE'
+  ) THEN
+    RAISE EXCEPTION 'Expected default public schema privileges';
+  END IF;
   IF EXISTS (SELECT FROM pg_database
              WHERE datname NOT IN ('nce', 'postgres', 'template0', 'template1')
                 OR datallowconn <> (datname <> 'template0')
