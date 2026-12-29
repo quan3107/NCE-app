@@ -24,11 +24,18 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Expected default public schema privileges';
   END IF;
+  -- The two templates normally grant PUBLIC only CONNECT. A CREATE grant
+  -- on template1 could let either login affect subsequently cloned databases.
   IF EXISTS (SELECT FROM pg_database
              WHERE datname NOT IN ('nce', 'postgres', 'template0', 'template1')
                 OR datallowconn <> (datname <> 'template0')
+                OR datistemplate <> (datname IN ('template0', 'template1'))
                 OR datdba <> 'postgres'::regrole
+                OR (datistemplate AND datacl IS DISTINCT FROM
+                    '{=c/postgres,postgres=CTc/postgres}'::aclitem[])
                 OR (datname IN ('nce', 'postgres') AND datacl IS NOT NULL))
+     OR EXISTS (SELECT FROM pg_tablespace
+                WHERE spcname NOT IN ('pg_default', 'pg_global') OR spcacl IS NOT NULL)
      OR EXISTS (SELECT FROM pg_roles WHERE rolname <> 'postgres' AND rolname !~ '^pg_')
      OR EXISTS (SELECT FROM pg_namespace
                 WHERE nspname NOT IN ('public', 'pg_catalog', 'information_schema', 'pg_toast'))
