@@ -154,8 +154,9 @@ EXPLAIN (COSTS OFF) SELECT version FROM public.ielts_config_versions
 WHERE is_active ORDER BY version DESC LIMIT 1;
 -- Match the batch selection in src/jobs/notificationDelivery.ts.
 SET LOCAL ROLE service_role;
-EXPLAIN (COSTS OFF) SELECT * FROM public.notifications
-WHERE status = 'queued' AND "deletedAt" IS NULL
-  AND (next_attempt_at IS NULL OR next_attempt_at <= now())
-ORDER BY "createdAt" ASC LIMIT 50;
+EXPLAIN (COSTS OFF) SELECT n.*, u.email, u.full_name, u.role
+FROM public.notifications n JOIN public.users u ON u.id = n.user_id
+WHERE n.status = 'queued' AND n."deletedAt" IS NULL
+  AND (n.next_attempt_at IS NULL OR n.next_attempt_at <= now())
+ORDER BY n."createdAt" ASC LIMIT 50;
 ROLLBACK;
