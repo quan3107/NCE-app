@@ -76,8 +76,15 @@ preflight_job() {
     ' sh "$1" < "$d/postgres_password"
 }
 
+check_database_health_probe() {
+  local command
+  command=$(rehearsal_docker inspect --format '{{json .Config.Healthcheck.Test}}' "$database_id")
+  [[ $command == '["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"]' ]]
+}
+
 preflight() {
   local status=0 pending=false direction code
+  check_database_health_probe
   api_id >/dev/null
   rehearsal_docker run --pull=never --rm --network none --read-only --tmpfs /tmp \
     -e DATABASE_URL=postgresql://offline@127.0.0.1:5432/nce "$owner_image" npm run prisma:validate
