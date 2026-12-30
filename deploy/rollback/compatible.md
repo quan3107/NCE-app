@@ -40,18 +40,26 @@ project, volume and previous API image ID independently. Retain the checked
 frontend archive, manifest and pinned images. Run Bash from the reviewed
 release root in a clean environment. Use the original private settings and
 an exclusive 0700 attempt directory as `record`. Keep all evidence private.
-Load the activation helpers, replacing the hosted overlays for this lab only.
+Set `revision` to the verified prior backend Git SHA and `previous_api_id` to
+the local image ID matching its approved digest and revision label. Keep the
+independently recorded `database_id` throughout. Load the activation helpers,
+replacing the hosted overlays for this lab only.
 
 ```bash
 set -euo pipefail
 shopt -s inherit_errexit
 source deploy/release/compose.sh
 source deploy/database/jobs.sh
+rehearsal_docker() {
+  env -i HOME="$HOME" PATH="$PATH" NCE_RELEASE_IMAGE="${NCE_RELEASE_IMAGE:?}" \
+    NCE_WORKERS_PAUSED="${NCE_WORKERS_PAUSED:?}" docker --context default "$@"
+}
 rehearsal_compose() {
   rehearsal_docker compose --env-file "$d/settings" -p "$project" \
     -f deploy/compose.yaml -f deploy/release/compose.yaml "$@"
 }
 export NCE_RELEASE_IMAGE="${previous_api_id:?}" NCE_WORKERS_PAUSED=true
+test "$(rehearsal_docker context inspect default --format '{{.Endpoints.docker.Host}}')" = unix:///var/run/docker.sock
 api_image=$(image_id "$NCE_RELEASE_IMAGE")
 [[ $api_image == "$previous_api_id" ]]
 no_writers
@@ -63,13 +71,15 @@ capture_rows() (
 capture_rows frozen
 ```
 
-Here `revision` is the verified prior backend Git SHA used by `image_id`.
-Keep the independently recorded `database_id` throughout. Capture frozen
-evidence after the original drain, **before** applying the candidate change.
+Capture frozen evidence after the original drain, **before** applying the
+candidate change.
 Bind it to the release attempt and post-drain backup. For the disposable
 exercise add an approved non-unique index, simulate failed readiness and
 leave the index in place. Never change the database back for this path.
-Use a new directory for `restored_build` and the trusted saved `manifest`.
+Use an empty directory for `restored_build` and the trusted saved `manifest`.
+After verifying the archive checksum and safe contents, extract the previous
+static build into that directory on the disposable machine. Do not extract
+into an existing site or run scripts from the archive.
 
 ```bash
 no_writers
