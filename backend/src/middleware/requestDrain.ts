@@ -44,8 +44,17 @@ export function trackRequestWork(router: Stack & { handle?: RequestHandler }) {
   if (dispatch) {
     router.handle = function (req, res, done) {
       // Express may answer OPTIONS itself without calling the outer done.
-      // A socket close alone still cannot complete a pending handoff.
-      if (req.method === 'OPTIONS') res.once('finish', () => arrive(req))
+      // After a disconnect there is no finish event. Observe end itself,
+      // preserving every overload while handler promises drain separately.
+      if (req.method === 'OPTIONS') {
+        res.end = new Proxy(res.end, {
+          apply(end, response, args) {
+            const result = Reflect.apply(end, response, args)
+            arrive(req)
+            return result
+          },
+        })
+      }
       return dispatch.call(this, req, res, (error?: unknown) => {
         arrive(req)
         done(error)
