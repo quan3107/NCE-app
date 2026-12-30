@@ -14,8 +14,10 @@ import {
 } from "./aiFeedbackJob.enqueue.js";
 import { registerCleanupJobs } from "./cleanupJob.js";
 import { registerNotificationJobs } from "./notificationJob.js";
+import { trackWorkerPolls } from "./jobDrain.js";
 
-let bossInstance: PgBoss | null = null;
+type Runner = { boss: PgBoss; drainPolls: () => Promise<void> };
+let bossInstance: Runner | null = null;
 let starting: Promise<void> | undefined;
 
 export async function startJobRunner(): Promise<void> {
@@ -42,14 +44,15 @@ async function initializeRunner(): Promise<void> {
   });
 
   await boss.start();
-  bossInstance = boss;
+  const runner = { boss, drainPolls: trackWorkerPolls(boss) };
+  bossInstance = runner;
   try {
     await registerAiFeedbackJobs(boss);
     await registerNotificationJobs(boss);
     await registerCleanupJobs(boss);
   } catch (error) {
     // Earlier registrations may already be processing jobs.
-    await drainRunner(boss);
+    await drainRunner(runner);
     throw error;
   }
   setJobRunnerBoss(boss);
@@ -63,7 +66,8 @@ export async function stopJobRunner(): Promise<void> {
   if (bossInstance) await drainRunner(bossInstance);
 }
 
-async function drainRunner(boss: PgBoss): Promise<void> {
+async function drainRunner({ boss, drainPolls }: Runner): Promise<void> {
+  await drainPolls();
   // Keep pg-boss from marking unfinished jobs failed and resolving a
   // seemingly clean stop before the server's shorter drain deadline.
   await boss.stop({ graceful: true, wait: true, timeout: 130_000 });
