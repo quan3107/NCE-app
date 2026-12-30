@@ -35,7 +35,10 @@ nce-release ALL=(root) NOPASSWD: /opt/nce/release/run ""
 
 Use the approved runner's pinned cloudflared binary and the two Access
 variables TUNNEL_SERVICE_TOKEN_ID and TUNNEL_SERVICE_TOKEN_SECRET.
-Supply NCE_SSH_HOST and NCE_API_HOST as lowercase DNS names, NCE_DEPLOY_KEY
+Record NCE_APPROVED_SSH_HOST independently in the protected environment.
+Require it to match the selected repository variable NCE_SSH_HOST before
+starting the proxy. Supply NCE_API_HOST and NCE_FRONTEND_HOST separately.
+Use lowercase DNS names for all four values. Supply NCE_DEPLOY_KEY
 as the dedicated private key and NCE_SSH_HOST_KEY as the bare Ed25519
 algorithm and public key from the host console. Never learn the pin on
 first connection. Rotate each environment's credentials separately.
