@@ -316,6 +316,8 @@ and
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
+- **2026-12-30 bundled routes** Offline Chromium verified the login form, student assignment deep link, uncached reload and synthetic private marker check. [Hosted browser acceptance](deploy/pages/browser.md) still needs the gated site.
+
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
 
 - **2026-12-24 CI runtime** Removed 29 redundant checks and consolidated five small suites. Review added a rendered loading announcement check and assertions for empty exercise answers. ESLint now checks browser auth and legacy storage access. The OpenAPI test compares the complete operation lists directly. The component job keeps two isolated workers. The workflow runs all three dependency audits alongside the test jobs. Updating parse5 to 8.1.1 cleared the frontend high-severity audit gate. The initial split at ec3624d7 took 84, 104 and 263 seconds on GitHub Actions (104-second median, 150.3-second mean, 216-second baseline median). The PR run spent 190 seconds downloading Ubuntu packages. Both browser jobs now install system packages only if the headless shell cannot launch. The target remains 108 seconds.
