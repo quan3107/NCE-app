@@ -4,7 +4,15 @@
  * Why: Ensures notification transport failures are recoverable and suppression is explicit.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.hoisted(() => {
+  vi.stubEnv(
+    'CORS_ALLOWED_ORIGINS',
+    'https://app.example.test,https://staff.example.test',
+  )
+})
+afterAll(() => vi.unstubAllEnvs())
 
 vi.mock('../../src/jobs/deadlineReminders.js', () => ({
   isReminderEligible: vi.fn().mockResolvedValue(true),
@@ -89,7 +97,7 @@ describe('jobs.notificationDelivery', () => {
         userId: 'student',
         channel: 'email',
         type: 'announcement',
-        payload: {},
+        payload: { courseId: 'course' },
         user: { role: 'student', email: 'student@example.invalid' },
       },
     ])
@@ -98,6 +106,13 @@ describe('jobs.notificationDelivery', () => {
       new emailModule.EmailDeliveryUncertainError('Response lost'),
     )
     await handleDeliverQueuedJob()
+    expect(sendNotificationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bodyText: expect.stringContaining(
+          'https://app.example.test/student/courses/course/announcements',
+        ),
+      }),
+    )
     expect(prisma.notification.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'announcement-email', deletedAt: null, status: 'sending' },
