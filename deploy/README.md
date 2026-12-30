@@ -137,6 +137,8 @@ Do not run demo seeds. Compose never migrates or seeds automatically.
 For an installation that needs accounts, complete the one-time
 [administrator approval and verification](database/administrator.md)
 before starting the API. Skip this for an account-free infrastructure check.
+Only for approved rehearsal accounts, follow the [synthetic class procedure](database/fixtures.md)
+with the API stopped and the recipient restriction in place.
 
 ## Start and inspect the API
 
