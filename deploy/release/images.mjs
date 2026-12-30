@@ -26,8 +26,17 @@ export function publish(env, run = execute) {
   const dir = mkdtempSync(join(tmpdir(), 'nce-images-'))
   try {
     // Do not send ignored or untracked files from the workflow workspace.
-    const archive = run('git', ['archive', '--format=tar', revision, 'backend'])
-    run('tar', ['-xf', '-', '-C', dir], archive)
+    const archive = run('git', [
+      '-c',
+      'tar.umask=0022',
+      'archive',
+      '--format=tar',
+      revision,
+      'backend',
+    ])
+    // Preserve Git file modes even when the release job uses umask 077.
+    // The image runs as node but COPY creates root-owned files.
+    run('tar', ['--no-same-owner', '-xpf', '-', '-C', dir], archive)
     const outputs = []
     for (const [name, file] of [
       ['api', 'Dockerfile'],
