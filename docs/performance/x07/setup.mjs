@@ -26,7 +26,7 @@ async function startServers(env) {
     [
       "frontend",
       `${repo}/frontend`,
-      ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "3018", "--strictPort"],
+      ["node_modules/vite/bin/vite.js", "preview", "--outDir", ".cache/x07", "--host", "127.0.0.1", "--port", "3018", "--strictPort"],
     ],
   ]) {
     const fd = openSync(`${dir}/${name}.log`, "a");
@@ -165,7 +165,7 @@ GRANT CONNECT ON DATABASE nce_x07 TO nce_runtime,nce_job_runner;`;
     console.log(`${script} completed; log saved.`);
   }
   const log = openSync(`${dir}/frontend-build.log`, "w");
-  run("npm", ["--prefix", "frontend", "run", "build"], {
+  run("npm", ["--prefix", "frontend", "run", "build", "--", "--mode", "x07", "--outDir", ".cache/x07"], {
     env: { ...localEnvironment, VITE_API_BASE_URL: "http://127.0.0.1:4008/api/v1" },
     stdio: ["ignore", log, log],
   });
