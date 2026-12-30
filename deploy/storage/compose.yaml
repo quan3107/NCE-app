@@ -1,0 +1,18 @@
+# deploy/storage/compose.yaml adds private R2 mounts only to the hosted API.
+# Apply last, after the private base and the gated tunnel overlay.
+services:
+  api:
+    environment:
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?Set the approved rehearsal account}
+      R2_BUCKET: ${R2_BUCKET:?Set the private rehearsal bucket}
+      R2_ACCESS_KEY_ID_FILE: /run/secrets/r2_access_key_id
+      R2_SECRET_ACCESS_KEY_FILE: /run/secrets/r2_secret_access_key
+    secrets:
+      - r2_access_key_id
+      - r2_secret_access_key
+
+secrets:
+  r2_access_key_id:
+    file: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/r2_access_key_id
+  r2_secret_access_key:
+    file: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/r2_secret_access_key

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const digest = 'a'.repeat(64)
 const root = '/tmp/nce-synthetic-only'
 
-function render(overlay, pin) {
+function render(overlay, pin, storage = false, bucket = 'rehearsal-test') {
   return spawnSync(
     'docker',
     [
@@ -23,6 +23,7 @@ function render(overlay, pin) {
       '-f',
       'deploy/compose.yaml',
       ...(overlay ? ['-f', 'deploy/tunnel/compose.yaml'] : []),
+      ...(storage ? ['-f', 'deploy/storage/compose.yaml'] : []),
       'config',
       '--format',
       'json',
@@ -44,13 +45,14 @@ function render(overlay, pin) {
         BREVO_SENDER_NAME: 'Tester',
         BREVO_SENDER_EMAIL: 'sender@example.test',
         NCE_CONNECTOR_DIGEST: pin,
+        ...(storage ? { R2_ACCOUNT_ID: 'a'.repeat(32), R2_BUCKET: bucket } : {}),
       },
     },
   )
 }
 
-function config(overlay) {
-  const result = render(overlay, overlay ? digest : undefined)
+function config(overlay, storage = false) {
+  const result = render(overlay, overlay ? digest : undefined, storage)
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
   const model = JSON.parse(result.stdout)
@@ -107,4 +109,22 @@ assert.deepEqual(
   ['tunnel_token'],
 )
 assert.deepEqual(api.secrets, offline.services.api.secrets)
-console.log('Offline and tunnel Compose checks passed with synthetic inputs')
+
+const storage = config(true, true)
+assert.notEqual(render(true, digest, true, '').status, 0)
+assert.deepEqual(storage.services.postgres, hosted.services.postgres)
+assert.deepEqual(storage.services.cloudflared, cloudflared)
+assert.deepEqual(storage.services.api.networks, api.networks)
+assert.equal(storage.services.api.environment.R2_BUCKET, 'rehearsal-test')
+for (const name of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) {
+  const source = name.toLowerCase()
+  for (const model of [offline, hosted, storage]) {
+    assert.equal(model.services.api.environment[name], undefined)
+    if (model !== storage) assert.equal(model.secrets[source], undefined)
+  }
+  assert.equal(storage.secrets[source].file, root + '/' + source)
+  const mount = storage.services.api.secrets.find((secret) => secret.source === source)
+  assert.equal(mount.target, '/run/secrets/' + source)
+  assert.equal(storage.services.api.environment[name + '_FILE'], mount.target)
+}
+console.log('Offline, tunnel and storage Compose checks passed with synthetic inputs')
