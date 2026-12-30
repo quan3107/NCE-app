@@ -4,6 +4,9 @@
  * Why: Email delivery is isolated here; real Browser/API delivery has separate evidence.
  */
 import { createHash } from 'node:crypto'
+import express, { Router } from 'express'
+import request from 'supertest'
+import { trackRequestWork } from '../../../src/middleware/requestDrain.js'
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 vi.hoisted(() => {
   vi.stubEnv(
@@ -71,19 +74,38 @@ it('sends no email for an unknown, ineligible, or cooldown account', async () =>
 })
 
 it('acknowledges before delivery completes and invalidates only the failed issuance', async () => {
-  mocks.updateMany.mockResolvedValue({ count: 1 })
+  const router = Router()
+  router.post('/recovery', async (req, res) => {
+    await requestPasswordReset(req.body)
+    res.sendStatus(200)
+  })
+  const waitForRequests = trackRequestWork(router)
+  let finish!: () => void
+  const cleanup = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockReturnValueOnce(cleanup)
   let rejectDelivery!: (error: Error) => void
   mocks.send.mockReturnValue(
     new Promise((_resolve, reject) => {
       rejectDelivery = reject
     }),
   )
-  await expect(
-    requestPasswordReset({ email: 'controlled@example.invalid' }),
-  ).resolves.toBeUndefined()
+  await request(express().use(express.json(), router))
+    .post('/recovery')
+    .send({ email: 'controlled@example.invalid' })
+    .expect(200)
   const issuedHash = mocks.updateMany.mock.calls[0][0].data.passwordResetHash
+  const disconnect = vi.fn()
+  const shutdown = waitForRequests().then(disconnect)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(disconnect).not.toHaveBeenCalled()
   rejectDelivery(new Error('Provider unavailable'))
   await vi.waitFor(() => expect(mocks.updateMany).toHaveBeenCalledTimes(2))
+  expect(disconnect).not.toHaveBeenCalled()
+  finish()
+  await shutdown
+  expect(disconnect).toHaveBeenCalledOnce()
   expect(mocks.updateMany.mock.calls[1][0]).toEqual({
     where: { passwordResetHash: issuedHash },
     data: { passwordResetHash: null, passwordResetExpiresAt: null },
