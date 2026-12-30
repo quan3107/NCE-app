@@ -24,6 +24,7 @@ vi.mock('@features/files/fileUpload', () => ({ isAllowedFile: () => ({ ok: true 
 afterEach(cleanup);
 
 test('concurrent speaking uploads survive a draft round trip and final serialization', async () => {
+  const fileId = (index: number) => 'a1e8f7a0-ea72-4934-938f-d760546d000' + index;
   const finishes: ((file: unknown) => void)[] = [];
   mocks.upload.mockImplementation(() => new Promise(resolve => finishes.push(resolve)));
   const config = { part1: { questions: ['One?'] }, part2: { cueCard: { topic: 'Two', bulletPoints: [] } }, part3: { questions: ['Three?'] } } as IeltsSpeakingConfig;
@@ -39,20 +40,20 @@ test('concurrent speaking uploads survive a draft round trip and final serializa
   inputs.forEach((input, i) => fireEvent.change(input, { target: { files: [new File(['wav'], `part${i + 1}.wav`, { type: 'audio/wav' })] } }));
   fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '17' } });
   await act(async () => {
-    finishes.forEach((finish, i) => finish({ id: `file-${i + 1}`, name: `part${i + 1}.wav`, size: 3, mime: 'audio/wav' }));
+    finishes.forEach((finish, i) => finish({ id: fileId(i + 1), name: `part${i + 1}.wav`, size: 3, mime: 'audio/wav' }));
   });
   const snapshot = () => JSON.parse(screen.getByTestId('state').textContent!);
   const recordings = snapshot().speakingRecordings;
   expect(Object.keys(recordings).sort()).toEqual(['part1', 'part2', 'part3']);
   expect(recordings.part1.durationSeconds).toBe(17);
-  expect(recordings.part2.id).toBe('file-2');
-  expect(recordings.part3.id).toBe('file-3');
+  expect(recordings.part2.id).toBe(fileId(2));
+  expect(recordings.part3.id).toBe(fileId(3));
 
   const draft = buildStudentIeltsPayload({
     type: 'speaking', config, attempt: 1, state: snapshot(),
   });
   const expected = [1, 2, 3].map(index => ({
-    part: 'part' + index, fileId: 'file-' + index, durationSeconds: index === 1 ? 17 : 1,
+    part: 'part' + index, fileId: fileId(index), durationSeconds: index === 1 ? 17 : 1,
   }));
   expect(draft.recordings).toEqual(expected);
   expect(draft.submittedAt).toBeUndefined();
