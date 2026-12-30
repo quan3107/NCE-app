@@ -109,24 +109,21 @@ export const sanitizeReturnTo = (
   raw: unknown,
   origin: string | null,
 ): string | null => {
-  if (typeof raw !== "string" || raw.trim().length === 0) {
-    return null;
-  }
+  if (typeof raw !== "string" || raw.length > 512) return null;
 
-  const trimmed = raw.trim();
-  if (trimmed.length > 512) {
-    return null;
-  }
+  // A top-level callback can omit Origin. Always build the destination
+  // from configuration, using a supplied Origin only to narrow the list.
+  const path = "/auth/oauth";
+  for (const allowed of config.cors.allowedOrigins) {
+    if (origin !== null && origin !== allowed) continue;
+    const allowHttp =
+      config.nodeEnv !== "production" && allowed.startsWith("http://");
+    if (!allowed.startsWith("https://") && !allowHttp) continue;
 
-  try {
-    const candidate = origin ? new URL(trimmed, origin) : new URL(trimmed);
-    if (origin && candidate.origin !== new URL(origin).origin) {
-      return null;
-    }
-    return candidate.toString();
-  } catch {
-    return null;
+    const target = allowed + path;
+    if (raw === target || (raw === path && origin === allowed)) return target;
   }
+  return null;
 };
 
 export const appendReturnStatus = (
