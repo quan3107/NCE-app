@@ -65,7 +65,25 @@ hosted requirement. A healthy API can still have an incorrect callback or
 ## Before creating rehearsal accounts
 
 Compare the effective API settings privately with the approved list, including
-every fixture mailbox. Restart the API after changes. Exercise the shared
+every fixture mailbox. Before first startup verify the rendered Compose settings
+privately. When changing the list, stop the API before editing the settings,
+then run `rehearsal_compose up -d --force-recreate --wait api`. A restart alone
+keeps the old environment. Verify the effective settings in the running process.
+For example, supply the independently approved comma-separated list as one
+line in a private file outside Git and require exit zero without printing it.
+
+```bash
+rehearsal_compose exec -T api node --input-type=module -e '
+  import { readFileSync } from "node:fs"
+  import { approvedRecipients } from "./dist/config/rehearsalMail.js"
+  const expected = readFileSync(0, "utf8").replace(/\n$/, "")
+  approvedRecipients(expected)
+  if (process.env.NCE_MAIL_ENVIRONMENT !== "rehearsal" ||
+      process.env.NCE_REHEARSAL_RECIPIENTS !== expected) process.exit(1)
+' < "$d/approved-recipients"
+```
+
+Exercise the shared
 password reset and notification delivery boundary offline with
 `cd backend && NODE_ENV=test node_modules/.bin/vitest run tests/utils/rehearsalMail.test.ts`.
 Require the approved destination to reach the fake transport and all other
