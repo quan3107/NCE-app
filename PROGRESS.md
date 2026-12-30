@@ -318,6 +318,8 @@ and
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
+- **2026-12-30 bundled routes** Offline Chromium verified the login form, student assignment deep link, uncached reload and synthetic private marker check. [Hosted browser acceptance](deploy/pages/browser.md) still needs the gated site.
+
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
 
 - **2026-12-30 Pages publication** Added the [manual rehearsal procedure](deploy/pages/README.md) for sibling hosts, alias restrictions and an approved static upload. Checked the local bundle layout. DEP-07 enforcement, DNS, certificates and real access checks remain open.
