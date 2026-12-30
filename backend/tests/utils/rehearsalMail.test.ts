@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sendNotificationEmail } from '../../src/utils/emailClient.js'
+import { config } from '../../src/config/env.js'
 
 vi.mock('../../src/config/logger.js', () => ({ logger: { info: vi.fn() } }))
 const approved = 'student@example.invalid'
@@ -28,6 +29,10 @@ it('passes one exact approved mailbox to the provider', async () => {
   expect(fetch).toHaveBeenCalledTimes(1)
   const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)
   expect(body.to).toEqual([{ email: approved }])
+  expect(body.sender).toEqual({
+    name: config.email.senderName,
+    email: config.email.senderEmail,
+  })
 })
 
 it.each([
