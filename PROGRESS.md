@@ -21,6 +21,8 @@ and
 
 - **2026-12-30 initial administrator** The [one-time owner job](deploy/database/administrator.md) rejected the wrong cluster and repeat attempts on private PostgreSQL 17.11. Two simultaneous runs created one active administrator. Self-registration remains limited to students and teachers.
 
+- **2026-12-30 hosted CORS** The [offline preflight](deploy/preflight/README.md) now requires the approved origins as its sixth argument. Verified grant and denial headers and primary-origin email links locally. Live browser verification remains open.
+
 - **2026-12-29 private database initialization** Replayed [86 migrations](deploy/database/migrate.md) on isolated PostgreSQL 17.11 with the separate Node 24 owner image. Exact history, both schema diffs and all three database probes passed. [Reference replay](deploy/database/reference.md) preserved 22 table snapshots and customized CMS, navigation and IELTS values. Runtime readiness failed with IELTS disabled and passed after seeding. No database port was published. Hosted firewall and external reachability checks remain open.
 
 - **2026-12-25 hosted settings** Added the [offline preflight](deploy/preflight/README.md) for production mode, owner isolation, database identities, RSA files, audio access, Google registration and private R2 settings. Synthetic checks do not establish hosted readiness. Live storage and Google verification remain open.
