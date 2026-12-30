@@ -21,6 +21,8 @@ services:
       start_period: 10s
 
   api:
+    # Keep the host stop window longer than the server's 110s drain deadline.
+    stop_grace_period: 120s
     build:
       context: ../backend
       dockerfile: Dockerfile
@@ -30,6 +32,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
+      NCE_WORKERS_PAUSED: ${NCE_WORKERS_PAUSED-false}
       PORT: "4000"
       DATABASE_URL: postgresql://nce_runtime:${NCE_RUNTIME_PASSWORD:?Set a URL-safe runtime password}@postgres:5432/nce
       JOB_DATABASE_URL: postgresql://nce_job_runner:${NCE_JOB_PASSWORD:?Set a URL-safe job password}@postgres:5432/nce
