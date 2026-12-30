@@ -203,10 +203,12 @@ done
 rehearsal_compose ps -a
 [[ $state =~ ^1[[:space:]][1-9][0-9]*$ ]]
 rehearsal_compose logs api | grep -o 'IELTS configuration readiness check failed'
-rehearsal_compose logs api | grep -o 'Startup blocked: IELTS configuration is not ready'
+rehearsal_compose logs api | grep -o 'Server bootstrap failed'
 )
 ```
 
+The logger emits fixed event labels and approved counters. Use the two
+labels above together because raw exception messages and stacks are omitted.
 With no active version the production API must exit before listening. Expect
 exit 1 and restart attempts while PostgreSQL stays healthy. A failed drill
 attempts to restore the row and skips automatic recovery. Inspect the row and
