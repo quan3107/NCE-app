@@ -76,14 +76,17 @@ async function main() {
     )
 
     stage = 'approved targets'
-    const [database, callback, account, jurisdiction, bucket] = process.argv.slice(2)
+    const [database, callback, account, jurisdiction, bucket, origins] =
+      process.argv.slice(2)
     requireSetting(
-      process.argv.length === 7 &&
+      process.argv.length === 8 &&
         database &&
         callback &&
         account &&
         jurisdiction &&
-        bucket,
+        bucket &&
+        // Recovery and notifications link to the first effective origin.
+        origins === config.cors.allowedOrigins.join(','),
     )
 
     stage = 'database identities'
