@@ -1,4 +1,5 @@
 // src/middleware/requestDrain.ts keeps disconnected clients' async work in the drain.
+import { Transform } from 'node:stream'
 import type {
   ErrorRequestHandler,
   NextFunction,
@@ -26,17 +27,38 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
   return (req, res, next) =>
     new Promise<void>((resolve, reject) => {
       let completed = false
+      // body-parser pipes a compressed upload into a zlib transform during
+      // synchronous setup. Capture only that pipe, never a downstream one.
+      let inflater: Transform | undefined
+      const pipe = req.pipe
+      const observe = req.headers?.['content-encoding']
+        ? new Proxy(pipe, {
+            apply(target, receiver, args) {
+              if (args[0] instanceof Transform) inflater = args[0]
+              return Reflect.apply(target, receiver, args)
+            },
+          })
+        : undefined
+      function restorePipe() {
+        if (req.pipe === observe) req.pipe = pipe
+      }
       // A truncated compressed stream may never call back. Only abandon
       // incomplete uploads. A complete body can still produce a write.
       function abandonIncomplete() {
         if (req.complete || completed) return
         completed = true
+        if (inflater) {
+          req.unpipe(inflater)
+          inflater.destroy()
+        }
         resolve()
       }
       if (req.destroyed && !req.complete) return abandonIncomplete()
       req.once('close', abandonIncomplete)
       try {
+        if (observe) req.pipe = observe
         parse(req, res, (error?: unknown) => {
+          restorePipe()
           if (req.destroyed && !req.complete) abandonIncomplete()
           req.off('close', abandonIncomplete)
           if (completed) return
@@ -53,6 +75,8 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
           completed = true
           reject(error)
         }
+      } finally {
+        restorePipe()
       }
     })
 }
