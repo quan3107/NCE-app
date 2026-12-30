@@ -24,14 +24,24 @@ export function trackPendingWork(work: Promise<unknown>) {
 // drain spans parsing and the handoff to downstream handlers.
 export function trackedBodyParser(parse: RequestHandler): RequestHandler {
   return (req, res, next) =>
-    new Promise<void>((resolve) => {
-      parse(req, res, (error?: unknown) => {
-        try {
-          next(error)
-        } finally {
-          resolve()
+    new Promise<void>((resolve, reject) => {
+      let completed = false
+      try {
+        parse(req, res, (error?: unknown) => {
+          if (completed) return
+          completed = true
+          try {
+            next(error)
+          } finally {
+            resolve()
+          }
+        })
+      } catch (error) {
+        if (!completed) {
+          completed = true
+          reject(error)
         }
-      })
+      }
     })
 }
 
