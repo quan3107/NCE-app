@@ -5,11 +5,9 @@ Use Node 24, Bash, OpenSSL and a local default Linux Docker Engine with
 Compose and a reviewed local PostgreSQL 17 image. From a clean checkout of
 the reviewed commit, build both images with the locked dependencies. Use only
 a disposable machine. Do not use credentials, production settings or a remote
-Docker daemon. Run as the unprivileged host user mapping to the API image's
-`node` user (UID 1000 on the standard engine). The preflight checks the
-actual mounted keys and audio directory from the image without networking.
-If it fails, verify the UID mapping and local image IDs. Keep the generated
-key permissions private.
+Docker daemon. Only synthetic keys and audio are readable by the image's
+non-root user across UID mappings. Their enclosing directory remains 0700.
+The preflight tests those mounts without networking. Never reuse these keys.
 
 ```bash
 set -euo pipefail
@@ -25,10 +23,13 @@ baseline migrations and reference data. The production API must first become
 healthy. The internal bridge publishes no ports. Each release attempt uses
 separate controller records. Expect two stops.
 
-1. At paused startup the built API must fail its actual IELTS readiness
+1. At the controller's paused stage the built API must fail IELTS readiness
    check and exit 1 without starting a runner after the active version is
    disabled. Verify the specific startup logs privately, then restore the
-   active version for the migration case.
+   active version for the migration case. The healthy baseline runs workers
+   on the internal network. In the negative case IELTS blocks startup before
+   worker registration. This drill does not supply a pause switch. Verify
+   paused startup separately under [worker drain](https://github.com/quan3107/NCE-app/issues/254).
 2. At migration the local owner runs Prisma against that cluster over
    loopback. A temporary read-only copy of the tracked migrations includes
    one extra statement that divides by zero. Require deployment failure,
