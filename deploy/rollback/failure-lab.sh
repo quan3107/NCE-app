@@ -25,14 +25,18 @@ prepare() {
   openssl rand -hex 32 > "$d/postgres_password"
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$d/jwt_private.pem"
   openssl pkey -in "$d/jwt_private.pem" -pubout -out "$d/jwt_public.pem"
+  # Only synthetic mounts need to cross UIDs. Their host parent stays
+  # 0700. The owner password and database settings remain 0600.
+  [[ $(stat -c %a "$d") == 700 ]]
+  chmod 0755 "$d/audio"
+  chmod 0644 "$d/jwt_private.pem" "$d/jwt_public.pem"
   printf '%s\n' "NCE_REHEARSAL_DIR=$d" "NCE_RUNTIME_PASSWORD=$(openssl rand -hex 32)" \
     "NCE_JOB_PASSWORD=$(openssl rand -hex 32)" "GOOGLE_CLIENT_SECRET=$(openssl rand -hex 16)" \
     "BREVO_API_KEY=$(openssl rand -hex 16)" "BREVO_SENDER_NAME=Rehearsal" \
     "BREVO_SENDER_EMAIL=check@example.invalid" "GOOGLE_CLIENT_ID=synthetic" \
     "GOOGLE_REDIRECT_URI=https://api.example.invalid/api/v1/auth/google/callback" \
     "CORS_ALLOWED_ORIGINS=https://app.example.invalid" > "$d/settings"
-  printf '%s\n' 'services:' '  api:' "    image: $api_image" '    restart: "no"' \
-    '    environment:' '      NCE_WORKERS_PAUSED: "true"' > "$d/overlay.yaml"
+  printf '%s\n' 'services:' '  api:' "    image: $api_image" '    restart: "no"' > "$d/overlay.yaml"
   rehearsal_compose config --quiet
   # Compose keeps host ownership for file-backed secrets. Test actual access
   # as the image user before creating the database, including UID remapping.
