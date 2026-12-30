@@ -66,20 +66,20 @@ Use the agreed final evidence after replay. Stop here if that plan is missing.
    once, with normal ownership and ACL restoration enabled.
 
 ```bash
-set -C
 (cd "$point" && sha256sum --check --strict hashes)
+test -n "$database_id"
 test "$(private_database_id)" = "$database_id"
 source deploy/database/create-roles.sh
 create_rehearsal_roles
 rehearsal_sql < deploy/rollback/request-roles.sql
-rehearsal_sql < deploy/rollback/role-evidence.sql > "$record/roles"
+(set -C; rehearsal_sql < deploy/rollback/role-evidence.sql > "$record/roles")
 cmp -s "$point/roles" "$record/roles"
 test "$(private_database_id)" = "$database_id"
 rehearsal_compose exec -T postgres pg_restore -U postgres -d nce \
   --single-transaction --exit-on-error < "$point/db.dump"
 no_writers
 probes
-rehearsal_sql < deploy/rollback/evidence.sql > "$record/restored"
+(set -C; rehearsal_sql < deploy/rollback/evidence.sql > "$record/restored")
 cmp -s "$point/rows" "$record/restored"
 ```
 
@@ -97,7 +97,7 @@ export NCE_WORKERS_PAUSED=true
 no_writers
 start_api
 check_api >/dev/null
-rehearsal_sql < deploy/rollback/evidence.sql > "$record/paused"
+(set -C; rehearsal_sql < deploy/rollback/evidence.sql > "$record/paused")
 cmp -s "$point/rows" "$record/paused"
 drain
 no_writers
