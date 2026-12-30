@@ -19,6 +19,22 @@ export function trackPendingWork(work: Promise<unknown>) {
   void work.then(done, done)
 }
 
+// Body parsers deliver completion by callback, including when a compressed
+// request keeps inflating after the socket closes. Return a promise so the
+// drain spans parsing and the handoff to downstream handlers.
+export function trackedBodyParser(parse: RequestHandler): RequestHandler {
+  return (req, res, next) =>
+    new Promise<void>((resolve) => {
+      parse(req, res, (error?: unknown) => {
+        try {
+          next(error)
+        } finally {
+          resolve()
+        }
+      })
+    })
+}
+
 // Express 5 exposes the registered layers on its router. Inspect the assembled
 // routes once, before listening. A response close alone does not settle the
 // promise of a controller that is still writing or enqueueing work.
