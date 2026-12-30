@@ -26,6 +26,15 @@ BEGIN
         JOIN public.files f ON f.id::text = section->>'audioFileId'
         WHERE a.type = 'listening' AND a.published_at IS NOT NULL
           AND a."deletedAt" IS NULL AND f."deletedAt" IS NULL
+      )
+      OR NOT EXISTS (
+        SELECT FROM public.nce_lessons l
+        JOIN public.nce_exercises e ON e.lesson_id = l.id
+        WHERE l.status = 'published' AND l.deleted_at IS NULL
+          AND e.content->>'audioKey' LIKE 'nce/rehearsal/%.ogg'
+          AND l.media_json->'audio' @> jsonb_build_array(
+            jsonb_build_object('objectKey', e.content->>'audioKey')
+          )
       ) THEN
     RAISE EXCEPTION 'Missing rehearsal evidence';
   END IF;
@@ -43,6 +52,10 @@ COPY (
     SELECT 'grade', g.id, to_jsonb(g) FROM public.grades g
     UNION ALL
     SELECT 'file', f.id, to_jsonb(f) FROM public.files f
+    UNION ALL
+    SELECT 'lesson', l.id, to_jsonb(l) FROM public.nce_lessons l
+    UNION ALL
+    SELECT 'exercise', e.id, to_jsonb(e) FROM public.nce_exercises e
   ) records
   ORDER BY kind COLLATE "C", id
 ) TO STDOUT;
