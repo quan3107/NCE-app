@@ -2,7 +2,7 @@
 # Rehearsal controller
 
 The Compose adapter and worker changes are separate prerequisites. Install
-the reviewed `run` (0755), `host.mjs`, `compose.sh` (0755) and
+the reviewed `run` (0755), `host.mjs`, `retain.mjs`, `compose.sh` (0755) and
 `hooks/` in /opt/nce/release. Use Node 24, util-linux flock and a persistent
 /var/lib/nce (0700). Require root ownership and no other writers throughout.
 Only the fixed entry point may invoke the controller. Keep credentials
@@ -42,6 +42,8 @@ The numbered release.stage record distinguishes repeated checks.
 - `stage` is the second part of the approval adapter. After the pending
   marker is durable, atomically consume the fresh approval exactly once
   and prepare the matching reviewed sources and plan before preflight.
+  Freeze both release channels and [retain the verified pair](retention.md).
+  The controller checks the archived release before allowing preflight.
 - `maintenance-on` durably block normal traffic at the edge, including writes.
   Keep only the approved read-only smoke path. `maintenance-check` must verify
   effective denial from an otherwise allowed non-exempt client. No timed
