@@ -19,6 +19,8 @@ and
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
+- **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
+
 - **2026-12-30 synthetic accounts** The [guarded rehearsal job](deploy/database/fixtures.md) created one teacher and two students on isolated PostgreSQL 17.11. Mismatched targets, an unapproved list, administrator password reuse, a last-account collision and replay failed without partial inserts. Hosted use still requires DEP-09 controls.
 
 - **2026-12-30 initial administrator** The [one-time owner job](deploy/database/administrator.md) rejected the wrong cluster and repeat attempts on private PostgreSQL 17.11. Two simultaneous runs created one active administrator. Self-registration remains limited to students and teachers.
