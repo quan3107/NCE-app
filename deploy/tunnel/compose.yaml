@@ -1,0 +1,55 @@
+# deploy/tunnel/compose.yaml opts an approved rehearsal into API-only ingress.
+# Always combine with deploy/compose.yaml. Keep the offline file unchanged.
+services:
+  api:
+    environment:
+      TRUST_PROXY: "172.30.78.2"
+    networks:
+      default: {}
+      # Do not let the first service take the connector's reserved address.
+      ingress:
+        ipv4_address: 172.30.78.3
+      # Separate outbound network for approved OAuth, mail and storage calls.
+      api_egress: {}
+
+  cloudflared:
+    image: "cloudflare/cloudflared@sha256:${NCE_CONNECTOR_DIGEST:?Set the approved image digest without its prefix}"
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --loglevel
+      - fatal
+      - --metrics
+      - 127.0.0.1:2000
+      - run
+      - --token-file
+      - /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    networks:
+      ingress:
+        ipv4_address: 172.30.78.2
+      tunnel_egress: {}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: none
+
+networks:
+  ingress:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.78.0/29
+  api_egress: {}
+  tunnel_egress: {}
+
+secrets:
+  tunnel_token:
+    file: ${NCE_REHEARSAL_DIR:?Set an absolute private directory}/tunnel_token
