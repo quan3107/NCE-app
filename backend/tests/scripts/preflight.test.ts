@@ -22,7 +22,8 @@ const database = 'postgres:5432/nce'
 const callback = 'https://api.example.test/api/v1/auth/google/callback'
 const account = 'a'.repeat(32)
 const bucket = 'private-test'
-const targets = [database, callback, account, 'default', bucket]
+const frontend = 'https://app.example.test'
+const targets = [database, callback, account, 'default', bucket, frontend]
 const env: NodeJS.ProcessEnv = {
   NODE_ENV: 'production',
   DATABASE_URL: `postgres://nce_runtime:synthetic-one@${database}`,
@@ -34,7 +35,7 @@ const env: NodeJS.ProcessEnv = {
   BREVO_SENDER_EMAIL: 'mail@example.test',
   BREVO_SENDER_NAME: 'Rehearsal',
   TRUST_PROXY: 'loopback',
-  CORS_ALLOWED_ORIGINS: 'https://app.example.test',
+  CORS_ALLOWED_ORIGINS: frontend,
   R2_ACCOUNT_ID: account,
   R2_BUCKET: bucket,
   R2_ACCESS_KEY_ID: randomUUID(),
@@ -159,8 +160,15 @@ it.each([
 it('checks targets independently of the application settings', () => {
   reject({}, [])
   reject({}, ['other:5432/nce', ...targets.slice(1)])
-  reject({}, [database, callback, account, 'default', 'other'])
-  reject({ R2_BUCKET: 'has.dot' }, [database, callback, account, 'default', 'has.dot'])
+  reject({}, [database, callback, account, 'default', 'other', frontend])
+  reject({ R2_BUCKET: 'has.dot' }, [
+    database,
+    callback,
+    account,
+    'default',
+    'has.dot',
+    frontend,
+  ])
   for (const invalid of [
     callback.replace('https:', 'http:'),
     callback + '?query',
@@ -170,4 +178,17 @@ it('checks targets independently of the application settings', () => {
   ]) {
     reject({ GOOGLE_REDIRECT_URI: invalid }, [database, invalid, ...targets.slice(2)])
   }
+}, 30000)
+
+it('requires the approved HTTPS origins in link priority order', () => {
+  const secondary = 'https://staff.example.test'
+  const approved = [...targets.slice(0, -1), frontend + ',' + secondary]
+  expect(
+    run({ CORS_ALLOWED_ORIGINS: frontend + ', ' + secondary }, approved).status,
+  ).toBe(0)
+  reject({}, targets.slice(0, -1))
+  reject({ CORS_ALLOWED_ORIGINS: secondary + ',' + frontend }, approved)
+  reject({ CORS_ALLOWED_ORIGINS: frontend + ',' + secondary })
+  const insecure = 'http://app.example.test'
+  reject({ CORS_ALLOWED_ORIGINS: insecure }, [...targets.slice(0, -1), insecure])
 }, 30000)
