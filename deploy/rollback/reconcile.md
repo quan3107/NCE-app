@@ -14,8 +14,9 @@ authorizes a restore or reopening.
    including the baseline scored exercise attempt. Use only submitted rows,
    no drafts or reused IDs. Keep the lesson and attempt fixed throughout.
    For this drill use exactly one submitted assignment
-   and one more existing assignment without a submission. Save the first
-   submission UUID on commit. After simulated activation, commit a new file,
+   and one more existing assignment without a submission. Record the first
+   submission UUID and the submitted attempt UUID on commit. Retain the
+   acknowledged payloads separately. After simulated activation, commit a new file,
    second submission referencing it and related grade in one transaction.
    Save its UUID on commit separately from database evidence. Use one lowercase
    UUID per line with a final newline. Real edits, multiple acknowledgments
@@ -27,15 +28,20 @@ authorizes a restore or reopening.
    role evidence, assets and object versions. Obtain the second ordered
    snapshot as `frozen`. Keep both points, receipts and logs private.
 3. Before **any** restore, run from the reviewed checkout using Bash and Node.
-   Use a fresh private directory for `plan`. Bind all inputs to the failed
+   Set `plan` to a new file path inside a fresh private directory.
+   Bind all inputs to the failed
    release, source cluster and both freeze times. Keep originals immutable.
 
 ```bash
 set -euo pipefail
 umask 077
-set -C
-node deploy/rollback/reconcile.mjs plan "$before" "$frozen" "$receipts" > "$plan"
-test -s "$plan"
+(
+  pending=$(mktemp -- "$plan.XXXXXXXX")
+  trap 'rm -f -- "$pending"' EXIT
+  node deploy/rollback/reconcile.mjs plan "$before" "$frozen" "$receipts" >| "$pending"
+  test -s "$pending"
+  ln -T -- "$pending" "$plan"
+)
 ```
 
 Inspect every proposed kind, ID and row digest. Expect exactly one new file,
@@ -60,17 +66,25 @@ copy. Never proceed on unexpected success. Confirm that the only differences
 are the planned additions.
 
 ```bash
-node deploy/rollback/reconcile.mjs verify "$before" "$frozen" "$receipts" "$plan" "$recovered"
+verify_replay() {
+  node deploy/rollback/reconcile.mjs verify "$before" "$frozen" "$receipts" "$plan" "$recovered"
+}
+cmp -s "$before" "$recovered"
+node deploy/rollback/reconcile.mjs plan "$recovered" "$frozen" "$receipts" | cmp -s "$plan" -
+if verify_replay; then
+  echo 'Unexpected acceptance of stale records' >&2
+  exit 1
+fi
 ```
 
 Replay only the reviewed additions in a single transaction on the isolated
 target using COPY into files, submissions and grades in that order. Keep
 constraints and triggers active. Require a rollback on any error or duplicate.
-Capture **new** evidence, set `recovered` to it and rerun the same verification.
+Capture **new** evidence, set `recovered` to it and run `verify_replay` alone.
 Require success. Recheck all database probes, previous paused API readiness
 and the same evidence again. Verify both assignment submission IDs, the
-exercise attempt ID and their actual
-payloads against the independent record. Drain the test API and confirm no
+exercise attempt ID and their actual payloads against the independent
+record. Drain the test API and confirm no
 writers remain. Keep the original source closed and preserved.
 
 The [checker](reconcile.mjs) requires unchanged assignments, lessons,
