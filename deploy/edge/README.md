@@ -63,10 +63,8 @@ Cloudflare block action and absence of origin delivery using safe counters.
   Verify the Google callback returns to the gated app in an approved
   browser. Require a signed audio range to return 206 with the expected
   bytes and working playback.
-  Complete smoke flows without interstitials or challenge cookies. Run
-  hosted load only with separate approval, the approved runner IP, synthetic
-  fixtures and outbound bulk mail suppressed. Follow the [hosted benchmark](../../docs/deployment-user-stories.md)
-  for 100 students and 50 paced users. Keep load evidence pending until then.
+  Require zero interactive challenges, interstitials or challenge cookies
+  on all probes, smoke flows and throughout the entire approved load run.
 - **Monitor** — Only API `GET /health` may return the actual readiness JSON.
   Require 200 and `ok: true` when healthy. Verify denial of HEAD, OPTIONS,
   POST, a trailing slash, a query, other API paths and all app requests.
@@ -77,6 +75,35 @@ Cloudflare block action and absence of origin delivery using safe counters.
   edge block. Never use valid account details for this probe.
   Repeat denials over available IPv4 and IPv6, including after allowed
   requests. Check branch, preview and immutable URLs independently.
+  Include the low-volume workload denial probes below on both denied networks.
+
+## Require challenge-free traffic throughout the workload
+
+Require **zero challenges** across every approved probe, smoke test and
+hosted load request, including warmup, retries, redirects, bursts and
+session refreshes. Use clients without pre-existing challenge clearance.
+Inspect each response in memory for the
+[Cloudflare challenge header](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
+and unexpected interstitials. Count challenges separately from expected
+API throttling. Any challenge fails access acceptance even if total errors
+stay below DEP-16's proposed 0.5% threshold. Do not solve challenges or
+retry past them.
+
+Require separate approval for the [DEP-16 workload](../../docs/deployment-user-stories.md#dep-16--measure-the-target-classroom-workload-p1)
+from the dedicated runner IP. Use synthetic fixtures for 100 students
+with 48 paced students and two teachers. Suppress all bulk mail including
+retries. Use the approved hosted adaptation of the workload. Never point
+the loopback harness directly at these hosts.
+
+From both the outside network and the monitor IP, replay one harmless
+request per representative workload route before and after the allowed
+run. Include `GET /api/v1/assignments/accessible`,
+`GET /api/v1/assignments/overview`, `POST /api/v1/auth/refresh` and
+`POST /api/v1/assignments/<synthetic-id>/submissions`. Send no credentials
+or cookies and use empty JSON for writes. Require an edge block and zero
+origin deliveries for each probe using safe counters. Never run bulk
+traffic from denied sources. Keep live workload evidence pending until
+both the approved and denied checks pass.
 
 ## Verify cache isolation and logs
 
