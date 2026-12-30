@@ -23,6 +23,8 @@ and
 
 - **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
 
+- **2026-12-30 release SSH** Exercised the [restricted command](deploy/release/transport.md) with local doubles. Hosted Access, key and tunnel checks remain open.
+
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
