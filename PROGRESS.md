@@ -47,7 +47,7 @@ and
 
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
 
-- **2026-12-30 release failures** Verified [two isolated failure cases](deploy/rollback/failures.md) with the Compose health command and PostgreSQL 17. Both retained pending state without resuming workers or reopening traffic. Hosted evidence remains open.
+- **2026-12-30 release failures** Exercised [two isolated failure cases](deploy/rollback/failures.md) with the built API, Prisma owner image and PostgreSQL 17. Require failed IELTS startup and a failed migration ledger entry, pending state and no resume or reopen. Hosted evidence remains open.
 
 - **2026-12-30 shared-IP authentication** [Observed throttling](deploy/auth/shared-ip.md) for 20 of 50 same-window refreshes and a valid login after five failures. All staggered refreshes passed locally. Hosted timing remains open.
 
