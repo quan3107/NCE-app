@@ -15,8 +15,19 @@ BEGIN
     RAISE EXCEPTION 'Require the isolated rehearsal primary';
   END IF;
   -- Empty fixtures would let a broken restore pass without exercising the data.
-  IF NOT EXISTS (SELECT FROM public.submissions)
-      OR NOT EXISTS (SELECT FROM public.grades)
+  IF NOT EXISTS (
+        SELECT FROM public.submissions s
+        JOIN public.grades g ON g.submission_id = s.id
+        WHERE s.submitted_at IS NOT NULL AND s."deletedAt" IS NULL
+          AND g."deletedAt" IS NULL AND g.graded_at IS NOT NULL
+      )
+      OR NOT EXISTS (
+        SELECT FROM public.nce_exercise_attempts a
+        JOIN public.nce_course_lesson_assignments c USING (course_id, lesson_id)
+        JOIN public.nce_lesson_progress p USING (course_id, lesson_id, student_id)
+        WHERE a.status = 'submitted' AND a.submitted_at IS NOT NULL
+          AND a.score IS NOT NULL
+      )
       OR NOT EXISTS (
         SELECT FROM public.assignments a
         CROSS JOIN LATERAL jsonb_array_elements(
@@ -56,6 +67,12 @@ COPY (
     SELECT 'lesson', l.id, to_jsonb(l) FROM public.nce_lessons l
     UNION ALL
     SELECT 'exercise', e.id, to_jsonb(e) FROM public.nce_exercises e
+    UNION ALL
+    SELECT 'attempt', a.id, to_jsonb(a) FROM public.nce_exercise_attempts a
+    UNION ALL
+    SELECT 'progress', p.id, to_jsonb(p) FROM public.nce_lesson_progress p
+    UNION ALL
+    SELECT 'course_lesson', c.id, to_jsonb(c) FROM public.nce_course_lesson_assignments c
   ) records
   ORDER BY kind COLLATE "C", id
 ) TO STDOUT;
