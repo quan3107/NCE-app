@@ -17,7 +17,8 @@ maintenance changes, direct writers or owner jobs during a release.
 ## Provision before enabling
 
 Send exactly 202 ASCII bytes to the entry point on stdin, without a newline,
-then close the pipe. Use `release rehearsal REVISION API_DIGEST OWNER_DIGEST`
+then close the pipe within five seconds. Require GNU coreutils head at
+/usr/bin/head. Use `release rehearsal REVISION API_DIGEST OWNER_DIGEST`
 with a 40-character commit and two distinct sha256-prefixed digests.
 Require a local filesystem with durable fsync and atomic rename. Only
 install regular executable adapters without symlinks or group/other writes.
@@ -37,7 +38,10 @@ The numbered release.stage record distinguishes repeated checks.
   migration and lock review, provider access and recovery readiness. Return
   `release rehearsal REVISION API_DIGEST OWNER_DIGEST` only on success.
   Never echo an unverified request. Use a trusted approval service independent
-  of the SSH account. Stage the matching reviewed sources before preflight.
+  of the SSH account. This first check must be read-only.
+- `stage` is the second part of the approval adapter. After the pending
+  marker is durable, atomically consume the fresh approval exactly once
+  and prepare the matching reviewed sources and plan before preflight.
 - `maintenance-on` durably block normal traffic at the edge, including writes.
   Keep only the approved read-only smoke path. `maintenance-check` must verify
   effective denial from an otherwise allowed non-exempt client. No timed
