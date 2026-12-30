@@ -1,5 +1,11 @@
 // src/middleware/requestDrain.ts keeps disconnected clients' async work in the drain.
-import type { Router } from 'express'
+import type {
+  ErrorRequestHandler,
+  NextFunction,
+  Request,
+  RequestHandler,
+  Router,
+} from 'express'
 
 type Stack = Pick<Router, 'stack'>
 
@@ -16,8 +22,60 @@ export function trackPendingWork(work: Promise<unknown>) {
 // Express 5 exposes the registered layers on its router. Inspect the assembled
 // routes once, before listening. A response close alone does not settle the
 // promise of a controller that is still writing or enqueueing work.
-export function trackRequestWork(router: Stack) {
+export function trackRequestWork(router: Stack & { handle?: RequestHandler }) {
   const visited = new Set<Stack>()
+  // Express can defer a subrouter's return with setImmediate. The previous
+  // handler may have settled before the next route has even been selected.
+  const handoffs = new WeakMap<Request, () => void>()
+
+  function arrive(req: Request) {
+    const finish = handoffs.get(req)
+    handoffs.delete(req)
+    finish?.()
+  }
+
+  function departing(req: Request) {
+    if (handoffs.has(req)) return
+    trackPendingWork(new Promise<void>((resolve) => handoffs.set(req, resolve)))
+  }
+
+  // Fallthrough from the outer router has no further layer to clear the gap.
+  const dispatch = router.handle
+  if (dispatch) {
+    router.handle = function (req, res, done) {
+      // Express may answer OPTIONS itself without calling the outer done.
+      // A socket close alone still cannot complete a pending handoff.
+      if (req.method === 'OPTIONS') res.once('finish', () => arrive(req))
+      return dispatch.call(this, req, res, (error?: unknown) => {
+        arrive(req)
+        done(error)
+      })
+    }
+  }
+
+  function invoke(
+    req: Request,
+    next: NextFunction,
+    call: (forward: NextFunction) => unknown,
+  ) {
+    arrive(req)
+    try {
+      const result = call((error?: unknown) => {
+        departing(req)
+        next(error)
+      })
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+        const work = Promise.resolve(result)
+        trackPendingWork(work)
+        // Express forwards rejection to the next error layer itself.
+        void work.catch(() => departing(req))
+      }
+      return result
+    } catch (error) {
+      departing(req)
+      throw error
+    }
+  }
 
   function install(current: Stack) {
     if (visited.has(current)) return
@@ -28,16 +86,15 @@ export function trackRequestWork(router: Stack) {
         install(layer.route)
       } else if ('stack' in handler && Array.isArray(handler.stack)) {
         install(handler as typeof handler & Stack)
+      } else if (handler.length === 4) {
+        // Express dispatches errors by arity. Keep the fourth parameter.
+        const handleError = handler as unknown as ErrorRequestHandler
+        const wrapped: ErrorRequestHandler = (error, req, res, next) =>
+          invoke(req, next, (forward) => handleError(error, req, res, forward))
+        layer.handle = wrapped as unknown as typeof handler
       } else if (handler.length <= 3) {
-        // Leave four-argument error handlers and Express dispatchers intact.
-        layer.handle = (req, res, next) => {
-          const result = handler(req, res, next)
-          if (result && typeof result.then === 'function') {
-            // Return the original promise to Express for normal rejection handling.
-            trackPendingWork(Promise.resolve(result))
-          }
-          return result
-        }
+        layer.handle = (req, res, next) =>
+          invoke(req, next, (forward) => handler(req, res, forward))
       }
     }
   }
