@@ -25,6 +25,8 @@ and
 
 - **2026-12-29 private database initialization** Replayed [86 migrations](deploy/database/migrate.md) on isolated PostgreSQL 17.11 with the separate Node 24 owner image. Exact history, both schema diffs and all three database probes passed. [Reference replay](deploy/database/reference.md) preserved 22 table snapshots and customized CMS, navigation and IELTS values. Runtime readiness failed with IELTS disabled and passed after seeding. No database port was published. Hosted firewall and external reachability checks remain open.
 
+- **2026-12-30 tunnel overlay** Rendered the [opt-in connector](deploy/tunnel/README.md) with synthetic settings. The private baseline remains offline. The hosted overlay pins the connector address and keeps PostgreSQL internal. Connection, firewall, log and reboot checks remain open.
+
 - **2026-12-25 hosted settings** Added the [offline preflight](deploy/preflight/README.md) for production mode, owner isolation, database identities, RSA files, audio access, Google registration and private R2 settings. Synthetic checks do not establish hosted readiness. Live storage and Google verification remain open.
 
 - **2026-12-30 rehearsal email** The shared password reset and notification transport now checks [approved recipients](deploy/environments.md#before-creating-rehearsal-accounts) before sending. The offline tests used a fake provider. Hosted sender, IP and delivery checks remain open.
