@@ -13,7 +13,8 @@ on the reviewed checkout. Stop on any failed, missing or ambiguous check.
 Hold the release lock and keep the frontend and API in maintenance until
 explicit handoff. Confirm traffic denial independently. Block outbound email
 and stop all application and owner writes. Use the private Bash setup from
-the compatible drill with `set -euo pipefail`, inherit_errexit, umask 077,
+the compatible drill through the definition of `capture_rows` on both
+projects. Use `set -euo pipefail`, inherit_errexit, umask 077,
 no tracing and the recorded database container ID. Use only the local base
 and release overlays. Keep a new 0700 `point` directory per attempt, outside
 Git. Include the attempt, recovery challenge, source cluster, volume, time,
@@ -25,17 +26,18 @@ operator record. During the drain, before candidate migration, run
   set -C
   no_writers
   rehearsal_sql < deploy/rollback/role-evidence.sql > "$point/roles"
-  rehearsal_sql < deploy/rollback/evidence.sql > "$point/rows"
+  record="$point" capture_rows rows
   no_writers
   rehearsal_compose exec -T postgres pg_dump -U postgres -d nce -Fc > "$point/db.dump"
   rehearsal_compose exec -T postgres pg_restore -l < "$point/db.dump" > "$point/list"
   test -s "$point/roles" && test -s "$point/rows" || exit 1
   test -s "$point/list"
-  (cd "$point" && sha256sum db.dump roles rows > hashes)
   no_writers
+  (cd "$point" && sha256sum db.dump roles rows > hashes)
 )
 ```
 
+Discard the entire attempt on any capture failure and start in a new directory.
 Authenticate the three hashes independently and retain the immutable original
 under the same challenge. A local listing alone proves no recoverability.
 Require an actual test restore, verified encrypted off-host copies and
@@ -66,7 +68,7 @@ Use the agreed final evidence after replay. Stop here if that plan is missing.
    once, with normal ownership and ACL restoration enabled.
 
 ```bash
-(cd "$point" && sha256sum --check --strict hashes)
+(cd "$point" && sha256sum db.dump roles rows | cmp -s hashes -)
 test -n "$database_id"
 test "$(private_database_id)" = "$database_id"
 source deploy/database/create-roles.sh
@@ -75,11 +77,17 @@ rehearsal_sql < deploy/rollback/request-roles.sql
 (set -C; rehearsal_sql < deploy/rollback/role-evidence.sql > "$record/roles")
 cmp -s "$point/roles" "$record/roles"
 test "$(private_database_id)" = "$database_id"
+# No job schema exists until restore. Reject any other connection or prepared work.
+test "$(rehearsal_sql -c "SELECT NOT EXISTS (
+  SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
+) AND NOT EXISTS (
+  SELECT FROM pg_prepared_xacts WHERE database=current_database()
+)")" = t
 rehearsal_compose exec -T postgres pg_restore -U postgres -d nce \
   --single-transaction --exit-on-error < "$point/db.dump"
 no_writers
 probes
-(set -C; rehearsal_sql < deploy/rollback/evidence.sql > "$record/restored")
+capture_rows restored
 cmp -s "$point/rows" "$record/restored"
 ```
 
@@ -97,7 +105,7 @@ export NCE_WORKERS_PAUSED=true
 no_writers
 start_api
 check_api >/dev/null
-(set -C; rehearsal_sql < deploy/rollback/evidence.sql > "$record/paused")
+capture_rows paused
 cmp -s "$point/rows" "$record/paused"
 drain
 no_writers
