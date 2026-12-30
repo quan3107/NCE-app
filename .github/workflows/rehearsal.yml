@@ -1,5 +1,6 @@
 # .github/workflows/rehearsal.yml checks a specific main revision before release.
 name: Rehearsal release
+run-name: Rehearsal release ${{ github.sha }}
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +16,9 @@ on:
         required: true
 
 permissions: {}
+
+env:
+  NCE_ENABLED: ${{ vars.NCE_RELEASE_ENABLED }}
 
 concurrency:
   group: nce-release-rehearsal
@@ -48,3 +52,127 @@ jobs:
         run: |
           node --test deploy/release/ci-gate.test.mjs
           node deploy/release/ci-gate.mjs
+      - name: Require explicit enablement and a fresh dispatch
+        env:
+          ENABLED: ${{ vars.NCE_RELEASE_ENABLED }}
+        run: |
+          test "$ENABLED" = true
+          test "$GITHUB_RUN_ATTEMPT" = 1
+
+  publish:
+    needs: verify
+    environment: rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    outputs:
+      api: ${{ steps.images.outputs.api_digest }}
+      owner: ${{ steps.images.outputs.owner_digest }}
+    env:
+      TARGET: ${{ inputs.target }}
+      REVISION: ${{ inputs.revision }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify approval and build tool pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QEMU: ${{ vars.NCE_BINFMT_DIGEST }}
+          BUILDKIT: ${{ vars.NCE_BUILDKIT_DIGEST }}
+        run: |
+          node deploy/release/approval.mjs
+          [[ "$QEMU" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$BUILDKIT" =~ ^sha256:[a-f0-9]{64}$ ]]
+          install -m 700 -d "$RUNNER_TEMP/docker-release"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-release" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt@${{ vars.NCE_BINFMT_DIGEST }}
+          platforms: arm64
+          cache-image: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit@${{ vars.NCE_BUILDKIT_DIGEST }}
+      - name: Check the head again and publish the image pair
+        id: images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node deploy/release/approval.mjs
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          node deploy/release/images.mjs
+
+  deploy:
+    needs: [verify, publish]
+    name: Activate ${{ needs.publish.outputs.api }} ${{ needs.publish.outputs.owner }}
+    environment: rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      TARGET: ${{ inputs.target }}
+      REVISION: ${{ inputs.revision }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the approved Access client
+        env:
+          VERSION: ${{ vars.NCE_CLOUDFLARED_VERSION }}
+          CHECKSUM: ${{ vars.NCE_CLOUDFLARED_SHA256 }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
+          [[ "$CHECKSUM" =~ ^[a-f0-9]{64}$ ]]
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            "https://github.com/cloudflare/cloudflared/releases/download/$VERSION/cloudflared-linux-amd64" -o cloudflared
+          printf '%s  cloudflared\n' "$CHECKSUM" | sha256sum --check --status
+          chmod 700 cloudflared
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Recheck main and protected approval before activation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node deploy/release/approval.mjs
+      - name: Request the restricted rehearsal release
+        env:
+          API_DIGEST: ${{ needs.publish.outputs.api }}
+          OWNER_DIGEST: ${{ needs.publish.outputs.owner }}
+          NCE_SSH_HOST: ${{ vars.NCE_SSH_HOST }}
+          NCE_API_HOST: ${{ vars.NCE_API_HOST }}
+          NCE_FRONTEND_HOST: ${{ vars.NCE_FRONTEND_HOST }}
+          NCE_APPROVED_SSH_HOST: ${{ secrets.NCE_APPROVED_SSH_HOST }}
+          NCE_SSH_HOST_KEY: ${{ secrets.NCE_SSH_HOST_KEY }}
+          NCE_DEPLOY_KEY: ${{ secrets.NCE_DEPLOY_KEY }}
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.TUNNEL_SERVICE_TOKEN_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.TUNNEL_SERVICE_TOKEN_SECRET }}
+        run: node deploy/release/transport.mjs send
+
+  report:
+    if: always()
+    needs: [verify, publish, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record release and outcome
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+        run: |
+          {
+            printf '## Rehearsal release `%s`\n\n' "$GITHUB_SHA"
+            printf 'CI gate **%s** · Publication **%s** · Activation **%s**\n' "$VERIFY" "$PUBLISH" "$DEPLOY"
+            if [[ "$DEPLOY" != success ]]; then
+              printf '\nNo confirmed release. Reconcile host state before retrying.\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$VERIFY/$PUBLISH/$DEPLOY" = success/success/success
