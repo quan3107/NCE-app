@@ -52,7 +52,8 @@ source deploy/release/compose.sh
 source deploy/database/jobs.sh
 rehearsal_docker() {
   env -i HOME="$HOME" PATH="$PATH" NCE_RELEASE_IMAGE="${NCE_RELEASE_IMAGE:?}" \
-    NCE_WORKERS_PAUSED="${NCE_WORKERS_PAUSED:?}" docker --context default "$@"
+    NCE_WORKERS_PAUSED="${NCE_WORKERS_PAUSED:?}" \
+    /bin/bash -c 'source deploy/release/compose.sh; rehearsal_docker "$@"' nce-lab "$@"
 }
 rehearsal_compose() {
   rehearsal_docker compose --env-file "$d/settings" -p "$project" \
