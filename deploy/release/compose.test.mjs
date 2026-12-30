@@ -42,6 +42,7 @@ test('require an approved pending plan and reject unrelated drift', (t) => {
   const plan =
     'preflight_job() { case "$1" in prisma:status) echo "Following migrations have not yet been applied"; return 1;; prisma:diff*) return 2;; esac; }; preflight'
   stage(t, plan, false)
+  stage(t, 'echo stale > "$record/approved"; ' + plan, false)
   // The installed schema can lack an index added by the reviewed migration.
   // Preflight must query only the catalog, leaving target probes to probes().
   stage(
