@@ -10,6 +10,7 @@ import helmet from "helmet";
 import { config } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { trackedBodyParser } from "./middleware/requestDrain.js";
 import { rlsContext } from "./middleware/rlsContext.js";
 import { getIeltsConfigReadinessReport } from "./modules/ielts-config/ielts-config.readiness.js";
 import { apiRouter } from "./modules/router.js";
@@ -33,8 +34,8 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(trackedBodyParser(express.json({ limit: "1mb" })));
+app.use(trackedBodyParser(express.urlencoded({ extended: true })));
 
 app.use((req, _res, next) => {
   logger.debug({ method: req.method }, "Incoming request");

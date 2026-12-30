@@ -31,6 +31,8 @@ and
 
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
+- **2026-12-30 worker drain** Tested paused HTTP startup, disconnected requests, interrupted gzip bodies, password reset cleanup and worker startup. On isolated PostgreSQL 17 a blocked pg-boss fetch spanned SIGTERM. The runner finished the newly visible job, exited zero and left no writers. Hosted drain evidence remains open.
+
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
 
 - **2026-12-30 recovery mail** Verified [intercepted reset mail](deploy/auth/reset.md), token lifetime, single use and expiry against disposable PostgreSQL. Real inbox checks remain open.
@@ -39,17 +41,27 @@ and
 
 - **2026-12-30 private transfers** Verified the file router and SDK presigner with synthetic bytes, mocked data access and in-memory object operations. [Real transfers and access checks](deploy/storage/transfers.md) remain pending.
 
+- **2026-12-30 release activation** Ran [Compose release stages](deploy/release/compose.md) on isolated PostgreSQL 17, including an upgrade from 83 to 86 migrations, clean drain, all probes, paused readiness and fresh job completion. Hosted activation remains open.
+
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
 - **2026-12-30 classroom mail** Verified [announcement and reminder delivery](deploy/auth/classroom.md) through the local queue with intercepted mail, including suppression after removal. Live scheduling and delivery remain open.
 
+- **2026-12-30 rehearsal workflow** Passed the [offline release handoff](deploy/release/README.md), including smoke failure. Protected approvals, publication and hosted activation remain open.
+
 - **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
 
+- **2026-12-30 rollback inventory** Verified [release retention](deploy/release/retention.md) against missing, mismatched and damaged synthetic archives. Provider retention remains open.
+
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
+
+- **2026-12-30 release failures** Exercised [two isolated failure cases](deploy/rollback/failures.md) with the built API, Prisma owner image and PostgreSQL 17. Require failed IELTS startup and a failed migration ledger entry, pending state and no resume or reopen. Hosted evidence remains open.
 
 - **2026-12-30 shared-IP authentication** [Observed throttling](deploy/auth/shared-ip.md) for 20 of 50 same-window refreshes and a valid login after five failures. All staggered refreshes passed locally. Hosted timing remains open.
 
 - **2026-12-30 edge access checks** The [synthetic rule check](deploy/edge/README.md) covered both hosts, two approved IPs, the monitor exception and outside traffic. Live rule enforcement, privacy, cache and load evidence remain pending.
+
+- **2026-12-30 compatible recovery** Verified [compatible rollback](deploy/rollback/compatible.md) with 112 restored static files and a pinned paused API after adding an index. All three probes passed. A changed exercise score or missing audio link failed comparison. Verified legacy manifest ordering against the retained digest. Hosted checks remain open.
 
 - **2026-12-30 storage continuity** Added an [API replacement comparison](deploy/storage/continuity.md) for five R2 references and both lesson recordings. Synthetic snapshots caught changed, missing and mismatched evidence. Actual replacement remains open.
 

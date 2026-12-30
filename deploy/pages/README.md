@@ -107,7 +107,7 @@ test -z "$(find "$directory" ! -type d ! -type f -print -quit)"
 test -s "$directory/index.html"
 test ! -e "$directory/404.html"
 grep -rFl -- "$approved_api" "$directory/assets" >/dev/null
-(cd "$directory" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > release.sha256
+(cd "$directory" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > release.sha256
 ```
 
 Keep the manifest outside the upload. Inspect every entry and reject
