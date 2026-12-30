@@ -1,0 +1,123 @@
+// deploy/release/compose.test.mjs exercises the real stage functions with local doubles.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+function stage(t, script, expected = true) {
+  const record = mkdtempSync(join(tmpdir(), 'compose-test-'))
+  t.after(() => rmSync(record, { recursive: true, force: true }))
+  const result = spawnSync(
+    'bash',
+    [
+      '-c',
+      [
+        'source deploy/release/compose.sh',
+        'shopt -s inherit_errexit',
+        'docker() { exit 99; }',
+        'api_id() { echo container; }',
+        'owner_image=synthetic; database_id=db; private_database_id() { echo db; }',
+        'rehearsal_sql() { echo t; }',
+        'rehearsal_compose() { echo "$*"; }',
+        'rehearsal_docker() { echo "exited 0 false"; }',
+        script,
+      ].join('\n'),
+    ],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', record } },
+  )
+  assert.notEqual(result.status, 99)
+  assert.equal(result.status === 0, expected, result.stderr)
+  return result.stdout.trim()
+}
+
+test('reject incomplete drains and outstanding writers', (t) => {
+  assert.equal(stage(t, 'drain'), 'stop --timeout 120 api')
+  stage(t, 'rehearsal_docker() { echo "exited 137 false"; }; drain', false)
+  stage(t, 'rehearsal_sql() { echo f; }; migrate', false)
+  stage(t, 'private_database_id() { echo wrong; }; no_writers', false)
+})
+test('require an approved pending plan and reject unrelated drift', (t) => {
+  const plan =
+    'preflight_job() { case "$1" in prisma:status) echo "Following migrations have not yet been applied"; return 1;; prisma:diff*) return 2;; esac; }; preflight'
+  stage(t, plan, false)
+  stage(
+    t,
+    'preflight_job() { if [[ $1 == prisma:diff ]]; then return 2; fi; }; preflight',
+    false,
+  )
+  stage(t, 'preflight_job() { true; }; preflight')
+})
+test('run owner checks and all three probes before activation', (t) => {
+  assert.equal(
+    stage(t, 'rehearsal_job() { echo "$1"; }; migrate').split('\n').join(' '),
+    'pgboss:install prisma:migrate:deploy seed:reference prisma:status prisma:migrations:verify:exact prisma:diff prisma:diff:reverse',
+  )
+  assert.equal(stage(t, 'probes'), 't\nt\nt')
+})
+test('recreate without pulling dependencies and verify worker state', (t) => {
+  const paused = 'NCE_WORKERS_PAUSED=true; check_api() { echo id; }; start_api'
+  assert.match(stage(t, paused), /--no-deps .*--no-build --pull never --wait/)
+  stage(t, 'rehearsal_sql() { echo f; }; ' + paused, false)
+  const verify = `
+ project=nce
+ check_api() { echo id; }
+ echo id > "$record/active"
+ rehearsal_docker() {
+   case "$*" in
+    *IPAddress*) echo 172.30.0.2 ;;
+    *StartedAt*) echo 2026-01-01T00:00:00Z ;;
+    logs*) for ((j=0;j<workers;j++)); do echo '{"msg":"Job runner started"}'; done ;;
+   esac
+ }
+ runner`
+  for (const n of [0, 1, 2]) stage(t, 'workers=' + n + ';' + verify, n === 1)
+})
+test('validate the complete overlay offline without starting containers', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'overlay-test-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const files = [
+    'deploy/compose.yaml',
+    'deploy/tunnel/compose.yaml',
+    'deploy/storage/compose.yaml',
+    'deploy/release/compose.yaml',
+  ]
+  const env = {
+    PATH: process.env.PATH,
+    HOME: directory,
+    NCE_REHEARSAL_DIR: directory,
+    NCE_RELEASE_IMAGE: 'ghcr.io/quan3107/nce-app-api@sha256:' + 'a'.repeat(64),
+    NCE_CONNECTOR_DIGEST: 'b'.repeat(64),
+  }
+  for (const key of 'NCE_RUNTIME_PASSWORD NCE_JOB_PASSWORD CORS_ALLOWED_ORIGINS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI BREVO_API_KEY BREVO_SENDER_NAME BREVO_SENDER_EMAIL R2_ACCOUNT_ID R2_BUCKET'.split(
+    ' ',
+  ))
+    env[key] = 'synthetic'
+  for (const mode of [undefined, 'true', 'false']) {
+    const check = spawnSync(
+      'docker',
+      [
+        'compose',
+        '--env-file',
+        '/dev/null',
+        ...files.flatMap((f) => ['-f', f]),
+        'config',
+        '--format',
+        'json',
+      ],
+      { env: { ...env, NCE_WORKERS_PAUSED: mode }, encoding: 'utf8' },
+    )
+    if (!mode) {
+      assert.notEqual(check.status, 0)
+      continue
+    }
+    assert.equal(check.status, 0, check.stderr)
+    const { api, postgres } = JSON.parse(check.stdout).services
+    assert.equal(api.image, env.NCE_RELEASE_IMAGE)
+    assert.equal(api.environment.NCE_WORKERS_PAUSED, mode)
+    assert.equal(api.environment.DIRECT_URL, undefined)
+    assert.equal(api.ports, undefined)
+    assert.equal(postgres.ports, undefined)
+  }
+})
