@@ -34,6 +34,16 @@ prepare() {
   printf '%s\n' 'services:' '  api:' "    image: $api_image" '    restart: "no"' \
     '    environment:' '      NCE_WORKERS_PAUSED: "true"' > "$d/overlay.yaml"
   rehearsal_compose config --quiet
+  # Compose keeps host ownership for file-backed secrets. Test actual access
+  # as the image user before creating the database, including UID remapping.
+  rehearsal_docker run --pull=never --rm --network none --read-only \
+    --mount "type=bind,src=$d/jwt_private.pem,dst=/run/secrets/jwt_private,readonly" \
+    --mount "type=bind,src=$d/jwt_public.pem,dst=/run/secrets/jwt_public,readonly" \
+    --mount "type=bind,src=$d/audio,dst=/srv/nce/audio,readonly" \
+    "$api_image" sh -ec 'test "$(id -u)" != 0
+      test -r /run/secrets/jwt_private
+      test -r /run/secrets/jwt_public
+      test -x /srv/nce/audio'
 }
 
 bootstrap() {
