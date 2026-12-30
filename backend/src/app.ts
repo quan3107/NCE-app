@@ -31,7 +31,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use((req, _res, next) => {
-  logger.debug({ method: req.method, path: req.path }, "Incoming request");
+  logger.debug({ method: req.method }, "Incoming request");
   next();
 });
 
