@@ -21,6 +21,8 @@ and
 
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
 
+- **2026-12-30 private transfers** Verified the file router and SDK presigner with synthetic bytes, mocked data access and in-memory object operations. [Real transfers and access checks](deploy/storage/transfers.md) remain pending.
+
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
