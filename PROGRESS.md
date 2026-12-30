@@ -13,13 +13,19 @@ and
 
 ## Backend
 
+- **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
+
 - **2026-12-30 HTTPS sessions** Verified [password session rotation and logout](deploy/auth/sessions.md) with local TLS and disposable PostgreSQL. Gated browser acceptance remains open.
 
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
 
+- **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
+
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
 
 - **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
+
+- **2026-12-30 release SSH** Exercised the [restricted command](deploy/release/transport.md) with local doubles. Hosted Access, key and tunnel checks remain open.
 
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
@@ -28,6 +34,8 @@ and
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
 
 - **2026-12-30 recovery mail** Verified [intercepted reset mail](deploy/auth/reset.md), token lifetime, single use and expiry against disposable PostgreSQL. Real inbox checks remain open.
+
+- **2026-12-30 release sequencing** Simulated [host operations](deploy/release/host.md) and interruptions at every stage. Provider hooks and live recovery remain open.
 
 - **2026-12-30 private transfers** Verified the file router and SDK presigner with synthetic bytes, mocked data access and in-memory object operations. [Real transfers and access checks](deploy/storage/transfers.md) remain pending.
 
