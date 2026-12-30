@@ -22,7 +22,8 @@ Use an isolated fresh checkout without ignored or generated files. Review
 the migration history against the installed base, owner privilege, lock
 impact and integrity checks under [migration governance](../../docs/prisma-supabase-migration-governance.md).
 For pending SQL, review both schema diff directions and the status output
-privately with the same pinned owner image and database. Require only
+privately with the same pinned owner image, database and preflight job
+environment (including `DOTENV_CONFIG_QUIET=true`). Require only
 explained pending changes. Place the reviewed output hashes in the attempt
 directory as `approved` using `sha256sum status prisma:diff prisma:diff:reverse`
 from the directory of reviewed captures. Never produce approval from the
