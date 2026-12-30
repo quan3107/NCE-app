@@ -6,7 +6,21 @@ import { z } from 'zod'
 
 export function approvedRecipients(list: string | undefined): Set<string> {
   const entries = list?.split(',') ?? []
-  const address = z.email().max(254)
+  const address = z
+    .email()
+    .max(254)
+    .refine((entry) => {
+      const [local, domain] = entry.split('@')
+      return (
+        local.length <= 64 &&
+        domain
+          ?.split('.')
+          .every(
+            (label) =>
+              label.length <= 63 && !label.startsWith('-') && !label.endsWith('-'),
+          )
+      )
+    })
   if (
     !entries.length ||
     entries.some(
