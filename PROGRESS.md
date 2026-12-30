@@ -15,6 +15,8 @@ and
 
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
+- **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
+
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
 - **2026-12-30 synthetic accounts** The [guarded rehearsal job](deploy/database/fixtures.md) created one teacher and two students on isolated PostgreSQL 17.11. Mismatched targets, an unapproved list, administrator password reuse, a last-account collision and replay failed without partial inserts. Hosted use still requires DEP-09 controls.
