@@ -55,6 +55,8 @@ and
 
 - **2026-12-30 synthetic accounts** The [guarded rehearsal job](deploy/database/fixtures.md) created one teacher and two students on isolated PostgreSQL 17.11. Mismatched targets, an unapproved list, administrator password reuse, a last-account collision and replay failed without partial inserts. Hosted use still requires DEP-09 controls.
 
+- **2026-12-30 isolated recovery** Verified [a post-drain restore](deploy/rollback/incompatible.md) to a fresh PostgreSQL 17 project. A renamed grade column broke the comparison. Restored role and coursework records matched, three probes and paused API readiness passed. DEP-13 and hosted recovery remain open.
+
 - **2026-12-30 mail approval** Verified the [sender, recipient and daily budget check](deploy/auth/brevo.md) offline. Provider verification and outbound IP acceptance remain open before fixtures.
 
 - **2026-12-30 initial administrator** The [one-time owner job](deploy/database/administrator.md) rejected the wrong cluster and repeat attempts on private PostgreSQL 17.11. Two simultaneous runs created one active administrator. Self-registration remains limited to students and teachers.
