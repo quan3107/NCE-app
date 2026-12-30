@@ -10,6 +10,8 @@ const env = {
   OWNER_DIGEST: 'sha256:' + 'b'.repeat(64),
   NCE_API_HOST: 'api.example.test',
   NCE_SSH_HOST: 'ssh.example.test',
+  NCE_APPROVED_SSH_HOST: 'ssh.example.test',
+  NCE_FRONTEND_HOST: 'app.example.test',
   NCE_SSH_HOST_KEY: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI' + 'a'.repeat(43),
   NCE_DEPLOY_KEY: 'synthetic',
   TUNNEL_SERVICE_TOKEN_ID: 'test-id',
@@ -56,6 +58,10 @@ test('deny unsafe destinations, incomplete credentials and unexpected output', (
   let calls = 0
   for (const overrides of [
     { NCE_SSH_HOST: env.NCE_API_HOST },
+    { NCE_SSH_HOST: env.NCE_FRONTEND_HOST },
+    { NCE_SSH_HOST: 'unrelated.example.test' },
+    { NCE_APPROVED_SSH_HOST: '' },
+    { NCE_SSH_HOST: env.NCE_FRONTEND_HOST, NCE_APPROVED_SSH_HOST: env.NCE_FRONTEND_HOST },
     { NCE_SSH_HOST: '-oX.test' },
     { NCE_SSH_HOST_KEY: env.NCE_SSH_HOST_KEY + '\n*' },
     { TUNNEL_SERVICE_TOKEN_SECRET: '' },
