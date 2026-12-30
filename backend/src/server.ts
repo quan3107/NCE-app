@@ -51,9 +51,11 @@ async function runStartupChecks(): Promise<void> {
   }
 }
 
+let draining = false;
 async function bootstrapServer(): Promise<void> {
   try {
     await runStartupChecks();
+    if (draining) return;
     const paused = process.env.NCE_WORKERS_PAUSED ?? "false";
     if (paused !== "true" && paused !== "false") {
       throw new Error("Invalid NCE_WORKERS_PAUSED value");
@@ -61,38 +63,42 @@ async function bootstrapServer(): Promise<void> {
     if (config.nodeEnv !== "test" && paused === "false") {
       await startJobRunner();
     }
+    if (draining) return;
     server.listen(port, () => {
       logger.info({ port }, "API listening");
     });
   } catch (error) {
     logger.fatal({ err: error }, "Server bootstrap failed");
-    process.exit(1);
+    if (!draining) process.exit(1);
   }
 }
 
-void bootstrapServer();
+const startup = bootstrapServer();
 
 export { server };
 
-let draining = false;
 const handleShutdown = async (signal: string): Promise<void> => {
   if (draining) return;
   draining = true;
   logger.info({ signal }, "Shutting down server");
   // A signal during startup cannot certify a completed drain.
-  if (!server.listening) return process.exit(1);
+  const wasListening = server.listening;
   // Fail before the 120s Compose stop deadline or pg-boss can time out.
   const deadline = setTimeout(() => process.exit(1), 110_000);
   try {
     // In-flight handlers can still enqueue work until the HTTP server closes.
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-    });
+    if (wasListening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    } else {
+      await startup;
+    }
     await waitForRequests();
     await stopJobRunner();
     await shutdownPrisma();
     logger.info("Database connections closed");
-    process.exit(0);
+    process.exit(wasListening ? 0 : 1);
   } catch (error) {
     logger.error({ err: error }, "Failed to close database connections");
     process.exit(1);
