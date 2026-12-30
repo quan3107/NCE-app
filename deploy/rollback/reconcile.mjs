@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
-const kinds = ['file', 'grade', 'submission']
+const kinds = ['assignment', 'file', 'grade', 'submission']
 
 function lines(data) {
   assert.ok(data.endsWith('\n') && data.length > 1)
@@ -40,14 +40,17 @@ export function plan(before, frozen, receipts) {
   assert.ok(ids.length === submitted.size && new Set(ids).size === ids.length)
   for (const id of ids) assert.ok(submitted.has(id))
   const changes = []
+  const additions = submitted.size - original.get('submission').size
+  assert.ok(additions > 0)
   for (const kind of kinds) {
     const old = original.get(kind)
     const rows = latest.get(kind)
+    // This drill uses existing assignments and one new grade and file per submission.
+    assert.ok(rows.size - old.size === (kind === 'assignment' ? 0 : additions))
     for (const [id, digest] of old) assert.ok(rows.get(id) === digest)
     for (const [id, digest] of rows)
       if (!old.has(id)) changes.push([kind, id, digest].join('\t'))
   }
-  assert.ok(submitted.size > original.get('submission').size)
   return changes.sort().join('\n') + '\n'
 }
 
