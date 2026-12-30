@@ -47,8 +47,10 @@ The installed adapter limits each preflight and migration to 15 minutes,
 each standalone writer check to 45 seconds and every other stage to three
 minutes. Allow five seconds for termination before forced cleanup. The SQL
 probes limit connection and lock waits to five seconds and statements to
-one minute. A writer check retries only autovacuum activity up to ten
-observations. Other sessions, prepared transactions and active jobs block
+one minute. Bound Docker calls to a minute by default, 75 seconds for SQL,
+110 seconds for startup, 135 seconds for shutdown and ten minutes for pulls
+and owner jobs. Writer checks retry only autovacuum for up to 30 seconds.
+Other sessions, prepared transactions and active jobs block
 immediately. On timeout retain maintenance and reconcile running containers,
 locks and migration state before retrying. A terminated client cannot
 guarantee that its operation stopped.
