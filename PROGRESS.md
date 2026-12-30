@@ -37,6 +37,8 @@ and
 
 - **2026-12-30 classroom mail** Verified [announcement and reminder delivery](deploy/auth/classroom.md) through the local queue with intercepted mail, including suppression after removal. Live scheduling and delivery remain open.
 
+- **2026-12-30 rehearsal workflow** Passed the [offline release handoff](deploy/release/README.md), including smoke failure. Protected approvals, publication and hosted activation remain open.
+
 - **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
 
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
