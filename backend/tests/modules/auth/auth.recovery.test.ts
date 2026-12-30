@@ -4,7 +4,14 @@
  * Why: Email delivery is isolated here; real Browser/API delivery has separate evidence.
  */
 import { createHash } from 'node:crypto'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, expect, it, vi } from 'vitest'
+vi.hoisted(() => {
+  vi.stubEnv(
+    'CORS_ALLOWED_ORIGINS',
+    'https://app.example.test,https://staff.example.test',
+  )
+})
+afterAll(() => vi.unstubAllEnvs())
 const mocks = vi.hoisted(() => ({ updateMany: vi.fn(), send: vi.fn() }))
 vi.mock('../../../src/config/prismaClient.js', () => ({
   prisma: { user: { updateMany: mocks.updateMany } },
@@ -50,6 +57,7 @@ it('stores only a digest and sends a 256-bit fragment token to the normalized ac
     password: { not: null },
   })
   expect(mail.to).toBe('controlled@example.invalid')
+  expect(link.origin).toBe('https://app.example.test')
   expect(link.pathname).toBe('/reset-password')
   expect(link.search).toBe('')
 })
