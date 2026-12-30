@@ -326,6 +326,8 @@ and
 
 ## Frontend
 
+- **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
+
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
