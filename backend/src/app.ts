@@ -19,6 +19,12 @@ const corsAllowedOrigins = new Set(config.cors.allowedOrigins);
 
 app.set("trust proxy", config.trustProxy);
 app.use(helmet());
+// Apply before parsing or authentication so errors, redirects and signed
+// sendFile ranges get the same policy as successful JSON responses.
+app.use("/api/v1", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 app.use(
   cors({
     origin(origin, callback) {
