@@ -25,6 +25,8 @@ and
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
+- **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
+
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
 
 - **2026-12-30 edge access checks** The [synthetic rule check](deploy/edge/README.md) covered both hosts, two approved IPs, the monitor exception and outside traffic. Live rule enforcement, privacy, cache and load evidence remain pending.
@@ -341,6 +343,8 @@ and
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
+
+- **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
