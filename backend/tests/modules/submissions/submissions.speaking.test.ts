@@ -52,12 +52,13 @@ it('saves, reloads and submits the same three owned recordings', async () => {
     publishedAt: new Date(),
   })
   db.file.findMany.mockResolvedValue(
-    recordings.map(({ fileId, part }) => ({
+    recordings.map(({ fileId, part }, index) => ({
       id: fileId,
       ownerId: student.id,
       objectKey: 'uploads/' + student.id + '/' + fileId + '/' + part + '.wav',
       size: 3,
       mime: 'audio/wav',
+      checksum: String(index + 1).repeat(64),
     })),
   )
   db.$transaction.mockImplementation((callback) => callback(db))
@@ -84,11 +85,12 @@ it('saves, reloads and submits the same three owned recordings', async () => {
   const saved = await listSubmissions(params, {}, student)
   expect(saved).toEqual([expect.objectContaining({ id, ...draft })])
   const [reloaded] = await withRecordingMetadata(saved)
-  const enriched = recordings.map((item) => ({
+  const enriched = recordings.map((item, index) => ({
     ...item,
     fileName: item.part + '.wav',
     size: 3,
     mime: 'audio/wav',
+    checksum: String(index + 1).repeat(64),
   }))
   expect(reloaded.payload).toMatchObject({ recordings: enriched })
 
@@ -109,4 +111,6 @@ it('saves, reloads and submits the same three owned recordings', async () => {
       payload: expect.objectContaining({ recordings, attempt: 1 }),
     }),
   ])
+  const [finalRead] = await withRecordingMetadata(submitted)
+  expect(finalRead.payload).toMatchObject({ recordings: enriched })
 })
