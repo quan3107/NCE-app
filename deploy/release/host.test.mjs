@@ -1,5 +1,7 @@
 // deploy/release/host.test.mjs verifies sequencing and refusal without root or Docker.
 import { test } from 'node:test'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import {
   mkdtempSync,
   rmSync,
@@ -14,7 +16,7 @@ import {
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { checkInstallation, readCommand, release, execute } from './host.mjs'
+import { checkInstallation, release, execute } from './host.mjs'
 
 const revision = 'a'.repeat(40)
 const command =
@@ -25,16 +27,48 @@ const command =
   ' sha256:' +
   'c'.repeat(64)
 const stages =
-  'approve preflight maintenance-on maintenance-check drain no-writers capture verify maintenance-check no-writers migrate probes paused maintenance-check smoke maintenance-check resume runner maintenance-off'.split(
+  'approve stage preflight maintenance-on maintenance-check drain no-writers capture verify maintenance-check no-writers migrate probes paused maintenance-check smoke maintenance-check resume runner maintenance-off'.split(
     ' ',
   )
-test('bound privileged input even across fragmented reads', () => {
-  const read = (value) => (_, buffer, offset, length) =>
-    Buffer.from(value).copy(buffer, offset, offset, offset + Math.min(length, 7))
-  assert.equal(readCommand(read(command)), command)
-  assert.throws(() => readCommand(read(command + 'x'.repeat(1000))))
-  assert.throws(() => readCommand(read(command.slice(1))))
+const reader = [
+  '--input-type=module',
+  '-e',
+  `import {readCommand} from '${new URL('./host.mjs', import.meta.url)}'
+try { process.stdout.write(readCommand(200)) } catch(error) {process.exitCode=error.code==='ETIMEDOUT'?2:1}`,
+]
+test('bound privileged input to one exact command', () => {
+  const read = (input) =>
+    execFileSync(process.execPath, reader, { input, encoding: 'utf8' })
+  assert.equal(read(command), command)
+  assert.throws(() => read(command + 'x'.repeat(1000)))
+  assert.throws(() => read(command.slice(1)))
 })
+test(
+  'a stalled pipe cannot hold the release lock indefinitely',
+  { timeout: 4000 },
+  async (t) => {
+    const { dir } = fixture(t)
+    const lock = dir + '/lock'
+    for (const stalled of ['', command]) {
+      const child = spawn('/usr/bin/flock', [
+        '-n',
+        '-F',
+        lock,
+        process.execPath,
+        ...reader,
+      ])
+      child.stdin.write(stalled)
+      const [code] = await once(child, 'exit')
+      assert.equal(code, 2)
+      execFileSync('/usr/bin/flock', ['-n', lock, 'true'])
+    }
+    const complete = spawn(process.execPath, reader)
+    complete.stdin.write(command.slice(0, 20))
+    complete.stdin.end(command.slice(20))
+    const [code] = await once(complete, 'exit')
+    assert.equal(code, 0)
+  },
+)
 
 test('reject writable, non-root and non-regular hook entries', () => {
   const file = { uid: 0, mode: 0o755, isFile: () => true, isDirectory: () => true }
@@ -55,7 +89,7 @@ test('reject writable, non-root and non-regular hook entries', () => {
 
 test('dispatch local stages and external checks with distinct argument lists', (t) => {
   const { dir } = fixture(t)
-  mkdirSync(dir + '/hooks')
+  mkdirSync(dir + '/hooks', { mode: 0o700 })
   const args = [revision, 'api', 'owner', 'attempt']
   writeFileSync(
     dir + '/compose.sh',
@@ -75,10 +109,10 @@ test('dispatch local stages and external checks with distinct argument lists', (
 
 test('inspect real adapters and reject unsafe replacements before marking pending', (t) => {
   const { dir, run, calls } = fixture(t)
-  mkdirSync(dir + '/hooks')
+  mkdirSync(dir + '/hooks', { mode: 0o700 })
   for (const file of [
     'compose.sh',
-    ...'approve maintenance-on maintenance-check capture verify smoke maintenance-off'
+    ...'approve stage maintenance-on maintenance-check capture verify smoke maintenance-off'
       .split(' ')
       .map((h) => 'hooks/' + h),
   ]) {
@@ -144,8 +178,29 @@ test('serialize, gate recovery and record only the verified release', (t) => {
   assert.ok(!existsSync(dir + '/release.pending'))
   assert.ok(readFileSync(dir + '/release.current', 'utf8').startsWith(revision + ' '))
 })
+test('denied replay leaves the next approved request available', (t) => {
+  const { dir, run } = fixture(t)
+  const check = () => {}
+  release(command, dir, run, check)
+  const before = readFileSync(dir + '/release.stage', 'utf8')
+  assert.throws(
+    () =>
+      release(
+        command,
+        dir,
+        () => {
+          throw Error('replay')
+        },
+        check,
+      ),
+    /replay/,
+  )
+  assert.equal(readFileSync(dir + '/release.stage', 'utf8'), before)
+  assert.ok(!existsSync(dir + '/release.pending'))
+  assert.equal(release(command, dir, run, check), 'released ' + revision + '\n')
+})
 test('stop at every failure and reject blind retries even after disconnect', (t) => {
-  for (let index = 0; index < stages.length; index++) {
+  for (let index = 1; index < stages.length; index++) {
     const { dir, calls, run } = fixture(t)
     assert.throws(
       () =>
