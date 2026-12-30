@@ -3,16 +3,54 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { authorized } from './approval.mjs'
 
-const env = { GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '1234', NCE_ENABLED: 'true' }
+const env = {
+  GITHUB_RUN_ATTEMPT: '1',
+  GITHUB_RUN_ID: '1234',
+  NCE_ENABLED: 'true',
+  GITHUB_JOB: 'publish',
+}
 const approved = {
   state: 'approved',
   user: { login: 'reviewer' },
-  environments: [{ name: 'rehearsal' }],
+  environments: [{ name: 'rehearsal-publish' }],
 }
+const activation = { ...approved, environments: [{ name: 'rehearsal' }] }
+
+test('require a separate approval for activation after publishing', () => {
+  const deploy = { ...env, GITHUB_JOB: 'deploy' }
+  for (const history of [
+    [approved],
+    [activation],
+    [approved, approved],
+    [
+      {
+        ...approved,
+        environments: [...approved.environments, ...activation.environments],
+      },
+    ],
+  ]) {
+    assert.equal(
+      authorized(
+        deploy,
+        () => history,
+        () => assert.fail(),
+      ),
+      false,
+    )
+  }
+  assert.ok(
+    authorized(
+      deploy,
+      () => [activation, approved],
+      () => true,
+    ),
+  )
+})
 
 test('require a fresh enabled workflow and an approval on that run', () => {
   for (const overrides of [
     { GITHUB_RUN_ATTEMPT: '2' },
+    { GITHUB_JOB: 'verify' },
     { GITHUB_RUN_ID: 'not-a-run' },
     { NCE_ENABLED: '' },
   ]) {
