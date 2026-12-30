@@ -20,7 +20,6 @@ export function serializeAdminCsv(data: unknown): string {
 export async function getAdminAnalyticsHandler(req: Request, res: Response) {
   const filters = adminAnalyticsQuerySchema.parse(req.query)
   const data = await getAdminAnalytics(req.user, filters)
-  res.set('Cache-Control', 'no-store')
   if (filters.format === 'csv') {
     res
       .set('Content-Type', 'text/csv; charset=utf-8')
