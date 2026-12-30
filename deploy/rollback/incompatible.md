@@ -20,13 +20,18 @@ no tracing and the recorded database container ID. Use only the local base
 and release overlays. Keep a new 0700 `point` directory per attempt, outside
 Git. Include the attempt, recovery challenge, source cluster, volume, time,
 old revision, verified image digests and manifest identity in the protected
-operator record. During the drain, before candidate migration, run
+operator record. Require the [administrator bootstrap](../database/administrator.md)
+marker and independent confirmation of the rehearsal environment. This
+local drill supports only the rehearsal marker and no role-specific
+database overrides. During the drain, before candidate migration, run
 
 ```bash
 (
   set -C
   no_writers
   rehearsal_sql < deploy/rollback/role-evidence.sql > "$point/roles"
+  rehearsal_sql < deploy/rollback/database-settings.sql > "$point/db-settings"
+  printf 'database\tnce.bootstrap=rehearsal\n' | cmp -s "$point/db-settings" -
   record="$point" capture_rows rows
   no_writers
   rehearsal_compose exec -T postgres pg_dump -U postgres -d nce -Fc > "$point/db.dump"
@@ -34,12 +39,12 @@ operator record. During the drain, before candidate migration, run
   test -s "$point/roles" && test -s "$point/rows" || exit 1
   test -s "$point/list"
   no_writers
-  (cd "$point" && sha256sum db.dump roles rows > hashes)
+  (cd "$point" && sha256sum db.dump roles rows db-settings > hashes)
 )
 ```
 
 Discard the entire attempt on any capture failure and start in a new directory.
-Authenticate the three hashes independently and retain the immutable original
+Authenticate the four hashes independently and retain the immutable original
 under the same challenge. A local listing alone proves no recoverability.
 Require an actual test restore, verified encrypted off-host copies and
 independent DEP-13 evidence before relying on a hosted recovery point.
@@ -73,7 +78,8 @@ Use the agreed final evidence after replay. Stop here if that plan is missing.
    once, with normal ownership and ACL restoration enabled.
 
 ```bash
-(cd "$point" && sha256sum db.dump roles rows | cmp -s hashes -)
+(cd "$point" && sha256sum db.dump roles rows db-settings | cmp -s hashes -)
+printf 'database\tnce.bootstrap=rehearsal\n' | cmp -s "$point/db-settings" -
 test -n "$database_id"
 test "$(private_database_id)" = "$database_id"
 source deploy/database/create-roles.sh
@@ -91,6 +97,14 @@ test "$(rehearsal_sql -c "SELECT NOT EXISTS (
 rehearsal_compose exec -T postgres pg_restore -U postgres -d nce \
   --single-transaction --exit-on-error < "$point/db.dump"
 no_writers
+# Restoring into the existing database skips its database-level settings.
+test "$(private_database_id)" = "$database_id"
+test "$(rehearsal_sql -c "SELECT NOT EXISTS (SELECT FROM pg_catalog.pg_db_role_setting
+  WHERE setdatabase=(SELECT oid FROM pg_catalog.pg_database WHERE datname='nce'))")" = t
+rehearsal_sql -c "ALTER DATABASE nce SET nce.bootstrap = 'rehearsal'"
+(set -C; rehearsal_sql < deploy/rollback/database-settings.sql > "$record/db-settings")
+cmp -s "$point/db-settings" "$record/db-settings"
+test "$(rehearsal_sql -c "SELECT current_setting('nce.bootstrap')")" = rehearsal
 probes
 capture_rows restored
 cmp -s "$point/rows" "$record/restored"
@@ -100,6 +114,13 @@ The [role check](role-evidence.sql) compares attributes, grantors and
 membership options without passwords. The [request-role setup](request-roles.sql)
 covers the current self-hosted role set only. Reject any mismatch. Retain
 failed targets for private diagnosis. Never repair a partial restore in place.
+
+The [settings inventory](database-settings.sql) rejects missing or unexpected
+values through exact comparison. Never execute settings from the dump or
+clear an existing marker. In a disposable negative test, compare the target
+inventory immediately before the literal `ALTER DATABASE` to the approved
+source and require a mismatch. Afterward require an exact match and the
+expected environment in a fresh connection.
 
 3. For the no-later-writes case only, verify asset references against the
    independent media copies and keep all traffic denied. On the local
