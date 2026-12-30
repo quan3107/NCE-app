@@ -7,6 +7,8 @@
 !scripts/databaseConnectionPolicy.ts
 !scripts/deployment/accountTarget.ts
 !scripts/deployment/firstAdmin.ts
+!scripts/deployment/rehearsalAccounts.ts
+!src/config/rehearsalMail.ts
 !scripts/runOwnerJob.ts
 !scripts/verifyMigrationHistory.ts
 !src/databaseConnectionPolicy.ts
