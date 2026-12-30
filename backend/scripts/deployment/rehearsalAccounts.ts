@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { approvedRecipients } from '../../src/config/rehearsalMail.js'
 import { clusterId, freshPassword, onAccountTarget } from './accountTarget.js'
 import { addCoursework } from './rehearsalCoursework.js'
+import { addLessons } from './rehearsalLessons.js'
 
 const target = z.strictObject({
   account: z.string().regex(/^[a-f0-9]{32}$/),
@@ -93,7 +94,13 @@ async function main() {
         [user.id, user.email, user.hash, user.name, user.role],
       )
     }
-    await addCoursework(client, logins[0].id, logins[1].id, logins[2].id)
+    const listening = await addCoursework(
+      client,
+      logins[0].id,
+      logins[1].id,
+      logins[2].id,
+    )
+    await addLessons(client, listening)
   })
 }
 
