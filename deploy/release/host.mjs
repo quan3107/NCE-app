@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { retain } from './retain.mjs'
 import assert from 'node:assert/strict'
 
 const root = '/opt/nce/release'
@@ -77,10 +78,12 @@ export function execute(stage, args, installation = root) {
   const program = external
     ? installation + '/hooks/' + stage
     : installation + '/compose.sh'
-  return execFileSync(program, external ? args : [stage, ...args], {
+  const result = execFileSync(program, external ? args : [stage, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   })
+  if (stage === 'stage' && result === '') retain(args[3])
+  return result
 }
 
 export function release(command, dir = state, run = execute, check = checkInstallation) {
