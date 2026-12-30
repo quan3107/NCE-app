@@ -48,12 +48,22 @@ content type and expected application result. A redirect, HTML challenge,
 application 401 or validation error cannot prove edge denial. Confirm the
 Cloudflare block action and absence of origin delivery using safe counters.
 
-- **Tester and runner** — Verify the app shell, authenticated deep link,
-  credentialed API preflight and normal request, synthetic login, Google
-  callback in an approved browser and a signed audio range. Verify the
-  callback returns to the gated app. Require a real 206 with the expected
-  range, plus working playback. Complete [CORS checks](../preflight/README.md)
-  and smoke flows. Require no interstitials or challenge cookies. Run
+- **Tester and runner** — From each approved IP with fresh counters send
+  a non-browser `POST /api/v1/auth/register` with `Content-Type: application/json`,
+  body `{}`, no account details and no Origin. Confirm origin delivery
+  with safe counters. Require the API's 400 JSON validation response
+  without an edge block or challenge. Stop on any success.
+  Verify the app shell, synthetic login and authenticated deep link.
+  Send `OPTIONS /api/v1/me` with the [app origin](../pages/README.md),
+  requested method GET and requested header Authorization. Require 204,
+  then send an authenticated GET with that origin and require 200.
+  Both responses must grant the exact app origin and credentials.
+  Repeat with an unapproved origin and the Pages aliases and require
+  neither grant. Complete the [browser checks](../pages/browser.md).
+  Verify the Google callback returns to the gated app in an approved
+  browser. Require a signed audio range to return 206 with the expected
+  bytes and working playback.
+  Complete smoke flows without interstitials or challenge cookies. Run
   hosted load only with separate approval, the approved runner IP, synthetic
   fixtures and outbound bulk mail suppressed. Follow the [hosted benchmark](../../docs/deployment-user-stories.md)
   for 100 students and 50 paced users. Keep load evidence pending until then.
@@ -62,9 +72,9 @@ Cloudflare block action and absence of origin delivery using safe counters.
   POST, a trailing slash, a query, other API paths and all app requests.
 - **Outside network** — Repeat the path matrix on both hosts, including
   `GET /health`, preflight, callback, smoke and range requests. Require
-  denial before origin. From both the monitor and outside network send a
-  non-browser `POST /api/v1/auth/register` with an empty JSON object and
-  no Origin. Require an edge block. Never use valid account details.
+  denial before origin. From both the monitor and outside network repeat
+  the identical empty registration request without Origin and require an
+  edge block. Never use valid account details for this probe.
   Repeat denials over available IPv4 and IPv6, including after allowed
   requests. Check branch, preview and immutable URLs independently.
 
