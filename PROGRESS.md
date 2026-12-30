@@ -57,6 +57,8 @@ and
 
 - **2026-12-30 mail approval** Verified the [sender, recipient and daily budget check](deploy/auth/brevo.md) offline. Provider verification and outbound IP acceptance remain open before fixtures.
 
+- **2026-12-30 later commits** The [isolated replay](deploy/rollback/reconcile.md) rejected a stale restore and duplicate replay. Two synthetic submission receipts and related grades and files matched after replay and paused startup. Real promotion remains open.
+
 - **2026-12-30 initial administrator** The [one-time owner job](deploy/database/administrator.md) rejected the wrong cluster and repeat attempts on private PostgreSQL 17.11. Two simultaneous runs created one active administrator. Self-registration remains limited to students and teachers.
 
 - **2026-12-30 hosted CORS** The [offline preflight](deploy/preflight/README.md) now requires the approved origins as its sixth argument. Verified grant and denial headers and primary-origin email links locally. Live browser verification remains open.
