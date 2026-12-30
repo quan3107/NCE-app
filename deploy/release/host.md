@@ -1,7 +1,8 @@
 <!-- deploy/release/host.md specifies the trusted host controller and provider adapters. -->
 # Rehearsal controller
 
-Install the reviewed `run` (0755), `host.mjs`, `compose.sh` (0755) and
+The Compose adapter and worker changes are separate prerequisites. Install
+the reviewed `run` (0755), `host.mjs`, `compose.sh` (0755) and
 `hooks/` in /opt/nce/release. Use Node 24, util-linux flock and a persistent
 /var/lib/nce (0700). Require root ownership and no other writers throughout.
 Only the fixed entry point may invoke the controller. Keep credentials
@@ -15,12 +16,21 @@ maintenance changes, direct writers or owner jobs during a release.
 
 ## Provision before enabling
 
+Send exactly 202 ASCII bytes to the entry point on stdin, without a newline,
+then close the pipe. Use `release rehearsal REVISION API_DIGEST OWNER_DIGEST`
+with a 40-character commit and two distinct sha256-prefixed digests.
+Require a local filesystem with durable fsync and atomic rename. Only
+install regular executable adapters without symlinks or group/other writes.
+
 The controller requires executable adapters for the actual approved environment.
 There are no fallback successes. Each receives the revision, API and owner
 index digests and unique attempt ID as separate arguments. Require exit zero
 and empty stdout except for the exact one-line receipts below (include LF).
 Use finite timeouts, fail on uncertainty and keep credentials out of argv.
-The local Compose adapter additionally takes the stage name first.
+The local Compose adapter additionally takes the stage name first. Install
+it separately before enabling the controller. It handles `preflight`,
+`drain`, `no-writers`, `migrate`, `probes`, `paused`, `resume` and `runner`.
+The numbered release.stage record distinguishes repeated checks.
 
 - `approve` must independently verify a fresh protected approval of this exact
   main revision and both image digests, reject replays and confirm the target,
