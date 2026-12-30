@@ -1,35 +1,49 @@
 <!-- deploy/rollback/failures.md exercises the failed release boundary offline. -->
 # Stop failed releases
 
-From the release root use Node 24 and the local default Docker Engine on a
-disposable Linux machine. Have the reviewed PostgreSQL 17 image and an NCE
-API image built locally from the trusted backend Dockerfile. Pass its full
-local image ID. Never supply remote settings or a production stack.
+Use Node 24, Bash, OpenSSL and a local default Linux Docker Engine with
+Compose and a reviewed local PostgreSQL 17 image. From a clean checkout of
+the reviewed commit, build both images with the locked dependencies. Use only
+a disposable machine. Do not use credentials, production settings or a remote
+Docker daemon.
 
 ```bash
-set -eu
-node deploy/rollback/failures.mjs "${api_image:?Local API image ID required}"
+set -euo pipefail
+api_image=$(docker --context default build --quiet -f backend/Dockerfile backend)
+owner_image=$(docker --context default build --quiet -f backend/owner.Dockerfile backend)
+node deploy/rollback/failures.mjs "$api_image" "$owner_image"
 ```
 
-Expect two stops, first at paused readiness and then at migration. The
-[controller](../release/host.md) runs against fresh private state. The first
-case substitutes a loopback HTTP responder in the API image. The real Compose
-health command must accept 200 and reject 503 even with a positive JSON body.
-The second runs transactionally invalid DDL and DML on a fresh tmpfs cluster.
-A duplicate key must abort the migration and leave the original table intact.
-The cluster trusts only local socket connections inside its isolated container.
-Both drills disable networking, pull nothing and publish no ports. If interrupted,
-inspect only this run's containers and remove any surviving test cluster by ID.
+The builds need dependency access. The [drill](failures.mjs) itself pulls
+nothing. Its [local helpers](failure-lab.sh) create a fresh private Compose
+project and volume, synthetic settings, restricted roles, pg-boss schema,
+baseline migrations and reference data. The production API must first become
+healthy. The internal bridge publishes no ports. Each release attempt uses
+separate controller records. Expect two stops.
 
-The exercise substitutes host hooks, maintenance and backup acknowledgments.
-It verifies no resume or reopen call, the previous release pointer, the pending
-lockout and the failing stage. It cannot certify Cloudflare, Prisma migration
-execution or actual hosted traffic isolation.
+1. At paused startup the built API must fail its actual IELTS readiness
+   check and exit 1 without starting a runner after the active version is
+   disabled. Verify the specific startup logs privately, then restore the
+   active version for the migration case.
+2. At migration the local owner runs Prisma against that cluster over
+   loopback. A temporary read-only copy of the tracked migrations includes
+   one extra statement that divides by zero. Require deployment failure,
+   its unfinished and unresolved ledger row, nonzero migration status naming
+   that migration and the previously active IELTS version intact.
+
+The [controller](../release/host.md) must leave the previous release record,
+pending lockout and failed stage intact without calling resume or reopen.
+The migration failure must also skip probes and startup. Host hooks, drain
+and backup responses are simulated. Hosted traffic denial, provider effects
+and real host adapter acceptance remain separate. The script tears down its
+test project and volume on normal exit or test failure. After interruption,
+inspect and remove only the confirmed test project and private directory.
 
 During an approved rehearsal hold the release lock. Verify maintenance from
-outside, stop writers and preserve the pending record and private logs.
-Inspect real migration status and the resulting schema for partial commits.
-Never assume failed DDL rolled back. Keep the edge closed on uncertainty.
-If any writes resumed, freeze and reconcile those commits before restoring.
-Require a compatible pair or a verified post-drain restore and all readiness,
-smoke and single-runner gates before clearing the pending state under supervision.
+outside, stop writers and preserve pending state and private logs. Compare
+the failed Prisma ledger entry, actual schema and data with the approved
+plan. Never assume a failed migration rolled back or mark it applied just to
+clear the error. Require owner review before resolving the ledger and retrying.
+If writes resumed, freeze and reconcile all later commits before any restore.
+Require a compatible pair or a verified post-drain restore, readiness,
+approved smoke and one verified runner before reopening under supervision.
