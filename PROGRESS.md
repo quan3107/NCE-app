@@ -25,6 +25,8 @@ and
 
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
+- **2026-12-30 worker drain** Tested paused HTTP startup and ordered HTTP, worker and Prisma shutdown. Hosted drain evidence remains open.
+
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
 
 - **2026-12-30 recovery mail** Verified [intercepted reset mail](deploy/auth/reset.md), token lifetime, single use and expiry against disposable PostgreSQL. Real inbox checks remain open.
