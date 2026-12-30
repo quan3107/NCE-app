@@ -6,7 +6,6 @@ import {
   fsyncSync,
   lstatSync,
   openSync,
-  readSync,
   renameSync,
   unlinkSync,
   writeFileSync,
@@ -18,6 +17,7 @@ const root = '/opt/nce/release'
 const state = '/var/lib/nce'
 const hooks = [
   'approve',
+  'stage',
   'maintenance-on',
   'maintenance-check',
   'capture',
@@ -26,17 +26,16 @@ const hooks = [
   'maintenance-off',
 ]
 
-export function readCommand(read = readSync) {
-  // Exactly 202 ASCII bytes, with one byte reserved to catch excess input.
-  const buffer = Buffer.alloc(203)
-  let length = 0
-  while (length < buffer.length) {
-    const count = read(0, buffer, length, buffer.length - length, null)
-    if (!count) break
-    length += count
-  }
-  assert.equal(length, 202)
-  return buffer.toString('utf8', 0, length)
+export function readCommand(timeout = 5000) {
+  // Bound both input size and the wait for EOF while holding the lock.
+  const buffer = execFileSync('/usr/bin/head', ['-c', '203'], {
+    stdio: [0, 'pipe', 'ignore'],
+    timeout,
+    killSignal: 'SIGKILL',
+    maxBuffer: 203,
+  })
+  assert.equal(buffer.length, 202)
+  return buffer.toString('utf8')
 }
 
 export function checkInstallation(stat = lstatSync, installation = root, uid = 0) {
@@ -96,16 +95,22 @@ export function release(command, dir = state, run = execute, check = checkInstal
   const attempt = randomUUID()
   const args = [revision, api, owner, attempt]
   const pending = dir + '/release.pending'
+  if (lstatSync(pending, { throwIfNoEntry: false })) {
+    throw Object.assign(new Error('Unresolved release'), { code: 'EEXIST' })
+  }
+  // Reject replay without poisoning the next authorized attempt. This
+  // check is read-only. Consume approval and stage only after persistence.
+  assert.equal(run('approve', args), command + '\n')
   // Even after reboot, require operator reconciliation of an incomplete release.
   writeFileSync(pending, args.join(' ') + '\n', { flag: 'wx', mode: 0o600, flush: true })
   syncDirectory(dir)
-  let index = 0
+  let index = 1
   function step(stage, extra = [], expected = '') {
     index += 1
     replaceRecord(dir, 'release.stage', [attempt, index, stage].join(' ') + '\n')
     assert.equal(run(stage, [...args, ...extra]), expected)
   }
-  step('approve', [], command + '\n')
+  step('stage')
   step('preflight')
   step('maintenance-on')
   step('maintenance-check')
