@@ -189,7 +189,6 @@ export async function completeGoogleAuth(
     clearGoogleCookie(res, GOOGLE_RETURN_COOKIE_NAME);
     if ("status" in result) {
       setGoogleCookie(res, GOOGLE_LINK_COOKIE, result.token);
-      res.set("Cache-Control", "no-store");
       if (resolvedReturnTo) {
         res.redirect(303, appendReturnStatus(resolvedReturnTo, "link_required"));
       } else {

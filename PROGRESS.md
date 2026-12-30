@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
+
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.

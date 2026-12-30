@@ -42,7 +42,7 @@ authRouter.post(
   limitAuthRoute("requestPasswordReset"),
   async (req, res) => {
     await requestPasswordReset(req.body);
-    res.set("Cache-Control", "no-store").status(200).json({
+    res.status(200).json({
       message: PASSWORD_RESET_REQUEST_MESSAGE,
     });
   },
@@ -52,7 +52,7 @@ authRouter.post(
   limitAuthRoute("resetPassword"),
   async (req, res) => {
     await resetPassword(req.body);
-    res.set("Cache-Control", "no-store").status(200).json({
+    res.status(200).json({
       message: "Password reset. Sign in with your new password.",
     });
   },

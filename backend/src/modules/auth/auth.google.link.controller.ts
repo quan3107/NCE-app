@@ -16,11 +16,9 @@ import {
   sessionContextFromRequest,
 } from './auth.cookies.js'
 export async function inspectGoogleLink(req: Request, res: Response): Promise<void> {
-  res.set('Cache-Control', 'no-store')
   res.json(await readGoogleLinkChallenge(readCookie(req, GOOGLE_LINK_COOKIE)))
 }
 export async function linkGoogleAccount(req: Request, res: Response): Promise<void> {
-  res.set('Cache-Control', 'no-store')
   await confirmGoogleLink(
     readCookie(req, GOOGLE_LINK_COOKIE),
     req.body,
@@ -30,7 +28,6 @@ export async function linkGoogleAccount(req: Request, res: Response): Promise<vo
   res.status(204).send()
 }
 export async function declineGoogleLink(req: Request, res: Response): Promise<void> {
-  res.set('Cache-Control', 'no-store')
   await cancelGoogleLink(readCookie(req, GOOGLE_LINK_COOKIE), req.body)
   clearGoogleCookie(res, GOOGLE_LINK_COOKIE)
   res.status(204).send()
