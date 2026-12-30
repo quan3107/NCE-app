@@ -109,6 +109,37 @@ describe('request drain', () => {
     await drain()
   })
 
+  it('settles automatic OPTIONS after a disconnect but still waits for middleware', async () => {
+    const router = Router()
+    let proceed!: () => void
+    let finish!: () => void
+    const lookup = new Promise<void>((resolve) => {
+      proceed = resolve
+    })
+    const cleanup = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let answered!: ReturnType<typeof vi.spyOn>
+    router.use(async (req, res, next) => {
+      answered = vi.spyOn(res, 'end')
+      req.socket.destroy()
+      await lookup
+      next()
+      await cleanup
+    })
+    router.get('/me', (_req, res) => res.sendStatus(200))
+    const drain = trackRequestWork(router)
+    await expect(request(express().use(router)).options('/me')).rejects.toThrow()
+    const drained = vi.fn()
+    const waiting = drain().then(drained)
+    proceed()
+    await vi.waitFor(() => expect(answered).toHaveBeenCalledOnce())
+    expect(drained).not.toHaveBeenCalled()
+    finish()
+    await waiting
+    expect(drained).toHaveBeenCalledOnce()
+  })
+
   it('retains Express rejection handling and drains async error handlers', async () => {
     let finish!: () => void
     const pending = new Promise<void>((resolve) => {
