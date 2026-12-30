@@ -25,12 +25,15 @@ node --test frontend/e2e/rehearsal-playback.mjs
   NODE_ENV=test node_modules/.bin/vitest run tests/app.cache.test.ts \
     tests/modules/nce-attempts/nce-attempts.controller.test.ts \
     tests/modules/submissions/submissions.recording-metadata.test.ts \
+    tests/modules/submissions/submissions.speaking.test.ts \
     tests/modules/submissions/submissions.side-effects.test.ts
 )
 ```
 
 The component test uses mocked upload completions and server metadata,
 a JSON draft round trip, a fresh editor and the final payload builder.
+The service test uses matching UUIDs and exercises validation, draft
+persistence, metadata lookup, readback and submission in memory.
 Chromium checks both [original recordings](../../backend/src/prisma/seeds/assets/README.md)
 against their hashes and plays the bytes locally. These checks do not
 establish database persistence, signed streaming or audible output.
@@ -43,10 +46,11 @@ historical credentials or objects. Compare with the [storage record](../../docs/
 
 1. **STU-10** — Use a fresh speaking assignment with all three parts and
    approved synthetic recordings. Check the configured upload limits.
-   Start all three uploads before any finishes, edit one duration and
-   verify Save Draft and Submit stay unavailable until all settle. Remove
-   Part 2 and check missing-recording validation. Replace it and verify
-   Parts 1 and 3 remain intact. Compare all completed file references,
+   Check missing-recording validation before adding any files. Start
+   all three uploads before any finishes, edit one duration and verify
+   Save Draft and Submit stay unavailable until all settle. Remove Part 2
+   and replace it without submitting. Even one recording can satisfy the
+   content check. Verify Parts 1 and 3 remain intact. Compare all file references,
    names, sizes, MIME types, durations and original checksums privately.
 2. Save the draft, reload without cache and reopen the same attempt in a
    fresh authenticated session. Verify three distinct references and
@@ -55,10 +59,12 @@ historical credentials or objects. Compare with the [storage record](../../docs/
    three references and no stale Part 2. Verify the peer cannot obtain
    the recordings. A successful PUT alone cannot establish submission.
 3. **STU-09** — Follow the [private listening procedure](../database/listening.md)
-   for Station announcement. Check that playback advances, the configured
-   replay budget is respected and answers survive navigation. Submit
-   within policy and verify the expected objective result. Check denial
-   after the configured limit using a separate approved attempt.
+   for Station announcement. Verify playback and replay after reload,
+   answer the single question with `9:15`, submit and verify the correct
+   objective result. Leave this fixture unchanged. It has no enforced
+   timer or play limit. A displayed limit alone cannot prove enforcement.
+   Reserve any timing or replay restriction tests for a separate approved
+   assignment with those controls.
 4. **NCE-06** — Follow the [protected lesson procedure](../database/fixtures.md#check-protected-playback).
    For dialogue and dictation, check full and range bytes, play and seek
    in the browser, request a fresh location and verify anonymous and peer
