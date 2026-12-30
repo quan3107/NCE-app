@@ -37,7 +37,37 @@ and database ID as the [migration](migrate.md). Install jq on the operator host.
    and three new, unique 24-byte random passwords encoded as lowercase hex.
    Store them in the password manager. Both files must be private, mode 0600,
    outside Git. Do not use demo credentials or real identities.
-5. Execute once from the release root.
+
+## Prepare both practice recordings before the job
+
+The [original synthetic exercises](../../backend/src/prisma/seeds/assets/README.md)
+use two short Ogg files. In the same shell, from the approved release root,
+prepare the private mount **before** calling `create_rehearsal_class`. Use an
+empty rehearsal destination, the same UID and permissions as the private API
+and a trusted, non-symlinked audio root. Do not enable the demo seed.
+
+```bash
+(
+  set -euo pipefail
+  set -C
+  umask 077
+  mkdir -p "$d/audio/nce"
+  test ! -L "$d/audio/nce"
+  mkdir "$d/audio/nce/rehearsal"
+  for name in dialogue dictation; do
+    grep -v '^#' "backend/src/prisma/seeds/assets/$name.ogg.base64" |
+      base64 --decode > "$d/audio/nce/rehearsal/$name.ogg"
+  done
+)
+```
+
+Do not overwrite existing files. On a retry, verify both checksums against
+the provenance record and keep the same mount. The job reads this directory
+read-only and checks both hashes before committing. Missing or different bytes
+must abort the whole class transaction. Keep the files for API startup,
+container replacement and backups. The protected files are separate from R2.
+
+## Run once from the release root
 
 ```bash
 set +x
@@ -81,3 +111,23 @@ On a separate disposable installation, test rollback by making the last
 assignment insert fail with a temporary database constraint before the job.
 Require zero fixture users, enrollments, courses, assignments, submissions and
 grades after failure. Remove only the test constraint before the positive run.
+
+## Check protected playback
+
+After the class and coursework checks, start the private API. Sign in as
+`student`. Open the **Practice listening** course. Verify both published
+lessons in its NCE path. For each assigned exercise:
+
+1. Use the authenticated
+   `GET /api/v1/courses/{courseId}/nce-assets/content?key={encodedAudioKey}`
+   request for the assigned key. Expect HTTP 200 and `audio/ogg`. The keys
+   under `nce/rehearsal/` end in `dialogue.ogg` and `dictation.ogg`.
+2. Fetch the returned short-lived audio URL privately. Expect HTTP 200 and
+   the original SHA-256. Request `Range: bytes=0-31` and verify HTTP 206 and
+   the matching first 32 bytes. Decode the Ogg streams and confirm both play.
+3. Repeat the location request as `peer` and anonymously. Expect 403 and
+   401 respectively. Never share signed URLs, tokens or raw request logs.
+
+Record only the release, environment, status codes, digest comparisons and
+playback results. Browser behavior through the hosted gate remains a separate
+DEP-07 and DEP-08 check.

@@ -9,6 +9,7 @@
 !scripts/deployment/firstAdmin.ts
 !scripts/deployment/rehearsalAccounts.ts
 !scripts/deployment/rehearsalCoursework.ts
+!scripts/deployment/rehearsalLessons.ts
 !src/config/rehearsalMail.ts
 !scripts/runOwnerJob.ts
 !scripts/verifyMigrationHistory.ts
