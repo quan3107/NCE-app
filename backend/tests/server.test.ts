@@ -90,6 +90,7 @@ describe("server startup", () => {
     vi.clearAllMocks();
     vi.resetModules();
     vi.stubEnv("NCE_WORKERS_PAUSED", undefined);
+    mocks.server.listening = true;
     mocks.handler.handle = vi.fn();
     signals = capture();
     mocks.server.close.mockImplementation((done: () => void) => done());
@@ -179,6 +180,28 @@ describe("server startup", () => {
     expect(exited).toHaveBeenCalledWith(1);
     expect(mocks.stop).not.toHaveBeenCalled();
     expect(mocks.disconnect).not.toHaveBeenCalled();
+  });
+
+  it("drains a starting worker before reporting an interrupted startup", async () => {
+    const exited = exit();
+    mocks.server.listening = false;
+    let finish!: () => void;
+    mocks.startJobRunner.mockImplementationOnce(
+      () =>
+        new Promise<void>((done) => {
+          mocks.events.push("jobs");
+          finish = done;
+        }),
+    );
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.events).toEqual(["jobs"]));
+    signal("SIGTERM");
+    signal("SIGINT");
+    expect(exited).not.toHaveBeenCalled();
+    finish();
+    await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(1));
+    expect(mocks.events).toEqual(["jobs", "stopped", "disconnected"]);
+    expect(mocks.server.close).not.toHaveBeenCalled();
   });
 
   it("fails closed when the runner cannot drain", async () => {
