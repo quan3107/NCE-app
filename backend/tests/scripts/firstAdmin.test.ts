@@ -11,7 +11,7 @@ const approved = {
   environment: 'rehearsal',
   cluster: '7000000000000000000',
   email: 'owner@example.invalid',
-  password: randomBytes(32).toString('hex'),
+  password: randomBytes(24).toString('hex'),
   approval: 'create-first-admin:rehearsal:7000000000000000000:nce:owner@example.invalid',
 }
 
@@ -23,6 +23,7 @@ it('requires matching private approval and a generated credential', () => {
     { cluster: '7100000000000000000' },
     { email: 'other@example.invalid' },
     { password: randomBytes(8).toString('hex') },
+    { password: randomBytes(32).toString('hex') },
     { role: 'admin' },
   ]) {
     expect(firstAdmin.safeParse({ ...approved, ...change }).success).toBe(false)
