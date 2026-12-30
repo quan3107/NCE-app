@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
     events,
     server,
     handler: { handle: vi.fn() },
+    writer: { handle: vi.fn() },
     stop: vi.fn(async () => {
       events.push("stopped");
     }),
@@ -38,7 +39,9 @@ vi.mock("node:http", () => ({
 }));
 
 vi.mock("../src/app.js", () => ({
-  app: { router: { stack: [{ route: { stack: [mocks.handler] } }] } },
+  app: {
+    router: { stack: [{ route: { stack: [mocks.handler, mocks.writer] } }] },
+  },
 }));
 
 vi.mock("../src/config/env.js", () => ({
@@ -92,6 +95,7 @@ describe("server startup", () => {
     vi.stubEnv("NCE_WORKERS_PAUSED", undefined);
     mocks.server.listening = true;
     mocks.handler.handle = vi.fn();
+    mocks.writer.handle = vi.fn();
     signals = capture();
     mocks.server.close.mockImplementation((done: () => void) => done());
     mocks.events.length = 0;
@@ -166,6 +170,53 @@ describe("server startup", () => {
     complete();
     await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
     expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+  });
+
+  it("waits through a delayed body parser and its write on SIGTERM", async () => {
+    const exited = exit();
+    const { trackedBodyParser } =
+      await import("../src/middleware/requestDrain.js");
+    let parsed!: () => void;
+    let complete!: () => void;
+    mocks.handler.handle = vi.fn(
+      trackedBodyParser((_req, _res, next) => {
+        parsed = () => next();
+      }),
+    );
+    mocks.writer.handle.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = () => {
+            mocks.events.push("written");
+            resolve();
+          };
+        }),
+    );
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+    const req = {};
+    void mocks.handler.handle(req, {}, () =>
+      mocks.writer.handle(req, {}, vi.fn()),
+    );
+    signal("SIGTERM");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.server.close).toHaveBeenCalled();
+    expect(mocks.stop).not.toHaveBeenCalled();
+    parsed();
+    parsed();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(mocks.disconnect).not.toHaveBeenCalled();
+    expect(exited).not.toHaveBeenCalled();
+    complete();
+    await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
+    expect(mocks.events).toEqual([
+      "jobs",
+      "listen",
+      "written",
+      "stopped",
+      "disconnected",
+    ]);
   });
 
   it("exits unsuccessfully if an abandoned handler misses the deadline", async () => {
