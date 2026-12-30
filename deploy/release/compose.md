@@ -7,7 +7,8 @@ single compatible API with graceful drain, PostgreSQL 17 and a working scheduler
 Verify edge maintenance separately. Never bootstrap a new database this way.
 
 Install compose.sh as /opt/nce/release/compose.sh (0755) under the locked
-controller. Require Bash 5, Node 24, Docker Compose v2, local default Docker
+controller. Require Bash 5, GNU timeout at /usr/bin/timeout, Node 24,
+Docker Compose v2, local default Docker
 socket, readable JSON container logs and private read access to GHCR. Store
 the existing project name (nce- plus 16 lowercase hex characters) in
 /etc/nce/rehearsal/project with the original settings, audio and secrets under
@@ -41,3 +42,19 @@ before recreation with workers enabled. Verify one healthy API, its single
 runner registration, matching worker connections and a new completed
 notification job within about three minutes. Keep maintenance on if any
 step fails. A release with resumed workers can already have committed writes.
+
+The installed adapter limits each preflight and migration to 15 minutes,
+each standalone writer check to 45 seconds and every other stage to three
+minutes. Allow five seconds for termination before forced cleanup. The SQL
+probes limit connection and lock waits to five seconds and statements to
+one minute. A writer check retries only autovacuum activity up to ten
+observations. Other sessions, prepared transactions and active jobs block
+immediately. On timeout retain maintenance and reconcile running containers,
+locks and migration state before retrying. A terminated client cannot
+guarantee that its operation stopped.
+
+Inspect both plans in the private attempt file `self-hosted-plans.*`
+under the [database review procedure](../database/checks.md). Require the
+approved smoke adapter to check review evidence before success. A partial
+file from a failed stage is never proof of a successful probe. Keep these
+files private and retain them with the attempt record.
