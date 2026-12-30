@@ -3,11 +3,20 @@ import type { Router } from 'express'
 
 type Stack = Pick<Router, 'stack'>
 
+// One HTTP process owns one drain, including work intentionally detached
+// from a handler so provider latency does not affect the public response.
+const active = new Set<Promise<unknown>>()
+
+export function trackPendingWork(work: Promise<unknown>) {
+  active.add(work)
+  const done = () => active.delete(work)
+  void work.then(done, done)
+}
+
 // Express 5 exposes the registered layers on its router. Inspect the assembled
 // routes once, before listening. A response close alone does not settle the
 // promise of a controller that is still writing or enqueueing work.
 export function trackRequestWork(router: Stack) {
-  const active = new Set<Promise<unknown>>()
   const visited = new Set<Stack>()
 
   function install(current: Stack) {
@@ -24,11 +33,8 @@ export function trackRequestWork(router: Stack) {
         layer.handle = (req, res, next) => {
           const result = handler(req, res, next)
           if (result && typeof result.then === 'function') {
-            const work = Promise.resolve(result)
-            active.add(work)
             // Return the original promise to Express for normal rejection handling.
-            const done = () => active.delete(work)
-            void work.then(done, done)
+            trackPendingWork(Promise.resolve(result))
           }
           return result
         }
