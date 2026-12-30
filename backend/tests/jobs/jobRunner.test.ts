@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   boss: {
-    getDb: () => ({ executeSql: vi.fn() }),
+    getDb: vi.fn(),
     offWork: vi.fn(),
     createQueue: vi.fn(),
     on: vi.fn(),
@@ -65,6 +65,8 @@ describe('job runner database identity', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.resetModules()
+    mocks.boss.work = vi.fn()
+    mocks.boss.getDb.mockReturnValue({ executeSql: vi.fn() })
     mocks.boss.start.mockResolvedValue(mocks.boss)
   })
 
@@ -97,6 +99,40 @@ describe('job runner database identity', () => {
     expect(mocks.boss.stop).not.toHaveBeenCalled()
     finish()
     await Promise.all([starting, stopping])
+    expect(mocks.boss.stop).toHaveBeenCalledOnce()
+    expect(mocks.clear).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the pool open through a final fetch, write and completion on stop', async () => {
+    const { startJobRunner, stopJobRunner } = await import('../../src/jobs/jobRunner.js')
+    const fetched = Promise.withResolvers<void>()
+    const written = Promise.withResolvers<void>()
+    const acknowledged = Promise.withResolvers<void>()
+    const db = mocks.boss.getDb()
+    const sql = db.executeSql
+      .mockReturnValueOnce(fetched.promise)
+      .mockReturnValueOnce(acknowledged.promise)
+    const handle = vi.fn(() => written.promise)
+    mocks.boss.work.mockImplementationOnce((_name, handler) => {
+      void db
+        .executeSql('fetch')
+        .then(handler)
+        .then(() => db.executeSql('complete'))
+      return Promise.resolve('worker')
+    })
+    mocks.register.mockImplementationOnce((boss) => boss.work('final', handle))
+    await startJobRunner()
+    const stopping = stopJobRunner()
+    await vi.waitFor(() => expect(mocks.boss.offWork).toHaveBeenCalledWith('final'))
+    expect(mocks.boss.stop).not.toHaveBeenCalled()
+    fetched.resolve()
+    await vi.waitFor(() => expect(handle).toHaveBeenCalledOnce())
+    expect(mocks.boss.stop).not.toHaveBeenCalled()
+    written.resolve()
+    await vi.waitFor(() => expect(sql).toHaveBeenCalledWith('complete', undefined))
+    expect(mocks.boss.stop).not.toHaveBeenCalled()
+    acknowledged.resolve()
+    await stopping
     expect(mocks.boss.stop).toHaveBeenCalledOnce()
     expect(mocks.clear).toHaveBeenCalledOnce()
   })
