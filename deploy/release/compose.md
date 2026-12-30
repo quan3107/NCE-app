@@ -28,6 +28,9 @@ explained pending changes. Place the reviewed output hashes in the attempt
 directory as `approved` using `sha256sum status prisma:diff prisma:diff:reverse`
 from the directory of reviewed captures. Never produce approval from the
 unreviewed runtime captures. Reject a mismatch and investigate privately.
+Preflight checks the installed catalog for citext, invalid indexes,
+unvalidated public constraints and waiting locks. Apply the complete target
+schema probe after migration. Pending SQL can supply required indexes.
 
 The host pulls both indexes by digest, confirms revision labels and compares
 the database container across stages. Only read-only preflight jobs run
