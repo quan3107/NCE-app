@@ -6,6 +6,7 @@ import { plan, verify } from './reconcile.mjs'
 const first = '00000000-0000-4000-9000-000000000001'
 const second = '00000000-0000-4000-9000-000000000002'
 const attempt = '00000000-0000-4000-9000-000000000003'
+const unknown = '00000000-0000-4000-9000-000000000004'
 const receipts = first + '\n' + second + '\n' + attempt + '\n'
 const row = (kind, id) => [kind, id, 'a'.repeat(64)].join('\t') + '\n'
 const batch = (id) =>
@@ -28,6 +29,8 @@ test('require an independent receipt for every submission including the baseline
     second + '\n',
     first + '\n' + second + '\n',
     first + '\n' + second + '\n' + second + '\n',
+    receipts.replace(second, unknown),
+    receipts.replace(attempt, unknown),
     first + '\n' + first + '\n',
     receipts + 'unseen\n',
   ])
@@ -52,7 +55,10 @@ test('hold deletes, mutations, duplicate rows and ambiguous input for manual res
     frozen + 'other\n',
   ])
     assert.throws(() => plan(before, bad, receipts))
-  assert.throws(() => plan(before, before, first + '\n'))
+})
+test('reject a plan without new writes even when every receipt matches', () => {
+  const baselineReceipts = first + '\n' + attempt + '\n'
+  assert.throws(() => plan(before, before, baselineReceipts))
 })
 test('reject a stale restore, missing related data, changed plan or same-count drift', () => {
   for (const recovered of [
