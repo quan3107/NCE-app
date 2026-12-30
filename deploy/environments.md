@@ -46,6 +46,12 @@ containing credentials.
   request headers. Verify the actual authorization redirect before release.
 - Provide `BREVO_API_KEY`, `BREVO_SENDER_NAME` and `BREVO_SENDER_EMAIL` for
   the approved sender.
+- Set `NCE_MAIL_ENVIRONMENT=rehearsal` and `NCE_REHEARSAL_RECIPIENTS` to
+  the owner-approved, comma-separated list of exact lowercase test mailboxes
+  without spaces or wildcards. Private Compose fixes the mode to rehearsal.
+  An empty list blocks all delivery. A missing mode also blocks hosted sends.
+  Only a separately approved future production installation may set
+  `NCE_MAIL_ENVIRONMENT=production` and omit the list.
 - Provide `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and
   `R2_SECRET_ACCESS_KEY`. Match `R2_JURISDICTION` to the bucket when it
   differs from `default`. The storage client loads these settings on demand.
@@ -55,6 +61,37 @@ Run the [offline preflight](preflight/README.md) before every hosted start.
 The [startup parser](../backend/src/config/env.ts) does not enforce every
 hosted requirement. A healthy API can still have an incorrect callback or
 [unconfigured storage](../backend/src/config/r2.ts).
+
+## Before creating rehearsal accounts
+
+Compare the effective API settings privately with the approved list, including
+every fixture mailbox. Before first startup verify the rendered Compose settings
+privately. When changing the list, stop the API before editing the settings,
+then run `rehearsal_compose up -d --force-recreate --wait api`. A restart alone
+keeps the old environment. Verify the effective settings in the running process.
+For example, supply the independently approved comma-separated list as one
+line in a private file outside Git and require exit zero without printing it.
+
+```bash
+rehearsal_compose exec -T api node --input-type=module -e '
+  import { readFileSync } from "node:fs"
+  import { approvedRecipients } from "./dist/config/rehearsalMail.js"
+  const expected = readFileSync(0, "utf8").replace(/\n$/, "")
+  approvedRecipients(expected)
+  if (process.env.NCE_MAIL_ENVIRONMENT !== "rehearsal" ||
+      process.env.NCE_REHEARSAL_RECIPIENTS !== expected) process.exit(1)
+' < "$d/approved-recipients"
+```
+
+Exercise the shared
+password reset and notification delivery boundary offline with
+`cd backend && NODE_ENV=test node_modules/.bin/vitest run tests/utils/rehearsalMail.test.ts`.
+Require the approved destination to reach the fake transport and all other
+destinations to fail before sending. A rejected send can leave a queued retry.
+Keep the restriction in place for the lifetime of the rehearsal, including
+after restarts and restores. Never repurpose this database for production.
+Before hosted fixtures, also verify the Brevo sender and outbound IP policy
+under DEP-09. Local tests cannot establish provider access or delivery.
 
 ## Other consumers
 

@@ -43,6 +43,8 @@ services:
       BREVO_API_KEY: ${BREVO_API_KEY:?Set the rehearsal API key}
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:?Set the sender name}
       BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:?Set the sender email}
+      NCE_MAIL_ENVIRONMENT: rehearsal
+      NCE_REHEARSAL_RECIPIENTS: ${NCE_REHEARSAL_RECIPIENTS:-}
     secrets:
       - jwt_private
       - jwt_public
