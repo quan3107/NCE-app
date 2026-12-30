@@ -1,10 +1,65 @@
 // tests/middleware/requestDrain.test.ts exercises the actual Express 5 router layers.
+import { gzipSync } from 'node:zlib'
 import express, { Router } from 'express'
 import request from 'supertest'
 import { describe, expect, it, vi } from 'vitest'
-import { trackRequestWork } from '../../src/middleware/requestDrain.js'
+import { trackedBodyParser, trackRequestWork } from '../../src/middleware/requestDrain.js'
 
 describe('request drain', () => {
+  it('keeps a body parser callback and its downstream write after disconnect', async () => {
+    const router = Router()
+    let parsed!: () => void
+    let finish!: () => void
+    const writing = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const parser: express.RequestHandler = (req, _res, next) => {
+      req.socket.destroy()
+      parsed = () => next()
+    }
+    router.use(trackedBodyParser(parser))
+    const started = vi.fn()
+    router.post('/reset', async () => {
+      started()
+      await writing
+    })
+    const drain = trackRequestWork(router)
+    await expect(request(express().use(router)).post('/reset').send({})).rejects.toThrow()
+    const drained = vi.fn()
+    const pending = drain().then(drained)
+    await new Promise((resolve) => setImmediate(resolve))
+    const before = drained.mock.calls.length
+    parsed()
+    await vi.waitFor(() => expect(started).toHaveBeenCalledOnce())
+    const during = drained.mock.calls.length
+    finish()
+    await pending
+    expect([before, during]).toEqual([0, 0])
+    expect(drained).toHaveBeenCalledOnce()
+  })
+
+  it('preserves compressed parsing and malformed-body errors', async () => {
+    const app = express()
+    app.use(trackedBodyParser(express.json()))
+    app.use(trackedBodyParser(express.urlencoded({ extended: true })))
+    app.post('/parse', (req, res) => res.json(req.body))
+    const drain = trackRequestWork(app.router as unknown as Router)
+    await request(app)
+      .post('/parse')
+      .set('Content-Encoding', 'gzip')
+      .set('Content-Type', 'application/json')
+      .serialize(() => gzipSync('{"ok":true}'))
+      .send({})
+      .expect(200, { ok: true })
+    await request(app)
+      .post('/parse')
+      .type('form')
+      .send('name=test')
+      .expect(200, { name: 'test' })
+    await request(app).post('/parse').type('json').send('{').expect(400)
+    await drain()
+  })
+
   it('waits for nested work even after the HTTP response finishes', async () => {
     const app = express()
     const nested = Router()
