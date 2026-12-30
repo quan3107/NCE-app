@@ -204,6 +204,12 @@ test('denied replay leaves the next approved request available', (t) => {
   const { dir, run } = fixture(t)
   const check = () => {}
   release(command, dir, run, check)
+  const first = readFileSync(join(dir, 'release.current'), 'utf8')
+    .trim()
+    .split(' ')
+    .at(-1)
+  const inventory = join(dir, first, 'previous.json')
+  const retained = readFileSync(inventory)
   const before = readFileSync(dir + '/release.stage', 'utf8')
   assert.throws(
     () =>
@@ -220,6 +226,16 @@ test('denied replay leaves the next approved request available', (t) => {
   assert.equal(readFileSync(dir + '/release.stage', 'utf8'), before)
   assert.ok(!existsSync(dir + '/release.pending'))
   assert.equal(release(command, dir, run, check), 'released ' + revision + '\n')
+  assert.deepEqual(readFileSync(inventory), retained)
+  const second = readFileSync(join(dir, 'release.current'), 'utf8')
+    .trim()
+    .split(' ')
+    .at(-1)
+  assert.notEqual(first, second)
+  assert.equal(
+    JSON.parse(readFileSync(join(dir, second, 'previous.json'), 'utf8')).previous.attempt,
+    first,
+  )
 })
 test('stop at every failure and reject blind retries even after disconnect', (t) => {
   for (let index = 1; index < stages.length; index++) {
