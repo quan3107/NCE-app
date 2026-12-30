@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   boss: {
+    getDb: () => ({ executeSql: vi.fn() }),
+    offWork: vi.fn(),
     createQueue: vi.fn(),
     on: vi.fn(),
     schedule: vi.fn(),
