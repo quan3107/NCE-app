@@ -142,6 +142,14 @@ with the API stopped and the recipient restriction in place.
 
 ## Start and inspect the API
 
+Leave `NCE_WORKERS_PAUSED` unset for normal operation. Under verified
+maintenance only, set it to `true` in the private settings for a paused
+startup. This keeps readiness available without registering pg-boss.
+Recreate the API with `false` before restoring traffic and verify a fresh
+completed job. A healthy HTTP response alone does not confirm worker
+activity. Allow the full 120-second Compose stop window and require exit
+code zero before treating a shutdown as a clean drain.
+
 ```bash
 rehearsal_compose up -d --wait --wait-timeout 90 api
 rehearsal_compose ps -a
