@@ -38,6 +38,7 @@
     "pgboss:install": "tsx scripts/runOwnerJob.ts tsx src/jobs/installPgBoss.ts",
     "seed:demo": "tsx scripts/runOwnerJob.ts tsx scripts/runDemoSeed.ts",
     "bootstrap:admin": "tsx scripts/runOwnerJob.ts tsx scripts/deployment/firstAdmin.ts",
+    "bootstrap:rehearsal": "tsx scripts/runOwnerJob.ts tsx scripts/deployment/rehearsalAccounts.ts",
     "seed:reference": "tsx scripts/runOwnerJob.ts tsx src/prisma/seedReference.ts",
     "seed:ielts-config": "tsx scripts/runOwnerJob.ts tsx src/prisma/seedIeltsConfig.ts",
     "verify:ielts-config": "tsx src/prisma/verifyIeltsConfig.ts",
