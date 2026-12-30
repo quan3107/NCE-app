@@ -105,13 +105,23 @@ rehearsal_sql -c "ALTER DATABASE nce SET nce.bootstrap = 'rehearsal'"
 (set -C; rehearsal_sql < deploy/rollback/database-settings.sql > "$record/db-settings")
 cmp -s "$point/db-settings" "$record/db-settings"
 test "$(rehearsal_sql -c "SELECT current_setting('nce.bootstrap')")" = rehearsal
+(set -C; rehearsal_sql < deploy/rollback/role-evidence.sql > "$record/restored-roles")
+cmp -s "$point/roles" "$record/restored-roles"
 probes
 capture_rows restored
 cmp -s "$point/rows" "$record/restored"
 ```
 
-The [role check](role-evidence.sql) compares attributes, grantors and
-membership options without passwords. The [request-role setup](request-roles.sql)
+The [role check](role-evidence.sql) compares attributes, grantors,
+membership options, database owner and database privileges including
+`PUBLIC` and grant options without passwords. A restore into an existing
+database skips its access control list. Require an exact match before and
+after restore. On a separate disposable source revoke `CONNECT` on database
+`nce` from `PUBLIC` while keeping the two explicit application grants.
+Require the first role comparison against a default target to fail. Stop
+before restore and API startup. Never relax source restrictions to match.
+
+The [request-role setup](request-roles.sql)
 covers the current self-hosted role set only. Reject any mismatch. Retain
 failed targets for private diagnosis. Never repair a partial restore in place.
 
