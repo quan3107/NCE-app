@@ -70,7 +70,8 @@ and the same evidence again. Verify the two receipt IDs and their actual
 payloads against the independent record. Drain the test API and confirm no
 writers remain. Keep the original source closed and preserved.
 
-The [checker](reconcile.mjs) validates the three row sets and the complete
+The [checker](reconcile.mjs) requires unchanged assignments including media
+links, one new grade and file per added submission and the complete
 receipt ID list for this drill. It cannot authenticate its inputs, model
 edits, prove file playback or reconcile other tables. For real recovery
 require the full DEP-13 account, media, session and notification checks,
