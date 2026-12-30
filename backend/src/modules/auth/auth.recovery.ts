@@ -8,6 +8,7 @@ import bcrypt from 'bcrypt'
 import { config } from '../../config/env.js'
 import { logger } from '../../config/logger.js'
 import { prisma } from '../../config/prismaClient.js'
+import { trackPendingWork } from '../../middleware/requestDrain.js'
 import { runWithRole } from '../../prisma/client.js'
 import { sendNotificationEmail } from '../../utils/emailClient.js'
 import { hashValue } from './auth.crypto.js'
@@ -68,7 +69,7 @@ export async function requestPasswordReset(payload: unknown): Promise<void> {
   link.hash = new URLSearchParams({ token }).toString()
   // Provider latency and failures must not reveal whether an account exists.
   // Delivery is best-effort: users can request another link after the cooldown.
-  void sendNotificationEmail({
+  const delivery = sendNotificationEmail({
     to: email,
     subject: 'Reset your NCE password',
     bodyText: `Open this link to reset your password:\n${link.toString()}\n\nThis link expires in 30 minutes and can be used once. Resetting your password signs out all existing sessions. If you did not request this, you can ignore this email.`,
@@ -85,6 +86,7 @@ export async function requestPasswordReset(payload: unknown): Promise<void> {
       logger.error('Unable to invalidate undelivered password recovery link')
     }
   })
+  trackPendingWork(delivery)
 }
 
 export async function resetPassword(payload: unknown): Promise<void> {
