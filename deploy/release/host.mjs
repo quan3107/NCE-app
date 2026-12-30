@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { retain } from './retain.mjs'
 import assert from 'node:assert/strict'
 
 const root = '/opt/nce/release'
@@ -111,6 +112,7 @@ export function release(command, dir = state, run = execute, check = checkInstal
     assert.equal(run(stage, [...args, ...extra]), expected)
   }
   step('stage')
+  retain(attempt, dir)
   step('preflight')
   step('maintenance-on')
   step('maintenance-check')

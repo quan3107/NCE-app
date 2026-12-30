@@ -17,6 +17,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { checkInstallation, release, execute } from './host.mjs'
+import { stageFixture } from './rollback-fixture.mjs'
+import { verify } from './retain.mjs'
 
 const revision = 'a'.repeat(40)
 const command =
@@ -147,6 +149,7 @@ function fixture(t) {
     calls.push(stage)
     assert.equal('release rehearsal ' + args.slice(0, 3).join(' '), command)
     if (stage === 'approve') return command + '\n'
+    if (stage === 'stage') stageFixture(dir, args[3])
     if (stage === 'capture') {
       challenge = args[4]
       assert.ok(challenge && challenge !== args[3])
@@ -160,6 +163,40 @@ function fixture(t) {
   }
   return { dir, calls, run }
 }
+
+test('invalid rollback evidence blocks preflight and maintenance with custom adapters', (t) => {
+  for (const fault of ['missing', 'stale', 'malformed']) {
+    const { dir, run, calls } = fixture(t)
+    let id
+    assert.throws(
+      () =>
+        release(
+          command,
+          dir,
+          (stage, args) => {
+            const result = run(stage, args)
+            if (stage === 'stage') {
+              id = args[3]
+              const pages = join(dir, id, 'rollback', 'pages')
+              if (fault === 'missing') unlinkSync(pages)
+              if (fault === 'stale')
+                writeFileSync(
+                  pages,
+                  readFileSync(pages, 'utf8').replace('app-', 'wrong-'),
+                )
+              if (fault === 'malformed') writeFileSync(pages, 'invalid')
+            }
+            return result
+          },
+          () => {},
+        ),
+      { code: fault === 'missing' ? 'ENOENT' : 'ERR_ASSERTION' },
+    )
+    assert.deepEqual(calls, ['approve', 'stage'])
+    assert.ok(existsSync(join(dir, 'release.pending')))
+    assert.ok(!existsSync(join(dir, id, 'previous.json')))
+  }
+})
 
 test('serialize, gate recovery and record only the verified release', (t) => {
   const { dir, calls, run } = fixture(t)
@@ -182,6 +219,12 @@ test('denied replay leaves the next approved request available', (t) => {
   const { dir, run } = fixture(t)
   const check = () => {}
   release(command, dir, run, check)
+  const first = readFileSync(join(dir, 'release.current'), 'utf8')
+    .trim()
+    .split(' ')
+    .at(-1)
+  const inventory = join(dir, first, 'previous.json')
+  const retained = readFileSync(inventory)
   const before = readFileSync(dir + '/release.stage', 'utf8')
   assert.throws(
     () =>
@@ -198,6 +241,17 @@ test('denied replay leaves the next approved request available', (t) => {
   assert.equal(readFileSync(dir + '/release.stage', 'utf8'), before)
   assert.ok(!existsSync(dir + '/release.pending'))
   assert.equal(release(command, dir, run, check), 'released ' + revision + '\n')
+  assert.deepEqual(readFileSync(inventory), retained)
+  assert.equal(verify(first, dir).attempt, first)
+  const second = readFileSync(join(dir, 'release.current'), 'utf8')
+    .trim()
+    .split(' ')
+    .at(-1)
+  assert.notEqual(first, second)
+  assert.equal(
+    JSON.parse(readFileSync(join(dir, second, 'previous.json'), 'utf8')).previous.attempt,
+    first,
+  )
 })
 test('stop at every failure and reject blind retries even after disconnect', (t) => {
   for (let index = 1; index < stages.length; index++) {
@@ -222,7 +276,9 @@ test('stop at every failure and reject blind retries even after disconnect', (t)
       .trim()
       .split(' ')
     assert.deepEqual(record.slice(1), [String(index + 1), stages[index]])
-    assert.ok(!existsSync(dir + '/release.current'))
+    assert.ok(
+      readFileSync(join(dir, 'release.current'), 'utf8').startsWith('d'.repeat(40) + ' '),
+    )
   }
 })
 test('reject unbound approvals and stale backup evidence', (t) => {
