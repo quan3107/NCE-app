@@ -318,6 +318,8 @@ and
 
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
 
+- **2026-12-30 Pages publication** Added the [manual rehearsal procedure](deploy/pages/README.md) for sibling hosts, alias restrictions and an approved static upload. Checked the local bundle layout. DEP-07 enforcement, DNS, certificates and real access checks remain open.
+
 - **2026-12-24 CI runtime** Removed 29 redundant checks and consolidated five small suites. Review added a rendered loading announcement check and assertions for empty exercise answers. ESLint now checks browser auth and legacy storage access. The OpenAPI test compares the complete operation lists directly. The component job keeps two isolated workers. The workflow runs all three dependency audits alongside the test jobs. Updating parse5 to 8.1.1 cleared the frontend high-severity audit gate. The initial split at ec3624d7 took 84, 104 and 263 seconds on GitHub Actions (104-second median, 150.3-second mean, 216-second baseline median). The PR run spent 190 seconds downloading Ubuntu packages. Both browser jobs now install system packages only if the headless shell cannot launch. The target remains 108 seconds.
 
 - **2026-12-15** The real-backend browser step now uses the public demo password directly. All 14 focused workflow and script tests and 11 seeded browser tests passed without the READMEs.
