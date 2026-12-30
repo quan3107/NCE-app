@@ -302,7 +302,7 @@ Repository evidence: [browser load summary](performance/x07/fixes-20261001/brows
 
 ```bash
 sudo -n docker start nce-x07-performance-20260926
-VITE_API_BASE_URL=http://127.0.0.1:4008/api/v1 npm --prefix frontend run build
+VITE_API_BASE_URL=http://127.0.0.1:4008/api/v1 npm --prefix frontend run build -- --mode x07 --outDir .cache/x07 || exit 1
 npm --prefix backend run build
 node docs/performance/x07/setup.mjs start
 export X07_EVIDENCE_DIR=/tmp/nce-x07-performance-fixes-20261001

@@ -24,6 +24,7 @@ printf 'BREVO_API_KEY=%s\n' "$marker" > frontend/.env.local
 npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
 docker build -t nce-backend:local-canary backend > "$evidence/build.log" 2>&1
 docker image save nce-backend:local-canary -o "$evidence/image.tar"
+NCE_APPROVED_API_BASE_URL=https://api.example.test/api/v1 \
 VITE_API_BASE_URL=https://api.example.test/api/v1 \
   npm --prefix frontend run build >> "$evidence/build.log" 2>&1
 python3 -B deploy/artifacts/test_check.py

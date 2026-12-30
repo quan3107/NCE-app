@@ -199,12 +199,20 @@ The repository includes automated coverage across backend unit/integration tests
 npm --prefix frontend run lint
 npm --prefix frontend run typecheck
 npm --prefix frontend test
-npm --prefix frontend run build
+NCE_APPROVED_API_BASE_URL=https://api.example.test/api/v1 \
+  VITE_API_BASE_URL=https://api.example.test/api/v1 npm --prefix frontend run build
 
 npm --prefix backend run lint
 npm --prefix backend run build
 npm --prefix backend test
 ```
+
+This synthetic build is for local checks only. For release builds, supply
+`NCE_APPROVED_API_BASE_URL` independently from the selected environment's
+approved record. Never derive it from `VITE_API_BASE_URL`. Set the latter to
+the exact public HTTPS API base ending in `/api/v1`. Builds ignore dotenv
+files and reject additional `VITE_*` settings. Keep the X-07 benchmark
+output under `frontend/.cache/x07` out of releases.
 
 Browser E2E suites (from repo root):
 

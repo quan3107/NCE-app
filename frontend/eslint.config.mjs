@@ -14,6 +14,7 @@ const tsRecommendedRules = tseslint.configs.recommended.rules ?? {};
 export default defineConfig([
   globalIgnores([
     'build',
+    '.cache/x07',
     'coverage',
     'node_modules',
     'playwright-report',
