@@ -6,7 +6,9 @@ import { Client } from 'pg'
 import { z } from 'zod'
 
 export const clusterId = z.string().regex(/^[1-9][0-9]{15,19}$/)
-export const freshPassword = z.string().regex(/^[a-f0-9]{64}$/)
+// A different length from all three 64-hex database credentials prevents
+// literal reuse without passing the runtime or worker secrets to this job.
+export const freshPassword = z.string().regex(/^[a-f0-9]{48}$/)
 
 export async function onAccountTarget(
   approvedCluster: string,
