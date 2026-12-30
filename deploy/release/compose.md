@@ -20,10 +20,9 @@ notification recipient restrictions before enabling automation.
 Commission the PostgreSQL container with the checked-in TCP health probe
 against `postgres`. This keeps periodic probes out of the `nce` writer
 check. Check `nce` separately through preflight, migration and database
-probes. Preflight rejects the former health command before maintenance.
-For an existing host, arrange any container replacement separately under
-supervision with a verified backup and the same volume. The release adapter
-never replaces the database container.
+probes. Preflight also accepts the original probe against `nce` so existing
+stacks can upgrade without replacing the database container. Other installed
+commands require separate review before maintenance.
 
 The trusted approval adapter must prepare /var/lib/nce/ATTEMPT/source as
 a clean, root-controlled Git checkout of the independently approved SHA.
@@ -57,7 +56,10 @@ minutes. Allow five seconds for termination before forced cleanup. The SQL
 probes limit connection and lock waits to five seconds and statements to
 one minute. Bound Docker calls to a minute by default, 75 seconds for SQL,
 110 seconds for startup, 135 seconds for shutdown and ten minutes for pulls
-and owner jobs. Writer checks retry only autovacuum for up to 30 seconds.
+and owner jobs. Writer checks retry only autovacuum and the original local
+pg_isready probe for up to 30 seconds. Require an idle or initializing
+loopback postgres connection with the exact application name and no query
+or transaction identifiers, then a sample with zero other sessions.
 Other sessions, prepared transactions and active jobs block
 immediately. On timeout retain maintenance and reconcile running containers,
 locks and migration state before retrying. A terminated client cannot
