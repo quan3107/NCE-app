@@ -9,6 +9,7 @@ import { signFileUpload } from '../../../src/modules/files/files.service.js'
 import { finalObjectKey } from '../../../src/modules/files/r2-storage.js'
 import { readUploadToken } from '../../../src/modules/files/upload-intent.js'
 
+vi.mock('../../../src/prisma/client.js', () => ({ prisma: {} }))
 vi.mock('../../../src/config/r2.js', () => ({
   getR2Settings: () => ({
     bucket: 'rehearsal-test',
