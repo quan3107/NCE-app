@@ -13,8 +13,9 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       # TCP avoids reporting the temporary socket-only initialization server as ready.
+      # Keep routine checks out of nce while verifying a release has no writers.
       test:
-        ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "nce"]
+        ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
       interval: 5s
       timeout: 3s
       retries: 6
