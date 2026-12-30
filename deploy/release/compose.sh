@@ -14,7 +14,9 @@ rehearsal_compose() {
 }
 
 rehearsal_sql() {
-  rehearsal_compose exec -T postgres psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d nce "$@"
+  rehearsal_compose exec -T -e PGCONNECT_TIMEOUT=5 \
+    -e 'PGOPTIONS=-c statement_timeout=60000 -c lock_timeout=5000' \
+    postgres psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d nce "$@"
 }
 
 image_id() {
@@ -104,14 +106,28 @@ drain() {
 }
 
 no_writers() {
-  local id clear
-  id=$(private_database_id)
-  [[ $database_id == "$id" ]]
-  clear=$(rehearsal_sql -c "SELECT NOT EXISTS (
-    SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid()
-    ) AND NOT EXISTS (SELECT FROM pg_prepared_xacts WHERE database=current_database())
-      AND NOT EXISTS (SELECT FROM pgboss.job WHERE state='active')")
-  [[ $clear == t ]]
+  local id clear i
+  # Do not mistake automatic vacuum for an application writer. Require
+  # a clean observation after it exits, rechecking network isolation too.
+  for ((i=0; i<10; i++)); do
+    id=$(private_database_id)
+    [[ $database_id == "$id" ]]
+    clear=$(rehearsal_sql -c "WITH others AS (
+      SELECT backend_type FROM pg_stat_activity
+      WHERE datname=current_database() AND pid <> pg_backend_pid()
+    ) SELECT CASE
+      WHEN EXISTS (SELECT FROM others WHERE backend_type IS DISTINCT FROM 'autovacuum worker')
+        OR EXISTS (SELECT FROM pg_prepared_xacts WHERE database=current_database())
+        OR EXISTS (SELECT FROM pgboss.job WHERE state='active') THEN 'blocked'
+      WHEN EXISTS (SELECT FROM others) THEN 'vacuum'
+      ELSE 't' END")
+    case $clear in
+      t) return 0 ;;
+      vacuum) sleep 1 ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
 }
 
 migrate() {
@@ -124,10 +140,13 @@ migrate() {
 }
 
 probes() {
+  local plans
   no_writers
   rehearsal_sql < backend/tests/prisma/runtimeRoleBoundary.probe.sql
   rehearsal_sql < backend/tests/prisma/schemaGovernance.probe.sql
-  rehearsal_sql < deploy/database/selfHosted.probe.sql
+  plans=$(mktemp "$record/self-hosted-plans.XXXXXXXX")
+  rehearsal_sql < deploy/database/selfHosted.probe.sql > "$plans"
+  [[ -s $plans ]]
 }
 
 check_api() {
@@ -233,7 +252,22 @@ operate() {
   esac
 }
 
+stage_limit() {
+  case $1 in
+    preflight|migrate) echo 900 ;;
+    no-writers) echo 45 ;;
+    *) echo 180 ;;
+  esac
+}
+
+bounded_stage() {
+  # Bound the entire stage, including stalled Docker CLI calls. A timeout
+  # never implies that a container-side operation has stopped.
+  exec /usr/bin/timeout --kill-after=5s "$(stage_limit "$2")s" \
+    /bin/bash -c 'source "$1"; shift; shopt -s inherit_errexit; operate "$@"' \
+    nce-stage "$@" > /dev/null
+}
+
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  shopt -s inherit_errexit
-  operate "$@" > /dev/null
+  bounded_stage "$0" "$@"
 fi
