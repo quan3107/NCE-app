@@ -33,8 +33,9 @@ controller backwards or mark a pending release successful.
 
 Use the [private Compose setup](../README.md) with the release overlay only.
 Use a fully migrated PostgreSQL 17 stack with [synthetic coursework](../database/fixtures.md)
-and a published listening assignment with a section's `audioFileId` pointing
-to an active file. Use synthetic metadata offline. Check [actual playback](../database/listening.md)
+including the published practice lessons and their exercise recordings. Add
+a published listening assignment with a section's `audioFileId` pointing to an
+active file. Use synthetic metadata offline. Check [actual playback](../database/listening.md)
 only during an approved hosted rehearsal. Save the approved cluster ID,
 project, volume and previous API image ID independently. Retain the checked
 frontend archive, manifest and pinned images. Run Bash from the reviewed
@@ -95,13 +96,17 @@ cmp -s "$record/frozen" "$record/paused"
 ```
 
 The [snapshot](evidence.sql) includes every ID and complete row digest for
-assignments (including media links), submissions, grades and files including
-deleted rows. Any difference,
+assignments, submissions, grades, files, lessons and exercises, including
+media references and deleted rows. Any difference,
 missing fixture, command failure or uncertainty blocks progress. Stop any
 started API, keep maintenance and investigate. Changing a grade without
 changing the count must fail comparison. On a disposable copy clear only one
 listening section's `audioFileId`, leaving the file intact. Require a changed
 assignment digest or refusal if it was the last live audio reference.
+With both practice lessons present, remove only the dialogue exercise's
+`content.audioKey` and verify that the exercise digest changes. Restore it,
+then remove only the corresponding entry in the lesson's `media_json.audio`.
+Require a changed lesson digest. Restore both and require an exact match.
 An extra asset or symlink must fail
 [build verification](verify-build.sh). Check actual protected bytes and
 authorized playback separately.
