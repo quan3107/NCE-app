@@ -1,13 +1,55 @@
 // tests/middleware/requestDrain.test.ts exercises the actual Express 5 router layers.
 import { request as httpRequest } from 'node:http'
 import { once } from 'node:events'
-import { gzipSync } from 'node:zlib'
+import { createGunzip, gzipSync } from 'node:zlib'
+import { PassThrough } from 'node:stream'
 import express, { Router } from 'express'
 import request from 'supertest'
 import { describe, expect, it, vi } from 'vitest'
 import { trackedBodyParser, trackRequestWork } from '../../src/middleware/requestDrain.js'
 
 describe('request drain', () => {
+  it.each([false, true])(
+    'checks delivery to the inflater when HTTP parsing is complete (fed=%s)',
+    async (fed) => {
+      const source = Object.assign(new PassThrough(), {
+        complete: true,
+        headers: { 'content-encoding': 'gzip' },
+      })
+      const inflater = createGunzip()
+      const next = vi.fn()
+      const resolved = vi.fn()
+      let callback!: () => void
+      const parse = trackedBodyParser((req, _res, done) => {
+        req.pipe(inflater)
+        callback = () => done()
+      })
+      const result = Promise.resolve(
+        parse(source as unknown as express.Request, {} as express.Response, next),
+      ).then(resolved)
+      const closed = once(source, 'close')
+      if (fed) {
+        source.end(gzipSync('{"ok":true}'))
+      } else {
+        // Simulate a socket closing while compressed bytes remain buffered.
+        source.pause()
+        source.write(gzipSync('{"ok":true}'))
+        expect(source.readableLength).toBeGreaterThan(0)
+        source.destroy()
+      }
+      await closed
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(source.readableEnded).toBe(fed)
+      expect(inflater.writableEnded).toBe(fed)
+      expect(resolved).toHaveBeenCalledTimes(fed ? 0 : 1)
+      if (!fed) expect(inflater.destroyed).toBe(true)
+      callback()
+      await result
+      expect(next).toHaveBeenCalledTimes(fed ? 1 : 0)
+      inflater.destroy()
+    },
+  )
+
   it('releases incomplete gzip uploads without dispatching the handler', async () => {
     const app = express()
     const parse = express.json()
