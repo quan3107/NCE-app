@@ -4,6 +4,8 @@
  * Why: Email delivery is isolated here; real Browser/API delivery has separate evidence.
  */
 import { createHash } from 'node:crypto'
+import express, { Router } from 'express'
+import request from 'supertest'
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 vi.hoisted(() => {
   vi.stubEnv(
@@ -12,11 +14,17 @@ vi.hoisted(() => {
   )
 })
 afterAll(() => vi.unstubAllEnvs())
-const mocks = vi.hoisted(() => ({ updateMany: vi.fn(), send: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  updateMany: vi.fn(),
+  send: vi.fn(),
+  disconnect: vi.fn(),
+  stop: vi.fn(),
+}))
 vi.mock('../../../src/config/prismaClient.js', () => ({
   prisma: { user: { updateMany: mocks.updateMany } },
 }))
 vi.mock('../../../src/prisma/client.js', () => ({
+  shutdownPrisma: mocks.disconnect,
   runWithRole: async (_role: unknown, callback: () => Promise<unknown>) => callback(),
 }))
 vi.mock('../../../src/utils/emailClient.js', () => ({
@@ -70,20 +78,73 @@ it('sends no email for an unknown, ineligible, or cooldown account', async () =>
   expect(mocks.send).not.toHaveBeenCalled()
 })
 
-it('acknowledges before delivery completes and invalidates only the failed issuance', async () => {
-  mocks.updateMany.mockResolvedValue({ count: 1 })
+it('drains failed delivery cleanup on SIGTERM after the HTTP acknowledgment', async ({
+  onTestFinished,
+}) => {
+  const router = Router()
+  router.post('/recovery', async (req, res) => {
+    await requestPasswordReset(req.body)
+    res.sendStatus(200)
+  })
+  const app = express().use(express.json(), router)
+  // Exercise the real signal handler without binding a deployment port or
+  // delivering a process-wide signal to the test runner.
+  const server = { listening: true, listen: vi.fn(), close: (done: () => void) => done() }
+  vi.doMock('node:http', () => ({ createServer: () => server }))
+  vi.doMock('../../../src/app.js', () => ({ app }))
+  vi.doMock('../../../src/jobs/jobRunner.js', () => ({
+    startJobRunner: vi.fn(),
+    stopJobRunner: mocks.stop,
+  }))
+  vi.doMock('../../../src/modules/ielts-config/ielts-config.readiness.js', () => ({
+    getIeltsConfigReadinessReport: async () => ({ ready: true }),
+  }))
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+  const signals = vi.spyOn(process, 'on')
+  onTestFinished(() => {
+    for (const [name, listener] of signals.mock.calls) {
+      if (name === 'SIGTERM' || name === 'SIGINT') process.off(name, listener)
+    }
+    signals.mockRestore()
+    exit.mockRestore()
+    vi.doUnmock('node:http')
+    vi.doUnmock('../../../src/app.js')
+    vi.doUnmock('../../../src/jobs/jobRunner.js')
+    vi.doUnmock('../../../src/modules/ielts-config/ielts-config.readiness.js')
+  })
+  await import('../../../src/server.js')
+  await vi.waitFor(() => expect(server.listen).toHaveBeenCalledOnce())
+  let finish!: () => void
+  const cleanup = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockReturnValueOnce(cleanup)
   let rejectDelivery!: (error: Error) => void
   mocks.send.mockReturnValue(
     new Promise((_resolve, reject) => {
       rejectDelivery = reject
     }),
   )
-  await expect(
-    requestPasswordReset({ email: 'controlled@example.invalid' }),
-  ).resolves.toBeUndefined()
+  await request(app)
+    .post('/recovery')
+    .send({ email: 'controlled@example.invalid' })
+    .expect(200)
   const issuedHash = mocks.updateMany.mock.calls[0][0].data.passwordResetHash
+  const terminate = signals.mock.calls.find(([name]) => name === 'SIGTERM')?.[1]
+  expect(terminate).toBeDefined()
+  terminate?.()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(mocks.stop).not.toHaveBeenCalled()
+  expect(mocks.disconnect).not.toHaveBeenCalled()
   rejectDelivery(new Error('Provider unavailable'))
   await vi.waitFor(() => expect(mocks.updateMany).toHaveBeenCalledTimes(2))
+  expect(mocks.stop).not.toHaveBeenCalled()
+  expect(mocks.disconnect).not.toHaveBeenCalled()
+  finish()
+  await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0))
+  expect(mocks.stop).toHaveBeenCalledOnce()
+  expect(mocks.disconnect).toHaveBeenCalledOnce()
+  expect(mocks.stop).toHaveBeenCalledBefore(mocks.disconnect)
   expect(mocks.updateMany.mock.calls[1][0]).toEqual({
     where: { passwordResetHash: issuedHash },
     data: { passwordResetHash: null, passwordResetExpiresAt: null },
