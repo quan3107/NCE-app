@@ -17,9 +17,12 @@ create_rehearsal_class() (
   # jq command must never feed a partial approval to the database job.
   local input
   input=$(rehearsal_compose config --format json 2>/dev/null |
-    jq -ce --slurpfile approval "$d/class-approval.json" \
+    jq -ce --arg audio "$d/audio" --slurpfile approval "$d/class-approval.json" \
       --slurpfile accounts "$d/class-logins.json" '
     .services.api.environment as $api |
+    select($api.NCE_ASSET_ROOT == "/srv/nce/audio") |
+    select([.services.api.volumes[] | select(.target == $api.NCE_ASSET_ROOT)] |
+      length == 1 and .[0].type == "bind" and .[0].read_only and .[0].source == $audio) |
     select(($approval|length) == 1 and ($accounts|length) == 1) |
     select($api.DATABASE_URL | test("^postgresql://nce_runtime:[a-f0-9]{64}@postgres:5432/nce\\z")) |
     select($api.JOB_DATABASE_URL | test("^postgresql://nce_job_runner:[a-f0-9]{64}@postgres:5432/nce\\z")) |
@@ -32,6 +35,7 @@ create_rehearsal_class() (
     sed -n '1p' "$d/postgres_password"
     printf '%s\n' "$input"
   } | rehearsal_docker run --pull=never --rm -i --read-only --tmpfs /tmp \
+    --mount "type=bind,src=$d/audio,dst=/srv/nce/audio,readonly" \
     --network "container:$id" "$owner_image" sh -ec '
       read -r password
       case "$password" in ""|*[!0-9a-f]*) exit 1 ;; esac
