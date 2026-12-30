@@ -3,11 +3,12 @@
  * Purpose: Verify backend startup sequencing.
  * Why: The API must not accept queue-producing traffic before job enqueueing is ready.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const events: string[] = [];
   const server = {
+    listening: true,
     listen: vi.fn((_: number, callback?: () => void) => {
       events.push("listen");
       callback?.();
@@ -19,6 +20,12 @@ const mocks = vi.hoisted(() => {
   return {
     events,
     server,
+    stop: vi.fn(async () => {
+      events.push("stopped");
+    }),
+    disconnect: vi.fn(async () => {
+      events.push("disconnected");
+    }),
     startJobRunner: vi.fn(async () => {
       events.push("jobs");
     }),
@@ -51,6 +58,7 @@ vi.mock("../src/config/logger.js", () => ({
 
 vi.mock("../src/jobs/jobRunner.js", () => ({
   startJobRunner: mocks.startJobRunner,
+  stopJobRunner: mocks.stop,
 }));
 
 vi.mock("../src/modules/ielts-config/ielts-config.readiness.js", () => ({
@@ -62,14 +70,36 @@ vi.mock("../src/modules/ielts-config/ielts-config.readiness.js", () => ({
 }));
 
 vi.mock("../src/prisma/client.js", () => ({
-  shutdownPrisma: vi.fn(),
+  shutdownPrisma: mocks.disconnect,
 }));
 
 describe("server startup", () => {
+  const exit = () =>
+    vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+  let signals: ReturnType<typeof capture>;
+  function capture() {
+    return vi.spyOn(process, "on");
+  }
+  function signal(name: "SIGTERM" | "SIGINT") {
+    const listener = signals.mock.calls.find(([event]) => event === name)?.[1];
+    expect(listener).toBeDefined();
+    listener?.();
+  }
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+    vi.stubEnv("NCE_WORKERS_PAUSED", undefined);
+    signals = capture();
+    mocks.server.close.mockImplementation((done: () => void) => done());
     mocks.events.length = 0;
+  });
+
+  afterEach(() => {
+    for (const [name, listener] of signals.mock.calls) {
+      if (name === "SIGINT" || name === "SIGTERM") process.off(name, listener);
+    }
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("starts the job runner before accepting HTTP traffic", async () => {
@@ -80,5 +110,46 @@ describe("server startup", () => {
     });
 
     expect(mocks.events).toEqual(["jobs", "listen"]);
+  });
+
+  it("keeps HTTP ready without starting workers during maintenance", async () => {
+    vi.stubEnv("NCE_WORKERS_PAUSED", "true");
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.events).toEqual(["listen"]));
+  });
+
+  it("rejects an invalid worker switch", async () => {
+    const exited = exit();
+    vi.stubEnv("NCE_WORKERS_PAUSED", "yes");
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(1));
+    expect(mocks.events).toEqual([]);
+  });
+
+  it("drains HTTP then jobs once before closing Prisma", async () => {
+    const exited = exit();
+    let complete!: () => void;
+    mocks.server.close.mockImplementationOnce((done) => {
+      complete = done;
+    });
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+    signal("SIGTERM");
+    signal("SIGINT");
+    expect(mocks.server.close).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    complete();
+    await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
+    expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+  });
+
+  it("fails closed when the runner cannot drain", async () => {
+    const exited = exit();
+    mocks.stop.mockRejectedValueOnce(new Error("drain failed"));
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+    signal("SIGTERM");
+    await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(1));
+    expect(mocks.disconnect).not.toHaveBeenCalled();
   });
 });
