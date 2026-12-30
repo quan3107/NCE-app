@@ -59,7 +59,7 @@ and
 
 - **2026-12-30 edge access checks** The [synthetic rule check](deploy/edge/README.md) covered both hosts, two approved IPs, the monitor exception and outside traffic. Live rule enforcement, privacy, cache and load evidence remain pending.
 
-- **2026-12-30 compatible recovery** Verified [compatible rollback](deploy/rollback/compatible.md) with 112 restored static files and a pinned paused API after adding an index. All three probes passed. Assignment, submission, grade and file evidence matched. Removing just the listening audio link blocked verification. Hosted checks remain open.
+- **2026-12-30 compatible recovery** Verified [compatible rollback](deploy/rollback/compatible.md) with 112 restored static files and a pinned paused API after adding an index. All three probes passed. A changed exercise score or missing audio link failed comparison. Verified legacy manifest ordering against the retained digest. Hosted checks remain open.
 
 - **2026-12-30 storage continuity** Added an [API replacement comparison](deploy/storage/continuity.md) for five R2 references and both lesson recordings. Synthetic snapshots caught changed, missing and mismatched evidence. Actual replacement remains open.
 
