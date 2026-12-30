@@ -21,6 +21,8 @@ and
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
+- **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
+
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
 
 - **2026-12-30 edge access checks** The [synthetic rule check](deploy/edge/README.md) covered both hosts, two approved IPs, the monitor exception and outside traffic. Live rule enforcement, privacy, cache and load evidence remain pending.
