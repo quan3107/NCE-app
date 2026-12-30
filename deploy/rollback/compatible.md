@@ -33,7 +33,9 @@ controller backwards or mark a pending release successful.
 
 Use the [private Compose setup](../README.md) with the release overlay only.
 Use a fully migrated PostgreSQL 17 stack with [synthetic coursework](../database/fixtures.md)
-and at least one committed file reference. Save the approved cluster ID,
+and a published listening assignment with a section's `audioFileId` pointing
+to an active file. Use synthetic metadata offline. Check [actual playback](../database/listening.md)
+only during an approved hosted rehearsal. Save the approved cluster ID,
 project, volume and previous API image ID independently. Retain the checked
 frontend archive, manifest and pinned images. Run Bash from the reviewed
 release root in a clean environment. Use the original private settings and
@@ -82,10 +84,14 @@ cmp -s "$record/frozen" "$record/paused"
 ```
 
 The [snapshot](evidence.sql) includes every ID and complete row digest for
-submissions, grades and file references including deleted rows. Any difference,
+assignments (including media links), submissions, grades and files including
+deleted rows. Any difference,
 missing fixture, command failure or uncertainty blocks progress. Stop any
 started API, keep maintenance and investigate. Changing a grade without
-changing the count must fail comparison. An extra asset or symlink must fail
+changing the count must fail comparison. On a disposable copy clear only one
+listening section's `audioFileId`, leaving the file intact. Require a changed
+assignment digest or refusal if it was the last live audio reference.
+An extra asset or symlink must fail
 [build verification](verify-build.sh). Check actual protected bytes and
 authorized playback separately.
 
