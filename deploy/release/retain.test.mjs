@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import {
+  chmodSync,
   linkSync,
   readFileSync,
   mkdirSync,
@@ -71,6 +72,12 @@ test('refuse retained files sharing an inode with mutable pointers', (t) => {
   const path = join(dir, archive, 'pages')
   unlinkSync(path)
   linkSync(join(dir, 'pages.current'), path)
+  assert.throws(() => retain(id, dir))
+  assert.ok(!existsSync(join(dir, id, 'previous.json')))
+})
+test('refuse a non-private rollback archive', (t) => {
+  const { id, dir, archive } = fixture(t)
+  chmodSync(join(dir, archive, 'frontend.tar'), 0o644)
   assert.throws(() => retain(id, dir))
   assert.ok(!existsSync(join(dir, id, 'previous.json')))
 })
