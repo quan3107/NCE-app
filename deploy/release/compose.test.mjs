@@ -39,7 +39,7 @@ test('reject incomplete drains and outstanding writers', (t) => {
   stage(t, 'rehearsal_docker() { echo "exited 137 false"; }; drain', false)
   stage(t, 'rehearsal_sql() { echo f; }; migrate', false)
   stage(t, 'private_database_id() { echo wrong; }; no_writers', false)
-  stage(t, 'sleep() { :; }; rehearsal_sql() { echo vacuum; }; no_writers', false)
+  stage(t, 'sleep() { SECONDS=40; }; rehearsal_sql() { echo vacuum; }; no_writers', false)
   stage(
     t,
     'sleep() { :; }; rehearsal_sql() { if [[ -f $record/retry ]]; then echo t; else touch "$record/retry"; echo vacuum; fi; }; no_writers',
@@ -143,6 +143,13 @@ test('recreate without pulling dependencies and verify worker state', (t) => {
  }
  runner`
   for (const n of [0, 1, 2]) stage(t, 'workers=' + n + ';' + verify, n === 1)
+  // A single slow poll consumes the entire budget. A second poll would pass.
+  stage(
+    t,
+    'workers=1; sleep() { SECONDS=200; }; rehearsal_sql() { if ((SECONDS>=200));then echo t;else echo f;fi; }; ' +
+      verify,
+    false,
+  )
 })
 test('only a successful external smoke hook permits active startup', (t) => {
   const revision = 'd'.repeat(40)
