@@ -48,6 +48,7 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
         const interruptedPipe = inflater && !req.readableEnded && !inflater.writableEnded
         if (completed || (req.complete && !interruptedPipe)) return
         completed = true
+        req.off('close', abandonIncomplete)
         if (inflater) {
           req.unpipe(inflater)
           inflater.destroy()
@@ -79,10 +80,7 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
       } finally {
         restorePipe()
         // Also cover a stream that had closed before parser installation.
-        if (req.closed) {
-          req.off('close', abandonIncomplete)
-          abandonIncomplete()
-        }
+        if (req.destroyed || req.closed) abandonIncomplete()
       }
     })
 }
