@@ -78,12 +78,10 @@ export function execute(stage, args, installation = root) {
   const program = external
     ? installation + '/hooks/' + stage
     : installation + '/compose.sh'
-  const result = execFileSync(program, external ? args : [stage, ...args], {
+  return execFileSync(program, external ? args : [stage, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-  if (stage === 'stage' && result === '') retain(args[3])
-  return result
 }
 
 export function release(command, dir = state, run = execute, check = checkInstallation) {
@@ -114,6 +112,7 @@ export function release(command, dir = state, run = execute, check = checkInstal
     assert.equal(run(stage, [...args, ...extra]), expected)
   }
   step('stage')
+  retain(attempt, dir)
   step('preflight')
   step('maintenance-on')
   step('maintenance-check')
