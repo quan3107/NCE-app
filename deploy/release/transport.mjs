@@ -52,7 +52,10 @@ export function send(env, run = execute) {
   ].join(' ')
   const { revision } = parseCommand(command)
   const host = hostname(env.NCE_SSH_HOST)
+  // Access credentials cross the network before SSH verifies the key.
+  assert.equal(host, hostname(env.NCE_APPROVED_SSH_HOST))
   assert.notEqual(host, hostname(env.NCE_API_HOST))
+  assert.notEqual(host, hostname(env.NCE_FRONTEND_HOST))
   assert.match(
     env.NCE_SSH_HOST_KEY,
     /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}$/,
