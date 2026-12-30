@@ -11,7 +11,9 @@ authorizes a restore or reopening.
 
 1. Preserve the original post-drain point and ordered evidence as `before`.
    Retain independent test-client receipts for **all** acknowledged submissions
-   including the baseline. For this drill use exactly one submitted assignment
+   including the baseline scored exercise attempt. Use only submitted rows,
+   no drafts or reused IDs. Keep the lesson and attempt fixed throughout.
+   For this drill use exactly one submitted assignment
    and one more existing assignment without a submission. Save the first
    submission UUID on commit. After simulated activation, commit a new file,
    second submission referencing it and related grade in one transaction.
@@ -66,12 +68,14 @@ target using COPY into files, submissions and grades in that order. Keep
 constraints and triggers active. Require a rollback on any error or duplicate.
 Capture **new** evidence, set `recovered` to it and rerun the same verification.
 Require success. Recheck all database probes, previous paused API readiness
-and the same evidence again. Verify the two receipt IDs and their actual
+and the same evidence again. Verify both assignment submission IDs, the
+exercise attempt ID and their actual
 payloads against the independent record. Drain the test API and confirm no
 writers remain. Keep the original source closed and preserved.
 
-The [checker](reconcile.mjs) requires unchanged assignments, lessons and
-exercises including media links, one new grade and file per added submission and the complete
+The [checker](reconcile.mjs) requires unchanged assignments, lessons,
+course links, exercises, media references, attempts and progress.
+It requires one new grade and file per added submission and the complete
 receipt ID list for this drill. It cannot authenticate its inputs, model
 edits, prove file playback or reconcile other tables. For real recovery
 require the full DEP-13 account, media, session and notification checks,
