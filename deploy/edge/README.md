@@ -1,0 +1,102 @@
+<!-- deploy/edge/README.md defines the tester gate and evidence needed before release. -->
+# Gate both rehearsal hosts
+
+The local check is safe to run without an account. All provider, DNS,
+traffic and deployment steps below require a separately approved window.
+Use synthetic data on dedicated rehearsal hosts. Never put account values,
+tokens, cookies, full request URLs or raw traffic captures in the repository.
+
+## Review the rule before enabling routes
+
+Run `node deploy/edge/check.mjs` to exercise the decision table and print
+two **example** expressions. Replace all sample hosts and IPs from the
+approved record. The script models decisions locally. It does not parse
+Cloudflare expressions, inspect effective rules or change a zone.
+
+1. Use two proxied custom hosts in the controlled zone. Confirm the tester
+   and runner have fixed, dedicated egress addresses. Use a third, distinct
+   address for the monitor. Exclude shared proxies, residential pools and
+   broad ranges. Include IPv6 only for independently approved addresses.
+   Require valid TLS and the exact canonical origins. Inventory alternate
+   records, Workers, host rewrites and tunnel routes. Remove bypasses and
+   verify [Pages alias restrictions](../pages/README.md) independently.
+2. In the expression editor install the first expression as a **Block**
+   [WAF custom rule](https://developers.cloudflare.com/waf/custom-rules/)
+   ahead of any skip rules. It targets both hosts, permits only HTTPS on
+   443 from the two approved IPs and makes one monitor exception on the API.
+   It uses `ip.src` and requires both the
+   [raw URI](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/raw.http.request.uri/)
+   and [effective URI](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/http.request.uri/)
+   to equal `/health` for that exception. Allow no queries, other methods
+   or path rewrites. A request that passes this rule remains subject to
+   authentication and other security controls. Never disable protections
+   globally to suppress a challenge.
+3. Install the second expression as a [Cache Rule](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/)
+   with **Bypass cache** on the whole API. Ensure no later rule, Worker,
+   browser TTL override or other caching layer contradicts it. Keep origin
+   cache directives. Require a verified empty cache for any previously
+   served private content before testing.
+4. Verify the expressions are accepted on the actual plan. Inspect effective
+   order, IP access allow rules and exceptions. Start with an inert target
+   behind each gate. Prove denied traffic cannot reach either target before
+   routing NCE. If any check fails, block both hosts and withhold publication.
+
+## Verify access after each routing change
+
+Use new clients with caches off. Check TLS, first response, final status,
+content type and expected application result. A redirect, HTML challenge,
+application 401 or validation error cannot prove edge denial. Confirm the
+Cloudflare block action and absence of origin delivery using safe counters.
+
+- **Tester and runner** — Verify the app shell, authenticated deep link,
+  credentialed API preflight and normal request, synthetic login, Google
+  callback in an approved browser and a signed audio range. Verify the
+  callback returns to the gated app. Require a real 206 with the expected
+  range, plus working playback. Complete [CORS checks](../preflight/README.md)
+  and smoke flows. Require no interstitials or challenge cookies. Run
+  hosted load only with separate approval, the approved runner IP, synthetic
+  fixtures and outbound bulk mail suppressed. Follow the [hosted benchmark](../../docs/deployment-user-stories.md)
+  for 100 students and 50 paced users. Keep load evidence pending until then.
+- **Monitor** — Only API `GET /health` may return the actual readiness JSON.
+  Require 200 and `ok: true` when healthy. Verify denial of HEAD, OPTIONS,
+  POST, a trailing slash, a query, other API paths and all app requests.
+- **Outside network** — Repeat the path matrix on both hosts, including
+  `GET /health`, preflight, callback, smoke and range requests. Require
+  denial before origin. From both the monitor and outside network send a
+  non-browser `POST /api/v1/auth/register` with an empty JSON object and
+  no Origin. Require an edge block. Never use valid account details.
+  Repeat denials over available IPv4 and IPv6, including after allowed
+  requests. Check branch, preview and immutable URLs independently.
+
+## Verify cache isolation and logs
+
+1. From an approved IP read `/api/v1/me` as synthetic student A. Immediately
+   repeat the exact URL without credentials and then as student B. Require
+   401 and B's identity respectively. Repeat a signed audio URL and range
+   request. Require `Cache-Control: private, no-store` for JSON, full and
+   partial audio. Revoke the synthetic student's course access with approval
+   and require the same unexpired signed URL and range to be refused. Confirm
+   every request reached the origin. Reject cache hits, stale responses,
+   reused private bytes, or an unexplained Age header. Never save signed URLs.
+2. Before using any genuine credential, restrict all retained diagnostics
+   to operational metadata. Omit URLs, paths, query strings, user identifiers,
+   request and response headers, bodies, cookies and referrers. Check API,
+   connector, proxies, Workers, analytics, [Security Events](https://developers.cloudflare.com/waf/analytics/security-events/),
+   [HTTP request logs](https://developers.cloudflare.com/logs/reference/log-fields/zone/http_requests/),
+   exports, alerts and downstream sinks. Disable risky capture where possible.
+   Do not enable verbose logging or request tracing.
+3. Use unique harmless markers in synthetic authorization and cookie headers,
+   path segments, signed URL stand-ins and query keys `token`, `key`, `code`
+   and `state`. Include denied requests, successful route probes, parser
+   failures and expired or invalid synthetic media requests. Use a controlled
+   inert endpoint for probes that might trigger real external effects.
+   Check every retained destination in place after ingestion. Include
+   encoded forms. Require zero matches. Do not export raw logs to check them.
+   Sampling or missing visibility cannot establish redaction. If the plan
+   retains sensitive fields that cannot be suppressed or verified, stop
+   and keep hosted acceptance open pending a reviewed solution.
+
+Record the revision, UTC window, rule versions, network labels, tested
+IP families, route templates, response statuses, cache decisions, safe
+origin counts and marker pass/fail only. Keep #216 open until the complete
+hosted checks succeed. A rollback must keep both gates enforced.
