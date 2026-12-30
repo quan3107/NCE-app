@@ -17,6 +17,8 @@ and
 
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
 
+- **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
+
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
