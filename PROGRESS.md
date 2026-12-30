@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
+
 - **2026-12-30 HTTPS sessions** Verified [password session rotation and logout](deploy/auth/sessions.md) with local TLS and disposable PostgreSQL. Gated browser acceptance remains open.
 
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
