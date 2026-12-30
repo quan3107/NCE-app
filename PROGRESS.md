@@ -29,6 +29,8 @@ and
 
 - **2026-12-30 recovery mail** Verified [intercepted reset mail](deploy/auth/reset.md), token lifetime, single use and expiry against disposable PostgreSQL. Real inbox checks remain open.
 
+- **2026-12-30 release sequencing** Simulated [host operations](deploy/release/host.md) and interruptions at every stage. Provider hooks and live recovery remain open.
+
 - **2026-12-30 private transfers** Verified the file router and SDK presigner with synthetic bytes, mocked data access and in-memory object operations. [Real transfers and access checks](deploy/storage/transfers.md) remain pending.
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
