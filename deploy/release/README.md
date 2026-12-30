@@ -9,16 +9,17 @@ retains its separate release process. Production and rollback are out of scope.
 ## Prepare once
 
 1. Protect main and review changes to workflows, release tools and Docker
-   inputs. In GitHub create the exact environment `rehearsal`, restrict it
+   inputs. Create GitHub environments `rehearsal-publish` for publication
+   and `rehearsal` for activation. Restrict both
    to main and configure [required reviewers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
    Disable bypass and assign the intended approver. Prevent self-review
    if a second approver is available. Do not rely on an auto-created
-   environment. Keep all deployment secrets scoped to that environment.
+   environment. Scope all deployment secrets to `rehearsal` alone.
 2. Prepare private [GHCR packages](images.md) with repository write access
    for the publishing job and separate pull-only host access. Verify costs
-   and quotas. Set environment variables NCE_BINFMT_DIGEST and
+   and quotas. In `rehearsal-publish` set variables NCE_BINFMT_DIGEST and
    NCE_BUILDKIT_DIGEST to reviewed sha256-prefixed image digests for
-   tonistiigi/binfmt and moby/buildkit. Pin the Linux amd64 cloudflared
+   tonistiigi/binfmt and moby/buildkit. In `rehearsal` pin the Linux amd64 cloudflared
    release with NCE_CLOUDFLARED_VERSION (year.month.patch) and
    NCE_CLOUDFLARED_SHA256 (64 lowercase hex digits from the approved binary).
 3. Configure [private SSH](transport.md) with repository variable NCE_SSH_HOST,
@@ -46,8 +47,9 @@ retains its separate release process. Production and rollback are out of scope.
   impact. In Actions select **Rehearsal release**, branch main, target
   rehearsal and the full current main SHA. Dispatch once. Concurrent
   requests serialize and a newer pending request can replace an older one.
-- Review the protected publishing job and the activation job when prompted.
-  Confirm both digest values and the fresh approval. A changed main head,
+- Approve `rehearsal-publish` for the reviewed revision. After publication
+  compare both digests in the activation job name to the published indexes
+  before separately approving `rehearsal`. A changed main head,
   incomplete CI, missing review history or rerun blocks activation.
   The two jobs run on separate ephemeral runners. Only publication can
   write packages. Only the restricted SSH step receives the Access secrets.
