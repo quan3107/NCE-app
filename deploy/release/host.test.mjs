@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { checkInstallation, release, execute } from './host.mjs'
 import { stageFixture } from './rollback-fixture.mjs'
+import { verify } from './retain.mjs'
 
 const revision = 'a'.repeat(40)
 const command =
@@ -163,24 +164,38 @@ function fixture(t) {
   return { dir, calls, run }
 }
 
-test('missing rollback evidence blocks preflight and maintenance with custom adapters', (t) => {
-  const { dir, run, calls } = fixture(t)
-  assert.throws(
-    () =>
-      release(
-        command,
-        dir,
-        (stage, args) => {
-          const result = run(stage, args)
-          if (stage === 'stage') unlinkSync(join(dir, args[3], 'rollback', 'manifest'))
-          return result
-        },
-        () => {},
-      ),
-    { code: 'ENOENT' },
-  )
-  assert.deepEqual(calls, ['approve', 'stage'])
-  assert.ok(existsSync(join(dir, 'release.pending')))
+test('invalid rollback evidence blocks preflight and maintenance with custom adapters', (t) => {
+  for (const fault of ['missing', 'stale', 'malformed']) {
+    const { dir, run, calls } = fixture(t)
+    let id
+    assert.throws(
+      () =>
+        release(
+          command,
+          dir,
+          (stage, args) => {
+            const result = run(stage, args)
+            if (stage === 'stage') {
+              id = args[3]
+              const pages = join(dir, id, 'rollback', 'pages')
+              if (fault === 'missing') unlinkSync(pages)
+              if (fault === 'stale')
+                writeFileSync(
+                  pages,
+                  readFileSync(pages, 'utf8').replace('app-', 'wrong-'),
+                )
+              if (fault === 'malformed') writeFileSync(pages, 'invalid')
+            }
+            return result
+          },
+          () => {},
+        ),
+      { code: fault === 'missing' ? 'ENOENT' : 'ERR_ASSERTION' },
+    )
+    assert.deepEqual(calls, ['approve', 'stage'])
+    assert.ok(existsSync(join(dir, 'release.pending')))
+    assert.ok(!existsSync(join(dir, id, 'previous.json')))
+  }
 })
 
 test('serialize, gate recovery and record only the verified release', (t) => {
@@ -227,6 +242,7 @@ test('denied replay leaves the next approved request available', (t) => {
   assert.ok(!existsSync(dir + '/release.pending'))
   assert.equal(release(command, dir, run, check), 'released ' + revision + '\n')
   assert.deepEqual(readFileSync(inventory), retained)
+  assert.equal(verify(first, dir).attempt, first)
   const second = readFileSync(join(dir, 'release.current'), 'utf8')
     .trim()
     .split(' ')
