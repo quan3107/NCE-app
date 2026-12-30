@@ -27,8 +27,8 @@ controller backwards or mark a pending release successful.
    Restore the exact previously verified [Pages build](../pages/README.md)
    in a fresh private directory. Pin the original manifest bytes even for
    older builds sorted under a different locale. Never rebuild from current
-   sources. Verify the API and
-   owner image identities and labels separately from the frontend revision.
+   sources. Verify the API and owner image identities and labels separately
+   from the frontend revision.
 
 ## Repeat locally
 
@@ -70,15 +70,20 @@ api_image=$(image_id "$NCE_RELEASE_IMAGE")
 [[ $api_image == "$previous_api_id" ]]
 no_writers
 capture_rows() (
-  set -C
-  rehearsal_sql < deploy/rollback/evidence.sql > "$record/$1"
-  test -s "$record/$1"
+  local tmp
+  tmp=$(mktemp "$record/capture.XXXXXXXX") || exit 1
+  trap 'rm -f -- "$tmp"' EXIT
+  rehearsal_sql < deploy/rollback/evidence.sql >| "$tmp" || exit 1
+  test -s "$tmp" || exit 1
+  ln -T -- "$tmp" "$record/$1"
 )
 capture_rows frozen
 ```
 
 Capture frozen evidence after the original drain, **before** applying the
-candidate change.
+candidate change. Use a private filesystem supporting hard links. An SQL
+failure must leave no named snapshot and a repeated capture must fail
+without replacing the original. Never use a temporary file as evidence.
 Bind it to the release attempt and post-drain backup. For the disposable
 exercise add an approved non-unique index, simulate failed readiness and
 leave the index in place. Never change the database back for this path.
