@@ -1,0 +1,50 @@
+# .github/workflows/rehearsal.yml checks a specific main revision before release.
+name: Rehearsal release
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        description: Deployment environment
+        required: true
+        options:
+          - rehearsal
+      revision:
+        type: string
+        description: Full commit SHA at the tip of main
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: nce-release-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check the selected environment and branch
+        env:
+          TARGET: ${{ inputs.target }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          test "$GITHUB_REPOSITORY" = quan3107/NCE-app
+          test "$GITHUB_REF" = refs/heads/main
+          test "$TARGET" = rehearsal
+          test "$REVISION" = "$GITHUB_SHA"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require successful main push checks for the selected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          node --test deploy/release/ci-gate.test.mjs
+          node deploy/release/ci-gate.mjs
