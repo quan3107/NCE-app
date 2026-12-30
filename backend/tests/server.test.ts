@@ -97,6 +97,7 @@ describe("server startup", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     for (const [name, listener] of signals.mock.calls) {
       if (name === "SIGINT" || name === "SIGTERM") process.off(name, listener);
     }
@@ -164,6 +165,20 @@ describe("server startup", () => {
     complete();
     await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
     expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+  });
+
+  it("exits unsuccessfully if an abandoned handler misses the deadline", async () => {
+    const exited = exit();
+    mocks.handler.handle.mockReturnValue(new Promise<void>(() => {}));
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+    vi.useFakeTimers();
+    void mocks.handler.handle();
+    signal("SIGTERM");
+    await vi.advanceTimersByTimeAsync(110_000);
+    expect(exited).toHaveBeenCalledWith(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(mocks.disconnect).not.toHaveBeenCalled();
   });
 
   it("fails closed when the runner cannot drain", async () => {
