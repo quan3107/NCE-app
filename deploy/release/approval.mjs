@@ -22,22 +22,27 @@ export function authorized(env, read = history, gate = approved) {
   if (
     env.GITHUB_RUN_ATTEMPT !== '1' ||
     !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID) ||
-    env.NCE_ENABLED !== 'true'
+    env.NCE_ENABLED !== 'true' ||
+    !['publish', 'deploy'].includes(env.GITHUB_JOB)
   )
     return false
   const reviews = read(env.GITHUB_RUN_ID)
-  if (!Array.isArray(reviews) || !reviews.length) return false
-  // An environment auto-created without required reviewers has no approval.
-  if (
-    !reviews.every(
-      (review) =>
-        review.state === 'approved' &&
-        review.user?.login &&
-        review.environments?.some((environment) => environment.name === 'rehearsal'),
+  if (!Array.isArray(reviews)) return false
+  // Run history spans both jobs. Only deployment can request rehearsal,
+  // and its dependency on publication keeps that review behind the build.
+  const required = new Set(['rehearsal-publish'])
+  if (env.GITHUB_JOB === 'deploy') required.add('rehearsal')
+  for (const review of reviews) {
+    if (
+      review?.state !== 'approved' ||
+      !review.user?.login ||
+      !Array.isArray(review.environments) ||
+      review.environments.length !== 1 ||
+      !required.delete(review.environments[0]?.name)
     )
-  )
-    return false
-  return gate(env)
+      return false
+  }
+  return required.size === 0 && gate(env)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
