@@ -82,7 +82,15 @@ preflight() {
     (cd "$record" && sha256sum status prisma:diff prisma:diff:reverse) > "$record/actual"
     cmp "$record/actual" "$record/approved"
   fi
-  rehearsal_sql < backend/tests/prisma/schemaGovernance.probe.sql
+  # A pending migration may create indexes required by the new governance
+  # probe. Check the installed catalog here and the full target after DDL.
+  local healthy
+  healthy=$(rehearsal_sql -c "SELECT current_user='postgres' AND current_database()='nce'
+    AND current_setting('server_version_num')::int / 10000=17
+    AND NOT pg_is_in_recovery()
+    AND NOT EXISTS (SELECT FROM pg_index WHERE NOT indisvalid OR NOT indisready)
+    AND NOT EXISTS (SELECT FROM pg_locks WHERE NOT granted)")
+  [[ $healthy == t ]]
 }
 
 drain() {
