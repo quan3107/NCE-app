@@ -50,6 +50,8 @@ preflight_job() {
       read -r password
       case "$password" in ""|*[!0-9a-f]*) exit 1 ;; esac
       test "${#password}" = 64
+      # Random dotenv tips would invalidate an otherwise identical plan.
+      export DOTENV_CONFIG_QUIET=true
       export DIRECT_URL="postgresql://postgres:$password@127.0.0.1:5432/nce"
       exec npm run "$1"
     ' sh "$1" < "$d/postgres_password"
@@ -126,7 +128,10 @@ check_api() {
   rehearsal_docker exec "$id" node -e '
     if (process.env.NCE_WORKERS_PAUSED !== process.argv[1]) process.exit(1)
     fetch("http://127.0.0.1:4000/health", {signal: AbortSignal.timeout(3000)})
-      .then(async r => { if (r.status !== 200 || (await r.json()).ok !== true) process.exit(1) })
+      .then(async r => {
+        const body = await r.json()
+        if (r.status !== 200 || body.ok !== true || body.checks.ieltsConfig.ready !== true) process.exit(1)
+      })
       .catch(() => process.exit(1))
   ' "$NCE_WORKERS_PAUSED"
   printf '%s\n' "$id"
@@ -134,7 +139,7 @@ check_api() {
 
 start_api() {
   local id quiet
-  rehearsal_compose up --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 api
+  rehearsal_compose up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 api
   id=$(check_api)
   if [[ $NCE_WORKERS_PAUSED == true ]]; then
     quiet=$(rehearsal_sql -c "SELECT NOT EXISTS (SELECT FROM pg_stat_activity
