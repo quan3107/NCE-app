@@ -124,21 +124,18 @@ export async function startGoogleAuth(
     return;
   }
 
-  const { authorizationUrl, state, codeVerifier } =
-    await buildGoogleAuthorizationUrl({ redirectUri });
-
   const origin = req.get("origin") ?? null;
-  const rawReturnTo = Array.isArray(req.query.returnTo)
-    ? req.query.returnTo[0]
-    : req.query.returnTo;
+  const rawReturnTo = req.query.returnTo;
   const resolvedReturnTo = sanitizeReturnTo(rawReturnTo, origin);
-  if (rawReturnTo && !resolvedReturnTo) {
+  if (rawReturnTo !== undefined && !resolvedReturnTo) {
     res
       .status(400)
       .json({ message: "Requested Google return path is not allowed." });
     return;
   }
 
+  const { authorizationUrl, state, codeVerifier } =
+    await buildGoogleAuthorizationUrl({ redirectUri });
   setGoogleCookie(res, GOOGLE_STATE_COOKIE_NAME, state);
   setGoogleCookie(res, GOOGLE_VERIFIER_COOKIE_NAME, codeVerifier);
   if (resolvedReturnTo) {
@@ -176,6 +173,16 @@ export async function completeGoogleAuth(
   const origin = req.get("origin") ?? null;
   const rawReturnTo = readCookie(req, GOOGLE_RETURN_COOKIE_NAME);
   const resolvedReturnTo = sanitizeReturnTo(rawReturnTo, origin);
+  // An invalid stored destination must not fall through to the JSON
+  // flow or create a session before the browser can be turned away.
+  if (rawReturnTo !== null && !resolvedReturnTo) {
+    clearGoogleOAuthCookies(res);
+    clearGoogleCookie(res, GOOGLE_RETURN_COOKIE_NAME);
+    res
+      .status(400)
+      .json({ message: "Requested Google return path is not allowed." });
+    return;
+  }
 
   try {
     const result = await completeGoogleAuthorization(req.query, {
