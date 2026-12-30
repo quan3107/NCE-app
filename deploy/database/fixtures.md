@@ -61,3 +61,23 @@ passwords individually. Require nonzero exit and only the original administrator
 after every failure. Test a collision on the last login and confirm the earlier
 inserts rolled back. Restore approved synthetic inputs, run once successfully,
 then verify a second call fails with unchanged counts.
+
+## Verify the coursework
+
+Immediately after the job, before starting the API, run the read-only probe
+from the repository root in the same shell. Require exit zero.
+
+```bash
+rehearsal_sql -f - < deploy/database/coursework.sql
+```
+
+The teacher owns **Practice writing** and **Practice listening**. Both students
+have a historical submission and a grade for **Describe a journey**. Only
+`student` joins listening. Keep the peer outside it for access checks. Leave
+**Station announcement** unpublished with no audio attachment until the
+[private recording check](https://github.com/quan3107/NCE-app/issues/196).
+
+On a separate disposable installation, test rollback by making the last
+assignment insert fail with a temporary database constraint before the job.
+Require zero fixture users, enrollments, courses, assignments, submissions and
+grades after failure. Remove only the test constraint before the positive run.
