@@ -33,7 +33,10 @@ controller backwards or mark a pending release successful.
 
 Use the [private Compose setup](../README.md) with the release overlay only.
 Use a fully migrated PostgreSQL 17 stack with [synthetic coursework](../database/fixtures.md)
-including the published practice lessons and their exercise recordings. Add
+including the published practice lessons and their exercise recordings.
+Require a submitted assignment with a final grade. Start an assigned
+practice lesson as the synthetic student and submit a scored exercise.
+Confirm its progress, response and score before taking the baseline. Add
 a published listening assignment with a section's `audioFileId` pointing to an
 active file. Use synthetic metadata offline. Check [actual playback](../database/listening.md)
 only during an approved hosted rehearsal. Save the approved cluster ID,
@@ -96,11 +99,14 @@ cmp -s "$record/frozen" "$record/paused"
 ```
 
 The [snapshot](evidence.sql) includes every ID and complete row digest for
-assignments, submissions, grades, files, lessons and exercises, including
-media references and deleted rows. Any difference,
+assignments, submissions, grades, files, lessons, course links, exercises,
+attempts and lesson progress, including media references and deleted rows.
+Any difference,
 missing fixture, command failure or uncertainty blocks progress. Stop any
 started API, keep maintenance and investigate. Changing a grade without
-changing the count must fail comparison. On a disposable copy clear only one
+changing the count must fail comparison. On a disposable copy change only
+a submitted exercise score and require a changed attempt digest. Restore
+the score and require a byte-identical snapshot. Then clear only one
 listening section's `audioFileId`, leaving the file intact. Require a changed
 assignment digest or refusal if it was the last live audio reference.
 With both practice lessons present, remove only the dialogue exercise's
