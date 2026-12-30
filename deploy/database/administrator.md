@@ -41,6 +41,14 @@ test "$(git rev-parse HEAD)" = "$revision"
 test "$(private_database_id)" = "$database_id"
 [[ $owner_image =~ ^sha256:[0-9a-f]{64}$ ]]
 test "$(stat -c %a "$d/first-admin.json")" = 600
+# Verify both API secrets retain the required format, disjoint from
+# account passwords. Never forward these values to the owner process.
+(
+  for key in NCE_RUNTIME_PASSWORD NCE_JOB_PASSWORD; do
+    value=$(sed -n "s/^$key=//p" "$d/settings")
+    [[ $value =~ ^[a-f0-9]{64}$ ]] || exit 1
+  done
+)
 { sed -n '1p' "$d/postgres_password"; sed -n '1,$p' "$d/first-admin.json"; } |
   rehearsal_docker run --pull=never --rm -i --read-only --tmpfs /tmp \
     --network "container:$database_id" "$owner_image" sh -ec '
@@ -64,7 +72,9 @@ The marker is a database setting. Preserve it during recovery and confirm it
 after restores, especially when restoring a logical dump into a new database.
 
 On a disposable test installation, first supply an incorrect cluster with its
-own matching confirmation and verify zero users. Race two approved invocations
+own matching confirmation and verify zero users. Substitute each synthetic
+database credential privately as the account password in turn and verify
+failure with zero users. Restore the fresh login. Race two approved invocations
 on the empty target. Require exactly one success, then a failed replay and
 unchanged account. Verify password login and keep public registration limited
 to students and teachers.
