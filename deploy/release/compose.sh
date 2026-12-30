@@ -79,7 +79,8 @@ preflight_job() {
 check_database_health_probe() {
   local command
   command=$(rehearsal_docker inspect --format '{{json .Config.Healthcheck.Test}}' "$database_id")
-  [[ $command == '["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"]' ]]
+  [[ $command == '["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"]' ||
+     $command == '["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","nce"]' ]]
 }
 
 preflight() {
@@ -131,23 +132,30 @@ drain() {
 
 no_writers() {
   local id clear poll_deadline=$((SECONDS + 30))
-  # Do not mistake automatic vacuum for an application writer. Require
-  # a clean observation after it exits, rechecking network isolation too.
+  # Older projects probe nce. Only retry an idle local probe or vacuum.
+  # Require a clean sample afterward, rechecking network isolation too.
   while (( SECONDS < poll_deadline )); do
     id=$(private_database_id)
     [[ $database_id == "$id" ]]
     clear=$(rehearsal_sql -c "WITH others AS (
-      SELECT backend_type FROM pg_stat_activity
+      SELECT backend_type, usename, client_addr, application_name, state, query,
+        backend_xid, backend_xmin FROM pg_stat_activity
       WHERE datname=current_database() AND pid <> pg_backend_pid()
     ) SELECT CASE
-      WHEN EXISTS (SELECT FROM others WHERE backend_type IS DISTINCT FROM 'autovacuum worker')
+      WHEN EXISTS (SELECT FROM others WHERE (
+        backend_type='autovacuum worker' OR (
+          backend_type='client backend' AND usename='postgres'
+          AND client_addr='127.0.0.1'::inet AND application_name='pg_isready'
+          AND coalesce(query,'')='' AND (state IS NULL OR state='idle')
+          AND backend_xid IS NULL AND backend_xmin IS NULL
+        )) IS NOT TRUE)
         OR EXISTS (SELECT FROM pg_prepared_xacts WHERE database=current_database())
         OR EXISTS (SELECT FROM pgboss.job WHERE state='active') THEN 'blocked'
-      WHEN EXISTS (SELECT FROM others) THEN 'vacuum'
+      WHEN EXISTS (SELECT FROM others) THEN 'retry'
       ELSE 't' END")
     case $clear in
       t) (( SECONDS < poll_deadline )); return ;;
-      vacuum) sleep 1 ;;
+      retry) sleep 1 ;;
       *) return 1 ;;
     esac
   done
