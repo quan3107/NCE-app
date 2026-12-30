@@ -8,6 +8,7 @@
 !scripts/deployment/accountTarget.ts
 !scripts/deployment/firstAdmin.ts
 !scripts/deployment/rehearsalAccounts.ts
+!scripts/deployment/rehearsalCoursework.ts
 !src/config/rehearsalMail.ts
 !scripts/runOwnerJob.ts
 !scripts/verifyMigrationHistory.ts
