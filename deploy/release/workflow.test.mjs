@@ -8,6 +8,7 @@ import { authorized } from './approval.mjs'
 import { publish } from './images.mjs'
 import { send, receive } from './transport.mjs'
 import { release } from './host.mjs'
+import { stageFixture } from './rollback-fixture.mjs'
 
 test('bind publication to activation and withhold acknowledgment on failed smoke', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'workflow-test-'))
@@ -74,6 +75,7 @@ test('bind publication to activation and withhold acknowledgment on failed smoke
               env.OWNER_DIGEST,
             ])
             if (stage === 'approve') return input + '\n'
+            if (stage === 'stage') stageFixture(dir, args[3])
             if (stage === 'capture') return 'captured ' + args[4] + '\n'
             if (stage === 'verify') return 'verified ' + args[4] + '\n'
             if (fail && stage === 'smoke') throw Error('smoke failed')
