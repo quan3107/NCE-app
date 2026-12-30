@@ -9,7 +9,7 @@ const receipts = first + '\n' + second + '\n'
 const row = (kind, id) => [kind, id, 'a'.repeat(64)].join('\t') + '\n'
 const batch = (id) =>
   ['file', 'grade', 'submission'].map((kind) => row(kind, id)).join('')
-const before = batch(first)
+const before = row('assignment', first) + batch(first)
 const frozen = before + batch(second)
 const approved = batch(second)
 test('require an independent receipt for every submission including the baseline', () => {
@@ -26,6 +26,9 @@ test('require an independent receipt for every submission including the baseline
 test('hold deletes, mutations, duplicate rows and ambiguous input for manual resolution', () => {
   for (const bad of [
     frozen.replace(row('file', first), ''),
+    frozen.replace(row('grade', second), ''),
+    frozen.replace(row('file', second), ''),
+    frozen + row('assignment', second),
     frozen.replace('a'.repeat(64), 'b'.repeat(64)),
     frozen + row('grade', first),
     frozen.slice(0, -1),
