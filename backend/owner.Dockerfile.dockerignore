@@ -5,6 +5,8 @@
 !tsconfig.json
 !prisma.config.ts
 !scripts/databaseConnectionPolicy.ts
+!scripts/deployment/accountTarget.ts
+!scripts/deployment/firstAdmin.ts
 !scripts/runOwnerJob.ts
 !scripts/verifyMigrationHistory.ts
 !src/databaseConnectionPolicy.ts

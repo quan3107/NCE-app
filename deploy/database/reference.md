@@ -47,5 +47,6 @@ Keep these synthetic edits out of the actual release database.
 
 Never use demo seeds. On failure stop before serving, keep raw output private
 and diagnose the failed step. Do not reset or overwrite managed settings.
-After success repeat the [database checks](checks.md) before returning to
-[API startup](../README.md#start-and-inspect-the-api).
+After success repeat the [database checks](checks.md). For installations
+with accounts, complete the [first administrator job](administrator.md)
+before [API startup](../README.md#start-and-inspect-the-api).
