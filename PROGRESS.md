@@ -19,19 +19,29 @@ and
 
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
 
+- **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
+
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
 
 - **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
+
+- **2026-12-30 release SSH** Exercised the [restricted command](deploy/release/transport.md) with local doubles. Hosted Access, key and tunnel checks remain open.
 
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
+- **2026-12-30 worker drain** Tested paused HTTP startup, disconnected requests, interrupted gzip bodies, password reset cleanup and worker startup. On isolated PostgreSQL 17 a blocked pg-boss fetch spanned SIGTERM. The runner finished the newly visible job, exited zero and left no writers. Hosted drain evidence remains open.
+
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
 
 - **2026-12-30 recovery mail** Verified [intercepted reset mail](deploy/auth/reset.md), token lifetime, single use and expiry against disposable PostgreSQL. Real inbox checks remain open.
 
+- **2026-12-30 release sequencing** Simulated [host operations](deploy/release/host.md) and interruptions at every stage. Provider hooks and live recovery remain open.
+
 - **2026-12-30 private transfers** Verified the file router and SDK presigner with synthetic bytes, mocked data access and in-memory object operations. [Real transfers and access checks](deploy/storage/transfers.md) remain pending.
+
+- **2026-12-30 release activation** Ran [Compose release stages](deploy/release/compose.md) on isolated PostgreSQL 17, including an upgrade from 83 to 86 migrations, clean drain, all probes, paused readiness and fresh job completion. Hosted activation remains open.
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
@@ -41,7 +51,11 @@ and
 
 - **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
 
+- **2026-12-30 rollback inventory** Verified [release retention](deploy/release/retention.md) against missing, mismatched and damaged synthetic archives. Provider retention remains open.
+
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
+
+- **2026-12-30 release failures** Exercised [two isolated failure cases](deploy/rollback/failures.md) with the built API, Prisma owner image and PostgreSQL 17. Require failed IELTS startup and a failed migration ledger entry, pending state and no resume or reopen. Hosted evidence remains open.
 
 - **2026-12-30 shared-IP authentication** [Observed throttling](deploy/auth/shared-ip.md) for 20 of 50 same-window refreshes and a valid login after five failures. All staggered refreshes passed locally. Hosted timing remains open.
 

@@ -14,14 +14,24 @@ import {
 } from "./aiFeedbackJob.enqueue.js";
 import { registerCleanupJobs } from "./cleanupJob.js";
 import { registerNotificationJobs } from "./notificationJob.js";
+import { trackWorkerPolls } from "./jobDrain.js";
 
-let bossInstance: PgBoss | null = null;
+type Runner = { boss: PgBoss; drainPolls: () => Promise<void> };
+let bossInstance: Runner | null = null;
+let starting: Promise<void> | undefined;
 
 export async function startJobRunner(): Promise<void> {
-  if (bossInstance) {
-    return;
+  if (starting) return starting;
+  if (bossInstance) return;
+  starting = initializeRunner();
+  try {
+    await starting;
+  } finally {
+    starting = undefined;
   }
+}
 
+async function initializeRunner(): Promise<void> {
   const boss = new PgBoss({
     connectionString: config.jobDatabaseUrl,
     application_name: "nce-app-jobs",
@@ -34,21 +44,33 @@ export async function startJobRunner(): Promise<void> {
   });
 
   await boss.start();
-  await registerAiFeedbackJobs(boss);
-  await registerNotificationJobs(boss);
-  await registerCleanupJobs(boss);
-
-  bossInstance = boss;
+  const runner = { boss, drainPolls: trackWorkerPolls(boss) };
+  bossInstance = runner;
+  try {
+    await registerAiFeedbackJobs(boss);
+    await registerNotificationJobs(boss);
+    await registerCleanupJobs(boss);
+  } catch (error) {
+    // Earlier registrations may already be processing jobs.
+    await drainRunner(runner);
+    throw error;
+  }
   setJobRunnerBoss(boss);
   logger.info("Job runner started");
 }
 
 export async function stopJobRunner(): Promise<void> {
-  if (!bossInstance) {
-    return;
-  }
+  // Let registration finish or clean up its partial startup first. The
+  // bootstrap caller handles the error and always reports failed startup.
+  if (starting) await starting.catch(() => undefined);
+  if (bossInstance) await drainRunner(bossInstance);
+}
 
-  await bossInstance.stop();
+async function drainRunner({ boss, drainPolls }: Runner): Promise<void> {
+  await drainPolls();
+  // Keep pg-boss from marking unfinished jobs failed and resolving a
+  // seemingly clean stop before the server's shorter drain deadline.
+  await boss.stop({ graceful: true, wait: true, timeout: 130_000 });
   bossInstance = null;
   clearJobRunnerBoss();
   logger.info("Job runner stopped");
