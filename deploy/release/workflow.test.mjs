@@ -5,10 +5,30 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { authorized } from './approval.mjs'
+import { approved } from './ci-gate.mjs'
 import { publish } from './images.mjs'
 import { send, receive } from './transport.mjs'
 import { release } from './host.mjs'
 import { stageFixture } from './rollback-fixture.mjs'
+
+test('protect both jobs and recheck approvals before each side effect', () => {
+  const yaml = readFileSync(
+    new URL('../../.github/workflows/rehearsal.yml', import.meta.url),
+    'utf8',
+  )
+  const publishJob = yaml.split('\n  publish:\n')[1].split('\n  deploy:\n')[0]
+  const deployJob = yaml.split('\n  deploy:\n')[1].split('\n  report:\n')[0]
+  assert.match(publishJob, /needs: verify\s+environment: rehearsal-publish\n/)
+  assert.match(deployJob, /needs: \[verify, publish\][\s\S]+environment: rehearsal\n/)
+  assert.match(
+    publishJob,
+    /id: images[\s\S]+node deploy\/release\/approval\.mjs[\s\S]+docker login[\s\S]+node deploy\/release\/images\.mjs/,
+  )
+  assert.match(
+    deployJob,
+    /run: node deploy\/release\/approval\.mjs\s+- name:[\s\S]+run: node deploy\/release\/transport\.mjs send/,
+  )
+})
 
 test('bind publication to activation and withhold acknowledgment on failed smoke', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'workflow-test-'))
@@ -17,6 +37,10 @@ test('bind publication to activation and withhold acknowledgment on failed smoke
   const env = {
     REVISION: revision,
     GITHUB_SHA: revision,
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_JOB: 'publish',
+    TARGET: 'rehearsal',
     GITHUB_REPOSITORY: 'quan3107/NCE-app',
     GITHUB_OUTPUT: join(dir, 'out'),
     GITHUB_RUN_ID: '234',
@@ -31,14 +55,54 @@ test('bind publication to activation and withhold acknowledgment on failed smoke
     TUNNEL_SERVICE_TOKEN_ID: 'local',
     TUNNEL_SERVICE_TOKEN_SECRET: 'local',
   }
-  const review = () => [
-    {
-      state: 'approved',
-      environments: [{ name: 'rehearsal' }],
-      user: { login: 'reviewer' },
-    },
-  ]
-  assert.ok(authorized(env, review, () => true))
+  const review = (name) => ({
+    state: 'approved',
+    environments: [{ name }],
+    user: { login: 'reviewer' },
+  })
+  const history = [review('rehearsal-publish')]
+  let head = revision
+  const success = {
+    head_sha: revision,
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'success',
+  }
+  const run = {
+    ...success,
+    id: 31,
+    event: 'push',
+    head_repository: { full_name: env.GITHUB_REPOSITORY },
+    head_branch: 'main',
+    path: '.github/workflows/ci.yml',
+  }
+  const jobs = [
+    'Dependency audits and OpenAPI',
+    'Frontend component tests',
+    'Frontend install, lint, test, and build',
+    'Backend lint and unit tests',
+    'Backend build and database tests',
+    'Backend build and browser tests',
+  ].map((name) => ({ ...success, name }))
+  function github(path) {
+    if (path === '/git/ref/heads/main') return { object: { sha: head } }
+    if (path === '/actions/runs/31/jobs?filter=latest&per_page=100')
+      return { total_count: jobs.length, jobs }
+    assert.equal(
+      path,
+      '/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=' +
+        revision +
+        '&per_page=2',
+    )
+    return { total_count: 1, workflow_runs: [run] }
+  }
+  const allowed = () =>
+    authorized(
+      env,
+      () => history,
+      (context) => approved(context, github),
+    )
+  assert.ok(allowed())
   publish(env, (bin, args) => {
     if (bin === 'git') return revision
     if (bin === 'tar') return
@@ -62,8 +126,12 @@ test('bind publication to activation and withhold acknowledgment on failed smoke
     env[name.toUpperCase()] = digest
   }
   let fail = false
-  const activate = () =>
-    send(env, (_ssh, argv) =>
+  env.GITHUB_JOB = 'deploy'
+  let sent = 0
+  const activate = () => {
+    if (!allowed()) throw Error('release blocked')
+    sent++
+    return send(env, (_ssh, argv) =>
       receive({ SSH_ORIGINAL_COMMAND: argv.at(-1) }, (_sudo, _args, { input }) =>
         release(
           input,
@@ -85,6 +153,13 @@ test('bind publication to activation and withhold acknowledgment on failed smoke
         ),
       ),
     )
+  }
+  assert.throws(activate, /release blocked/)
+  history.push(review('rehearsal'))
+  head = '2'.repeat(40)
+  assert.throws(activate, /release blocked/)
+  assert.equal(sent, 0)
+  head = revision
   activate()
   const current = readFileSync(join(dir, 'release.current'), 'utf8')
   fail = true
