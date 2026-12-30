@@ -47,6 +47,9 @@ it.each([
   '*@example.invalid',
   approved + ',',
   approved + ',bad',
+  approved + ',bad@host-.invalid',
+  approved + ',bad@' + 'a'.repeat(64) + '.invalid',
+  approved + ',' + 'a'.repeat(65) + '@example.invalid',
   approved + ', teacher@example.invalid',
 ])('rejects a missing or malformed list %s', async (list) => {
   vi.stubEnv('NCE_REHEARSAL_RECIPIENTS', list)
