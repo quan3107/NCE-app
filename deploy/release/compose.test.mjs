@@ -2,9 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { execute, release } from './host.mjs'
 
 function stage(t, script, expected = true) {
   const record = mkdtempSync(join(tmpdir(), 'compose-test-'))
@@ -88,6 +89,61 @@ test('recreate without pulling dependencies and verify worker state', (t) => {
  runner`
   for (const n of [0, 1, 2]) stage(t, 'workers=' + n + ';' + verify, n === 1)
 })
+test('only a successful external smoke hook permits active startup', (t) => {
+  const revision = 'd'.repeat(40)
+  const command = [
+    'release',
+    'rehearsal',
+    revision,
+    'sha256:' + 'a'.repeat(64),
+    'sha256:' + 'b'.repeat(64),
+  ].join(' ')
+  for (const outcome of ['missing', 'failed', 'passed']) {
+    const dir = mkdtempSync(join(tmpdir(), 'release-smoke-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    mkdirSync(join(dir, 'hooks'), { mode: 0o700 })
+    if (outcome !== 'missing') {
+      const exit = outcome === 'passed' ? 0 : 1
+      writeFileSync(
+        join(dir, 'hooks/smoke'),
+        '#!/bin/sh\ntest "$#" = 4 || exit 2\nexit ' + exit + '\n',
+        { mode: 0o700 },
+      )
+    }
+    const events = []
+    function dispatch(name, args) {
+      if (name === 'approve') return command + '\n'
+      if (name === 'capture') return 'captured ' + args[4] + '\n'
+      if (name === 'verify') return 'verified ' + args[4] + '\n'
+      if (name === 'paused' || name === 'resume') {
+        events.push(name)
+        const paused = name === 'paused' ? 'true' : 'false'
+        const start = stage(
+          t,
+          'NCE_WORKERS_PAUSED=' + paused + '; check_api() { echo id; }; start_api',
+        )
+        assert.match(start, /up -d --no-deps --force-recreate/)
+      }
+      if (name === 'smoke') {
+        events.push(name)
+        return execute(name, args, dir)
+      }
+      if (name === 'runner' || name === 'maintenance-off') events.push(name)
+      return ''
+    }
+    // Skip the real root installation check to exercise a hook disappearing
+    // after preflight, once the API has already been started in paused mode.
+    const activate = () => release(command, dir, dispatch, () => {})
+    if (outcome === 'passed') {
+      assert.equal(activate(), 'released ' + revision + '\n')
+      assert.deepEqual(events, ['paused', 'smoke', 'resume', 'runner', 'maintenance-off'])
+    } else {
+      assert.throws(activate)
+      assert.deepEqual(events, ['paused', 'smoke'])
+    }
+  }
+})
+
 test('validate the complete overlay offline without starting containers', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'overlay-test-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
