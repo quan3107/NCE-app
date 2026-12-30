@@ -1,4 +1,6 @@
 // tests/middleware/requestDrain.test.ts exercises the actual Express 5 router layers.
+import { request as httpRequest } from 'node:http'
+import { once } from 'node:events'
 import { gzipSync } from 'node:zlib'
 import express, { Router } from 'express'
 import request from 'supertest'
@@ -6,6 +8,52 @@ import { describe, expect, it, vi } from 'vitest'
 import { trackedBodyParser, trackRequestWork } from '../../src/middleware/requestDrain.js'
 
 describe('request drain', () => {
+  it('releases incomplete gzip uploads without dispatching the handler', async () => {
+    const app = express()
+    const parse = express.json()
+    const handler = vi.fn()
+    let started!: () => void
+    let closed!: () => void
+    const parsing = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const disconnected = new Promise<void>((resolve) => {
+      closed = resolve
+    })
+    app.use(
+      trackedBodyParser((req, res, next) => {
+        req.once('close', closed)
+        parse(req, res, next)
+        started()
+      }),
+    )
+    app.post('/reset', handler)
+    const drain = trackRequestWork(app.router as unknown as Router)
+    const server = app.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('expected TCP listener')
+    const client = httpRequest({
+      host: '127.0.0.1',
+      port: address.port,
+      path: '/reset',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+    })
+    client.on('error', () => {})
+    try {
+      client.write(gzipSync('{"ok":true}').subarray(0, 10))
+      await parsing
+      client.destroy()
+      await disconnected
+      await drain()
+      expect(handler).not.toHaveBeenCalled()
+    } finally {
+      client.destroy()
+      server.close()
+    }
+  })
+
   it('keeps a body parser callback and its downstream write after disconnect', async () => {
     const router = Router()
     let parsed!: () => void
