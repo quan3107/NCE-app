@@ -21,7 +21,10 @@ const base = '/var/lib/nce'
 function privatePath(path, directory = false) {
   const stat = lstatSync(path)
   assert.ok(stat.uid === process.getuid() && !(stat.mode & 0o077))
-  assert.ok(directory ? stat.isDirectory() : stat.isFile() && stat.size > 0)
+  // A later write through another name must not mutate a retained record.
+  assert.ok(
+    directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1 && stat.size > 0,
+  )
 }
 
 function fields(path, count) {
