@@ -8,9 +8,11 @@ a 15-minute PUT and completion intent. It verifies bytes, writes to
 Incomplete attempts, failed checks or cleanup failures can leave staging
 bytes. Two days gives the upload and retry window a wide margin.
 
-From `backend/` with installed dependencies run
+From `backend/` with installed dependencies, generate the Prisma client
+for the shared types and run the tests with mocked database access.
 
 ```bash
+NODE_ENV=test npm run prisma:generate
 NODE_ENV=test node_modules/.bin/vitest run tests/modules/files/files.lifecycle.test.ts tests/modules/files/files.recovery.test.ts
 ```
 
