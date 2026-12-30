@@ -11,6 +11,7 @@ import bcrypt from 'bcrypt'
 import { z } from 'zod'
 import { approvedRecipients } from '../../src/config/rehearsalMail.js'
 import { clusterId, freshPassword, onAccountTarget } from './accountTarget.js'
+import { addCoursework } from './rehearsalCoursework.js'
 
 const target = z.strictObject({
   account: z.string().regex(/^[a-f0-9]{32}$/),
@@ -86,12 +87,13 @@ async function main() {
       await client.query(
         `
         INSERT INTO public.users
-          (id, email, password_hash, full_name, role, status, "updatedAt")
-        VALUES ($1, $2, $3, $4, $5, 'active', now())
+          (id, email, password_hash, full_name, role, status, "createdAt", "updatedAt")
+        VALUES ($1, $2, $3, $4, $5, 'active', now() - interval '15 days', now())
       `,
         [user.id, user.email, user.hash, user.name, user.role],
       )
     }
+    await addCoursework(client, logins[0].id, logins[1].id, logins[2].id)
   })
 }
 
