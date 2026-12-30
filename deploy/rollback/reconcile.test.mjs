@@ -5,12 +5,19 @@ import { plan, verify } from './reconcile.mjs'
 
 const first = '00000000-0000-4000-9000-000000000001'
 const second = '00000000-0000-4000-9000-000000000002'
-const receipts = first + '\n' + second + '\n'
+const attempt = '00000000-0000-4000-9000-000000000003'
+const receipts = first + '\n' + second + '\n' + attempt + '\n'
 const row = (kind, id) => [kind, id, 'a'.repeat(64)].join('\t') + '\n'
 const batch = (id) =>
   ['file', 'grade', 'submission'].map((kind) => row(kind, id)).join('')
 const before =
-  row('assignment', first) + row('exercise', first) + row('lesson', first) + batch(first)
+  row('attempt', attempt) +
+  row('progress', first) +
+  row('course_lesson', first) +
+  row('assignment', first) +
+  row('exercise', first) +
+  row('lesson', first) +
+  batch(first)
 const frozen = before + batch(second)
 const approved = batch(second)
 test('require an independent receipt for every submission including the baseline', () => {
@@ -19,6 +26,8 @@ test('require an independent receipt for every submission including the baseline
   for (const bad of [
     first + '\n',
     second + '\n',
+    first + '\n' + second + '\n',
+    first + '\n' + second + '\n' + second + '\n',
     first + '\n' + first + '\n',
     receipts + 'unseen\n',
   ])
@@ -32,6 +41,9 @@ test('hold deletes, mutations, duplicate rows and ambiguous input for manual res
     frozen + row('assignment', second),
     frozen + row('exercise', second),
     frozen + row('lesson', second),
+    frozen + row('attempt', first),
+    frozen.replace(row('progress', first), ''),
+    frozen.replace(row('course_lesson', first), ''),
     frozen.replace(row('lesson', first), ''),
     frozen.replace(row('exercise', first), row('exercise', second)),
     frozen.replace('a'.repeat(64), 'b'.repeat(64)),
