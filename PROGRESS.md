@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-30 synthetic accounts** The [guarded rehearsal job](deploy/database/fixtures.md) created one teacher and two students on isolated PostgreSQL 17.11. Mismatched targets, an unapproved list, administrator password reuse, a last-account collision and replay failed without partial inserts. Hosted use still requires DEP-09 controls.
+
 - **2026-12-30 initial administrator** The [one-time owner job](deploy/database/administrator.md) rejected the wrong cluster and repeat attempts on private PostgreSQL 17.11. Two simultaneous runs created one active administrator. Self-registration remains limited to students and teachers.
 
 - **2026-12-29 private database initialization** Replayed [86 migrations](deploy/database/migrate.md) on isolated PostgreSQL 17.11 with the separate Node 24 owner image. Exact history, both schema diffs and all three database probes passed. [Reference replay](deploy/database/reference.md) preserved 22 table snapshots and customized CMS, navigation and IELTS values. Runtime readiness failed with IELTS disabled and passed after seeding. No database port was published. Hosted firewall and external reachability checks remain open.
