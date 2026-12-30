@@ -48,7 +48,9 @@ export async function stopJobRunner(): Promise<void> {
     return;
   }
 
-  await bossInstance.stop();
+  // Keep pg-boss from marking unfinished jobs failed and resolving a
+  // seemingly clean stop before the server's shorter drain deadline.
+  await bossInstance.stop({ graceful: true, wait: true, timeout: 130_000 });
   bossInstance = null;
   clearJobRunnerBoss();
   logger.info("Job runner stopped");
