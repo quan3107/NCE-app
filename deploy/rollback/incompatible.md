@@ -12,9 +12,10 @@ on the reviewed checkout. Stop on any failed, missing or ambiguous check.
 
 Hold the release lock and keep the frontend and API in maintenance until
 explicit handoff. Confirm traffic denial independently. Block outbound email
-and stop all application and owner writes. Use the private Bash setup from
-the compatible drill through the definition of `capture_rows` on both
-projects. Use `set -euo pipefail`, inherit_errexit, umask 077,
+and stop all application and owner writes. On the source use the private
+[compatible drill](compatible.md) setup through the definition of
+`capture_rows`. Stop before `capture_rows frozen`. Use `set -euo pipefail`,
+inherit_errexit, umask 077,
 no tracing and the recorded database container ID. Use only the local base
 and release overlays. Keep a new 0700 `point` directory per attempt, outside
 Git. Include the attempt, recovery challenge, source cluster, volume, time,
@@ -61,10 +62,14 @@ Use the agreed final evidence after replay. Stop here if that plan is missing.
    record and `record` to a fresh 0700 directory. Use read-only access to
    the trusted point. Verify its identity, age, hashes and provenance first.
    Never restore untrusted SQL as owner.
-2. Skip migration, seed and API startup. Source the same local Compose
-   helpers as for the drain, now bound exclusively to the isolated target.
-   Select the verified previous API image and revision as in the compatible
-   drill. Require the original schema's role contract. Run the following
+2. Skip migration, seed and API startup. In a fresh target shell bind the
+   private settings, project, verified previous API image and revision to
+   this target alone. Run the compatible setup only through the check
+   `[[ $api_image == "$previous_api_id" ]]`. Then load just the
+   `capture_rows` function definition. **Skip** the standalone `no_writers`
+   and `capture_rows frozen` commands. The empty database has no job table.
+   Check connections below and run `no_writers` only after restoration.
+   Require the original schema's role contract. Run the following
    once, with normal ownership and ACL restoration enabled.
 
 ```bash
@@ -101,15 +106,35 @@ failed targets for private diagnosis. Never repair a partial restore in place.
    synthetic target test paused readiness and recheck the rows.
 
 ```bash
-export NCE_WORKERS_PAUSED=true
-no_writers
-start_api
-check_api >/dev/null
-capture_rows paused
-cmp -s "$point/rows" "$record/paused"
-drain
-no_writers
+(
+  set -euo pipefail
+  export NCE_WORKERS_PAUSED=true
+  no_writers
+  stop_failed_target() {
+    local failure=$?
+    trap - EXIT
+    # drain requires a healthy API. Stop even an unhealthy startup here.
+    rehearsal_compose stop --timeout 120 api || echo 'Verify target shutdown manually' >&2
+    no_writers
+    exit "$failure"
+  }
+  trap stop_failed_target EXIT
+  start_api
+  check_api >/dev/null
+  capture_rows paused
+  cmp -s "$point/rows" "$record/paused"
+  drain
+  no_writers
+  trap - EXIT
+)
 ```
+
+Run this block directly so Bash stops on errors. If interrupted or cleanup
+fails, independently verify that the target API is stopped, PostgreSQL is
+alone on the private network and no writers remain before investigating.
+On a disposable target, repeat with a separate record directory and a
+deliberately mismatched copy of the expected rows. Require failure, a
+stopped API and a successful independent `no_writers` check.
 
 Leave both projects closed. Before any real promotion require the complete
 DEP-13 checks including account counts and security changes, session and
