@@ -45,6 +45,8 @@ and
 
 - **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
 
+- **2026-12-30 rollback inventory** Verified [release retention](deploy/release/retention.md) against missing, mismatched and damaged synthetic archives. Provider retention remains open.
+
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
 
 - **2026-12-30 shared-IP authentication** [Observed throttling](deploy/auth/shared-ip.md) for 20 of 50 same-window refreshes and a valid login after five failures. All staggered refreshes passed locally. Hosted timing remains open.
