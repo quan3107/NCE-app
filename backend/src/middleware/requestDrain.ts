@@ -42,10 +42,11 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
       function restorePipe() {
         if (req.pipe === observe) req.pipe = pipe
       }
-      // A truncated compressed stream may never call back. Only abandon
-      // incomplete uploads. A complete body can still produce a write.
+      // The HTTP parser can finish with compressed bytes still waiting
+      // behind backpressure. A fully fed inflater can still produce a write.
       function abandonIncomplete() {
-        if (req.complete || completed) return
+        const interruptedPipe = inflater && !req.readableEnded && !inflater.writableEnded
+        if (completed || (req.complete && !interruptedPipe)) return
         completed = true
         if (inflater) {
           req.unpipe(inflater)
@@ -59,7 +60,7 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
         if (observe) req.pipe = observe
         parse(req, res, (error?: unknown) => {
           restorePipe()
-          if (req.destroyed && !req.complete) abandonIncomplete()
+          if (req.destroyed) abandonIncomplete()
           req.off('close', abandonIncomplete)
           if (completed) return
           completed = true
@@ -77,6 +78,11 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
         }
       } finally {
         restorePipe()
+        // Also cover a stream that had closed before parser installation.
+        if (req.closed) {
+          req.off('close', abandonIncomplete)
+          abandonIncomplete()
+        }
       }
     })
 }
