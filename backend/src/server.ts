@@ -6,16 +6,20 @@
 // Check the effective owner boundary before the application reads any settings.
 import "./config/apiCredentials.js";
 import { createServer } from "node:http";
+import type { Router } from "express";
 
 import { app } from "./app.js";
 import { config } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { startJobRunner, stopJobRunner } from "./jobs/jobRunner.js";
+import { trackRequestWork } from "./middleware/requestDrain.js";
 import { getIeltsConfigReadinessReport } from "./modules/ielts-config/ielts-config.readiness.js";
 import { shutdownPrisma } from "./prisma/client.js";
 
 const port = config.port;
 
+// Express 5 exposes a Router here despite the legacy string declaration.
+const waitForRequests = trackRequestWork(app.router as unknown as Router);
 const server = createServer(app);
 
 async function runStartupChecks(): Promise<void> {
@@ -84,6 +88,7 @@ const handleShutdown = async (signal: string): Promise<void> => {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
+    await waitForRequests();
     await stopJobRunner();
     await shutdownPrisma();
     logger.info("Database connections closed");
