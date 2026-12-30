@@ -17,6 +17,14 @@ UID access and configure the original stack with these paths before adoption.
 Check the existing volume, runtime isolation, production preflight and
 notification recipient restrictions before enabling automation.
 
+Commission the PostgreSQL container with the checked-in TCP health probe
+against `postgres`. This keeps periodic probes out of the `nce` writer
+check. Check `nce` separately through preflight, migration and database
+probes. Preflight rejects the former health command before maintenance.
+For an existing host, arrange any container replacement separately under
+supervision with a verified backup and the same volume. The release adapter
+never replaces the database container.
+
 The trusted approval adapter must prepare /var/lib/nce/ATTEMPT/source as
 a clean, root-controlled Git checkout of the independently approved SHA.
 Use an isolated fresh checkout without ignored or generated files. Review
