@@ -47,6 +47,8 @@ and
 
 - **2026-12-30 classroom mail** Verified [announcement and reminder delivery](deploy/auth/classroom.md) through the local queue with intercepted mail, including suppression after removal. Live scheduling and delivery remain open.
 
+- **2026-12-30 rehearsal workflow** Passed the [offline release handoff](deploy/release/README.md), including smoke failure. Protected approvals, publication and hosted activation remain open.
+
 - **2026-12-30 speaking persistence** Verified three recording UUIDs through draft creation, metadata lookup, reload and submission with [in-memory storage](deploy/storage/media.md). Hosted persistence remains open.
 
 - **2026-12-30 rollback inventory** Verified [release retention](deploy/release/retention.md) against missing, mismatched and damaged synthetic archives. Provider retention remains open.
