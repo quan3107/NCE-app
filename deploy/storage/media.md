@@ -22,6 +22,7 @@ node --test frontend/e2e/rehearsal-playback.mjs
 )
 (
   cd backend
+  NODE_ENV=test npm run prisma:generate
   NODE_ENV=test node_modules/.bin/vitest run tests/app.cache.test.ts \
     tests/modules/nce-attempts/nce-attempts.controller.test.ts \
     tests/modules/submissions/submissions.recording-metadata.test.ts \
@@ -59,12 +60,14 @@ historical credentials or objects. Compare with the [storage record](../../docs/
    three references and no stale Part 2. Verify the peer cannot obtain
    the recordings. A successful PUT alone cannot establish submission.
 3. **STU-09** — Follow the [private listening procedure](../database/listening.md)
-   for Station announcement. Verify playback and replay after reload,
-   answer the single question with `9:15`, submit and verify the correct
+   for Station announcement. Require advancing playback and peer denial.
+   Answer the single question with `9:15`, save the draft and reload.
+   Check the saved answer and replay, submit and verify the correct
    objective result. Leave this fixture unchanged. It has no enforced
-   timer or play limit. A displayed limit alone cannot prove enforcement.
-   Reserve any timing or replay restriction tests for a separate approved
-   assignment with those controls.
+   timer or play limit. Play-limit text is display-only. For timing
+   rejection use a separate approved assignment with `timing.enabled`
+   and `timing.enforce` true, positive `durationMinutes` and `autoSubmit`
+   false.
 4. **NCE-06** — Follow the [protected lesson procedure](../database/fixtures.md#check-protected-playback).
    For dialogue and dictation, check full and range bytes, play and seek
    in the browser, request a fresh location and verify anonymous and peer
