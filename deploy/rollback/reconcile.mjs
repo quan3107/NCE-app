@@ -4,7 +4,17 @@ import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
-const kinds = ['assignment', 'exercise', 'file', 'grade', 'lesson', 'submission']
+const kinds = [
+  'assignment',
+  'attempt',
+  'course_lesson',
+  'exercise',
+  'file',
+  'grade',
+  'lesson',
+  'progress',
+  'submission',
+]
 const appendable = new Set(['file', 'grade', 'submission'])
 
 function lines(data) {
@@ -38,8 +48,12 @@ export function plan(before, frozen, receipts) {
   const latest = parse(frozen)
   const ids = lines(receipts)
   const submitted = latest.get('submission')
-  assert.ok(ids.length === submitted.size && new Set(ids).size === ids.length)
-  for (const id of ids) assert.ok(submitted.has(id))
+  // The drill contains only submitted attempts, no drafts or reused UUIDs.
+  const attempts = latest.get('attempt')
+  assert.ok(
+    ids.length === submitted.size + attempts.size && new Set(ids).size === ids.length,
+  )
+  for (const id of ids) assert.ok(submitted.has(id) || attempts.has(id))
   const changes = []
   const additions = submitted.size - original.get('submission').size
   assert.ok(additions > 0)
