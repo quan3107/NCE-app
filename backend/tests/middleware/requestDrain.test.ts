@@ -11,6 +11,7 @@ describe('request drain', () => {
   it('releases incomplete gzip uploads without dispatching the handler', async () => {
     const app = express()
     const parse = express.json()
+    let inflater: { destroyed?: boolean } | undefined
     const handler = vi.fn()
     let started!: () => void
     let closed!: () => void
@@ -23,7 +24,10 @@ describe('request drain', () => {
     app.use(
       trackedBodyParser((req, res, next) => {
         req.once('close', closed)
+        const pipe = vi.spyOn(req, 'pipe')
         parse(req, res, next)
+        inflater = pipe.mock.calls[0]?.[0]
+        pipe.mockRestore()
         started()
       }),
     )
@@ -47,6 +51,7 @@ describe('request drain', () => {
       client.destroy()
       await disconnected
       await drain()
+      expect(inflater?.destroyed).toBe(true)
       expect(handler).not.toHaveBeenCalled()
     } finally {
       client.destroy()
