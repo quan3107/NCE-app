@@ -1,10 +1,20 @@
 // deploy/release/host.test.mjs verifies sequencing and refusal without root or Docker.
 import { test } from 'node:test'
-import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import {
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  existsSync,
+  writeFileSync,
+  mkdirSync,
+  symlinkSync,
+  chmodSync,
+  unlinkSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { release } from './host.mjs'
+import { checkInstallation, readCommand, release, execute } from './host.mjs'
 
 const revision = 'a'.repeat(40)
 const command =
@@ -18,6 +28,82 @@ const stages =
   'approve preflight maintenance-on maintenance-check drain no-writers capture verify maintenance-check no-writers migrate probes paused maintenance-check smoke maintenance-check resume runner maintenance-off'.split(
     ' ',
   )
+test('bound privileged input even across fragmented reads', () => {
+  const read = (value) => (_, buffer, offset, length) =>
+    Buffer.from(value).copy(buffer, offset, offset, offset + Math.min(length, 7))
+  assert.equal(readCommand(read(command)), command)
+  assert.throws(() => readCommand(read(command + 'x'.repeat(1000))))
+  assert.throws(() => readCommand(read(command.slice(1))))
+})
+
+test('reject writable, non-root and non-regular hook entries', () => {
+  const file = { uid: 0, mode: 0o755, isFile: () => true, isDirectory: () => true }
+  checkInstallation(() => file)
+  for (const unsafe of [
+    { uid: 1000 },
+    { mode: 0o777 },
+    { mode: 0o644 },
+    { isFile: () => false },
+  ]) {
+    assert.throws(() =>
+      checkInstallation((path) =>
+        path.endsWith('/hooks/smoke') ? { ...file, ...unsafe } : file,
+      ),
+    )
+  }
+})
+
+test('dispatch local stages and external checks with distinct argument lists', (t) => {
+  const { dir } = fixture(t)
+  mkdirSync(dir + '/hooks')
+  const args = [revision, 'api', 'owner', 'attempt']
+  writeFileSync(
+    dir + '/compose.sh',
+    '#!/bin/sh\ntest "$#" = 5 && test "$1" = preflight && test "$5" = attempt\n',
+    { mode: 0o700 },
+  )
+  writeFileSync(
+    dir + '/hooks/smoke',
+    '#!/bin/sh\ntest "$#" = 4 && test "$4" = attempt\n',
+    { mode: 0o700 },
+  )
+  assert.equal(execute('preflight', args, dir), '')
+  assert.equal(execute('smoke', args, dir), '')
+  assert.throws(() => execute('drain', args, dir))
+  assert.throws(() => execute('approve', args, dir))
+})
+
+test('inspect real adapters and reject unsafe replacements before marking pending', (t) => {
+  const { dir, run, calls } = fixture(t)
+  mkdirSync(dir + '/hooks')
+  for (const file of [
+    'compose.sh',
+    ...'approve maintenance-on maintenance-check capture verify smoke maintenance-off'
+      .split(' ')
+      .map((h) => 'hooks/' + h),
+  ]) {
+    writeFileSync(dir + '/' + file, '#!/bin/sh\nprintf "%s" "$*"\n', { mode: 0o700 })
+  }
+  const check = () => checkInstallation(undefined, dir, process.getuid())
+  check()
+  const args = [revision, 'api', 'owner', 'attempt', 'challenge']
+  assert.equal(execute('capture', args, dir), args.join(' '))
+  const path = dir + '/hooks/verify'
+  function refuse() {
+    assert.throws(() => release(command, dir, run, check))
+    assert.deepEqual(calls, [])
+    assert.ok(!existsSync(dir + '/release.pending'))
+  }
+  chmodSync(path, 0o722)
+  refuse()
+  unlinkSync(path)
+  symlinkSync(dir + '/compose.sh', path)
+  refuse()
+  unlinkSync(path)
+  mkdirSync(path)
+  refuse()
+})
+
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'host-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -77,6 +163,10 @@ test('stop at every failure and reject blind retries even after disconnect', (t)
     )
     assert.throws(() => release(command, dir, run, () => {}), { code: 'EEXIST' })
     assert.deepEqual(calls, stages.slice(0, index + 1))
+    const record = readFileSync(dir + '/release.stage', 'utf8')
+      .trim()
+      .split(' ')
+    assert.deepEqual(record.slice(1), [String(index + 1), stages[index]])
     assert.ok(!existsSync(dir + '/release.current'))
   }
 })
