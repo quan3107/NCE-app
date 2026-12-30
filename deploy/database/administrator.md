@@ -23,8 +23,10 @@ This job does not grant that approval. Never use it to repair or upgrade a site.
    `$d/first-admin.json` outside Git. Use exactly five string fields.
    Set `environment` to `rehearsal` (or separately approved `production`),
    `cluster` to the approved decimal identifier and `email` to the lowercase
-   login. Generate `password` in a password manager as 32 fresh random bytes
-   encoded in lowercase hex. Never reuse a database or demo password.
+   login. Generate `password` in a password manager as 24 fresh random bytes
+   encoded in 48 lowercase hex characters. This format excludes the three
+   64-character database passwords. Never truncate or derive a password
+   from an existing secret.
    Set `approval` to `create-first-admin:<environment>:<cluster>:nce:<email>`
    using the approved values. This is an operator confirmation. Access to
    the private host and owner credentials enforces authorization.
