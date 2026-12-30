@@ -39,6 +39,53 @@ test('reject incomplete drains and outstanding writers', (t) => {
   stage(t, 'rehearsal_docker() { echo "exited 137 false"; }; drain', false)
   stage(t, 'rehearsal_sql() { echo f; }; migrate', false)
   stage(t, 'private_database_id() { echo wrong; }; no_writers', false)
+  stage(t, 'sleep() { :; }; rehearsal_sql() { echo vacuum; }; no_writers', false)
+  stage(
+    t,
+    'sleep() { :; }; rehearsal_sql() { if [[ -f $record/retry ]]; then echo t; else touch "$record/retry"; echo vacuum; fi; }; no_writers',
+  )
+  stage(
+    t,
+    'sleep() { touch "$record/retry"; }; rehearsal_sql() { if [[ -f $record/retry ]];then echo t;else echo blocked;fi; }; no_writers',
+    false,
+  )
+})
+test('bound complete adapter stages and apply SQL timeouts', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'stage-limit-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const script = join(dir, 'stalled.sh')
+  writeFileSync(
+    script,
+    'operate() { [[ $1 == runner && $2 == revision ]] || exit 2; sleep 5; }\n',
+  )
+  const stalled = spawnSync(
+    'bash',
+    [
+      '-c',
+      'source deploy/release/compose.sh; stage_limit() { echo 0.2; }; bounded_stage "$1" runner revision',
+      'test',
+      script,
+    ],
+    { timeout: 3000 },
+  )
+  assert.equal(stalled.status, 124)
+  assert.equal(
+    stage(t, 'stage_limit runner; stage_limit migrate; stage_limit no-writers'),
+    '180\n900\n45',
+  )
+  const result = spawnSync(
+    'bash',
+    [
+      '-c',
+      'source deploy/release/compose.sh; rehearsal_compose() { echo "$*"; }; rehearsal_sql -c "SELECT 1"',
+    ],
+    { encoding: 'utf8' },
+  )
+  assert.equal(result.status, 0)
+  assert.match(
+    result.stdout,
+    /PGCONNECT_TIMEOUT=5 .*statement_timeout=60000 .*lock_timeout=5000/,
+  )
 })
 test('require an approved pending plan and reject unrelated drift', (t) => {
   const plan =
@@ -70,7 +117,14 @@ test('run owner checks and all three probes before activation', (t) => {
     stage(t, 'rehearsal_job() { echo "$1"; }; migrate').split('\n').join(' '),
     'pgboss:install prisma:migrate:deploy seed:reference prisma:status prisma:migrations:verify:exact prisma:diff prisma:diff:reverse',
   )
-  assert.equal(stage(t, 'probes'), 't\nt\nt')
+  assert.equal(
+    stage(
+      t,
+      'probes; stat -c %a "$record"/self-hosted-plans.*; head -1 "$record"/self-hosted-plans.*',
+    ),
+    't\nt\n600\nt',
+  )
+  stage(t, 'rehearsal_sql() { if [[ $# != 0 ]]; then echo t;fi; }; probes', false)
 })
 test('recreate without pulling dependencies and verify worker state', (t) => {
   const paused = 'NCE_WORKERS_PAUSED=true; check_api() { echo id; }; start_api'
