@@ -19,8 +19,22 @@ function fixture(t) {
   }
   const calls = []
   function run(bin, args) {
-    if (bin === 'git') return args[0] === 'archive' ? 'archive' : rev
-    if (bin === 'tar') return
+    if (bin === 'git') {
+      if (args[0] === 'rev-parse') return rev
+      assert.deepEqual(args, [
+        '-c',
+        'tar.umask=0022',
+        'archive',
+        '--format=tar',
+        rev,
+        'backend',
+      ])
+      return 'archive'
+    }
+    if (bin === 'tar') {
+      assert.deepEqual(args.slice(0, 4), ['--no-same-owner', '-xpf', '-', '-C'])
+      return
+    }
     assert.equal(bin, 'docker')
     calls.push(args)
     if (args[1] === 'build') {
