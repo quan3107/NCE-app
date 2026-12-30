@@ -1,0 +1,9 @@
+#!/bin/sh
+# /opt/nce/release/run is the sole root command allowed for nce-release.
+set -eu
+test "$#" -eq 0
+umask 077
+cd /opt/nce/release
+exec /usr/bin/env -i HOME=/root PATH=/usr/bin:/bin \
+  /usr/bin/flock --nonblock --no-fork /var/lib/nce/release.lock \
+  /usr/bin/node /opt/nce/release/host.mjs
