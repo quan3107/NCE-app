@@ -26,8 +26,19 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
   return (req, res, next) =>
     new Promise<void>((resolve, reject) => {
       let completed = false
+      // A truncated compressed stream may never call back. Only abandon
+      // incomplete uploads. A complete body can still produce a write.
+      function abandonIncomplete() {
+        if (req.complete || completed) return
+        completed = true
+        resolve()
+      }
+      if (req.destroyed && !req.complete) return abandonIncomplete()
+      req.once('close', abandonIncomplete)
       try {
         parse(req, res, (error?: unknown) => {
+          if (req.destroyed && !req.complete) abandonIncomplete()
+          req.off('close', abandonIncomplete)
           if (completed) return
           completed = true
           try {
@@ -37,6 +48,7 @@ export function trackedBodyParser(parse: RequestHandler): RequestHandler {
           }
         })
       } catch (error) {
+        req.off('close', abandonIncomplete)
         if (!completed) {
           completed = true
           reject(error)
