@@ -8,6 +8,7 @@ import { stdout } from "node:process";
 import pino from "pino";
 
 import { config } from "./env.js";
+import { logEvents, logMessages } from "./logLabels.js";
 
 const LEVEL_LABELS: Record<string, string> = {
   trace: "TRACE",
@@ -25,7 +26,6 @@ const IGNORED_FIELDS = new Set([
   "hostname",
   "pid",
   "msg",
-  "err",
 ]);
 
 const formatValue = (value: unknown): string => {
@@ -47,43 +47,68 @@ const formatValue = (value: unknown): string => {
     .join("\n");
 };
 
-const formatErrorDetails = (err: unknown): string[] => {
-  if (!err) {
-    return [];
-  }
+// Keep a small set of operational fields. An error, validation detail or
+// provider response can contain a complete URL, request body or cookies.
+const numericFields = new Set([
+  "statusCode",
+  "status",
+  "port",
+  "auth_sessions",
+  "notification_metadata",
+  "auth_session_batches",
+  "notification_metadata_batches",
+  "batch_size",
+  "max_batches",
+  "processed_count",
+  "recovered_count",
+  "attempt_count",
+  "max_attempts",
+  "user_count",
+  "fallback_count",
+]);
+const methods = new Set([
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+]);
 
-  if (typeof err !== "object") {
-    return [`  error: ${String(err)}`];
-  }
-
-  const errorObject = err as Record<string, unknown>;
-  const lines: string[] = [];
-
-  if (typeof errorObject.message === "string") {
-    lines.push(`  error: ${errorObject.message}`);
-  }
-
-  if (typeof errorObject.stack === "string") {
-    lines.push("  stack:");
-    for (const stackLine of errorObject.stack.split("\n")) {
-      lines.push(`    ${stackLine}`);
+function safeFields(input: unknown) {
+  const fields: Record<string, string | number | boolean> = {};
+  if (!input || typeof input !== "object" || input instanceof Error)
+    return fields;
+  for (const [key, value] of Object.entries(input)) {
+    if (
+      numericFields.has(key) &&
+      typeof value === "number" &&
+      Number.isFinite(value)
+    ) {
+      fields[key] = value;
+    } else if (
+      key === "method" &&
+      typeof value === "string" &&
+      methods.has(value)
+    ) {
+      fields.method = value;
+    } else if (
+      key === "event" &&
+      typeof value === "string" &&
+      logEvents.has(value)
+    ) {
+      fields.event = value;
+    } else if (
+      (key === "auth_session_batch_limit_reached" ||
+        key === "notification_metadata_batch_limit_reached") &&
+      typeof value === "boolean"
+    ) {
+      fields[key] = value;
     }
   }
-
-  const remainingDetails = { ...errorObject };
-  delete remainingDetails.message;
-  delete remainingDetails.stack;
-
-  const detailEntries = Object.entries(remainingDetails);
-  if (detailEntries.length > 0) {
-    lines.push("  errorDetails:");
-    for (const [key, value] of detailEntries) {
-      lines.push(`    ${key}: ${formatValue(value)}`);
-    }
-  }
-
-  return lines;
-};
+  return fields;
+}
 
 const formatStructuredLine = (line: string): string => {
   if (!line.trim()) {
@@ -99,14 +124,10 @@ const formatStructuredLine = (line: string): string => {
     const levelKey = typeof parsed.level === "string" ? parsed.level : "";
     const level = LEVEL_LABELS[levelKey] ?? levelKey.toUpperCase();
     const message =
-      typeof parsed.msg === "string" && parsed.msg.length > 0
-        ? parsed.msg
-        : "";
+      typeof parsed.msg === "string" && parsed.msg.length > 0 ? parsed.msg : "";
 
     const header = [timestamp, level].filter(Boolean).join(" ");
     const lines = [`${header}${message ? ` ${message}` : ""}`];
-
-    lines.push(...formatErrorDetails(parsed.err));
 
     for (const [key, value] of Object.entries(parsed)) {
       if (IGNORED_FIELDS.has(key) || value === undefined) {
@@ -137,8 +158,21 @@ const prettyDestination =
       }
     : undefined;
 
-const baseLogger = {
+const baseLogger: pino.LoggerOptions = {
   level: config.logLevel,
+  hooks: {
+    // Filter before Pino can copy err.message into msg or serialize a
+    // request. Call sites use fixed event labels, never interpolation.
+    logMethod(args, method) {
+      const [input, label] = args;
+      const message = typeof input === "string" ? input : label;
+      const safeMessage =
+        typeof message === "string" && logMessages.has(message)
+          ? message
+          : "Backend event";
+      method.call(this, safeFields(input), safeMessage);
+    },
+  },
   formatters: {
     level(label: string, number: number) {
       return { level: label, levelValue: number };
