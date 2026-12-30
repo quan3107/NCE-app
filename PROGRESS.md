@@ -31,7 +31,7 @@ and
 
 - **2026-12-30 private transfers** Verified the file router and SDK presigner with synthetic bytes, mocked data access and in-memory object operations. [Real transfers and access checks](deploy/storage/transfers.md) remain pending.
 
-- **2026-12-30 release activation** Ran [Compose release stages](deploy/release/compose.md) twice on isolated PostgreSQL 17 with local images, clean drain, all probes, paused readiness and four completed jobs. Hosted activation remains open.
+- **2026-12-30 release activation** Ran [Compose release stages](deploy/release/compose.md) on isolated PostgreSQL 17, including an upgrade from 83 to 86 migrations, clean drain, all probes, paused readiness and fresh job completion. Hosted activation remains open.
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
