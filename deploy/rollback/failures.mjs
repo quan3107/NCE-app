@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { release } from '../release/host.mjs'
+import { stageFixture } from '../release/rollback-fixture.mjs'
+import { verify } from '../release/retain.mjs'
 
 const [api_image, owner_image] = process.argv.slice(2)
 for (const id of [api_image, owner_image]) assert.match(id, /^sha256:[a-f0-9]{64}$/)
@@ -32,8 +34,7 @@ function lab(step) {
 function exercise(fault) {
   const dir = mkdtempSync(join(tmpdir(), 'nce-drill-'))
   try {
-    const previous = 'previous verified pair\n'
-    writeFileSync(join(dir, 'release.current'), previous)
+    let previous
     const command = [
       'release rehearsal',
       'a'.repeat(40),
@@ -44,6 +45,10 @@ function exercise(fault) {
     function run(stage, args) {
       stages.push(stage)
       if (stage === 'approve') return command + '\n'
+      if (stage === 'stage') {
+        stageFixture(dir, args[3])
+        previous = readFileSync(join(dir, 'release.current'), 'utf8')
+      }
       if (stage === 'capture' || stage === 'verify')
         return (stage === 'capture' ? 'captured ' : 'verified ') + args.at(-1) + '\n'
       if (stage === fault) {
@@ -63,6 +68,7 @@ function exercise(fault) {
     const read = (name) => readFileSync(join(dir, 'release.' + name), 'utf8')
     assert.equal(read('current'), previous)
     const id = read('pending').trim().split(' ').at(-1)
+    assert.equal(verify(id, dir).attempt, id)
     assert.ok(
       read('stage').startsWith(id + ' ') && read('stage').endsWith(' ' + fault + '\n'),
     )
