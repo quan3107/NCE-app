@@ -44,6 +44,10 @@ services:
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:?Set the sender name}
       BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:?Set the sender email}
       NCE_MAIL_ENVIRONMENT: rehearsal
+      # Non-secret target identifiers only. Offline runs cannot reach R2.
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_JURISDICTION: ${R2_JURISDICTION:-default}
       NCE_REHEARSAL_RECIPIENTS: ${NCE_REHEARSAL_RECIPIENTS:-}
     secrets:
       - jwt_private
