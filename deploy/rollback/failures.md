@@ -5,7 +5,11 @@ Use Node 24, Bash, OpenSSL and a local default Linux Docker Engine with
 Compose and a reviewed local PostgreSQL 17 image. From a clean checkout of
 the reviewed commit, build both images with the locked dependencies. Use only
 a disposable machine. Do not use credentials, production settings or a remote
-Docker daemon.
+Docker daemon. Run as the unprivileged host user mapping to the API image's
+`node` user (UID 1000 on the standard engine). The preflight checks the
+actual mounted keys and audio directory from the image without networking.
+If it fails, verify the UID mapping and local image IDs. Keep the generated
+key permissions private.
 
 ```bash
 set -euo pipefail
