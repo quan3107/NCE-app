@@ -109,8 +109,11 @@ describe('request drain', () => {
       finish = resolve
     })
     const parser: express.RequestHandler = (req, _res, next) => {
-      req.socket.destroy()
       parsed = () => next()
+      // Wait until the complete body arrives. Destroying the socket on
+      // headers alone races the upload and can test a truncated body instead.
+      req.once('end', () => req.socket.destroy())
+      req.resume()
     }
     router.use(trackedBodyParser(parser))
     const started = vi.fn()
