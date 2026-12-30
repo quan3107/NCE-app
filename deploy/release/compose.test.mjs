@@ -88,7 +88,16 @@ test('bound complete adapter stages and apply SQL timeouts', (t) => {
   )
 })
 test('require an approved pending plan and reject unrelated drift', (t) => {
+  const check =
+    'rehearsal_docker() { echo \'["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"]\'; }; '
+  stage(
+    t,
+    check.replace('"-d","postgres"', '"-d","nce"') + 'check_database_health_probe',
+    false,
+  )
+  stage(t, check + 'check_database_health_probe')
   const plan =
+    check +
     'preflight_job() { case "$1" in prisma:status) echo "Following migrations have not yet been applied"; return 1;; prisma:diff*) return 2;; esac; }; preflight'
   stage(t, plan, false)
   stage(t, 'echo stale > "$record/approved"; ' + plan, false)
@@ -104,13 +113,18 @@ test('require an approved pending plan and reject unrelated drift', (t) => {
     rehearsal_sql() { [[ $1 == -c && $2 == *pg_index* ]]; echo t; }
     ${plan}`,
   )
-  stage(t, 'preflight_job() { true; }; rehearsal_sql() { echo f; }; preflight', false)
   stage(
     t,
-    'preflight_job() { if [[ $1 == prisma:diff ]]; then return 2; fi; }; preflight',
+    check + 'preflight_job() { true; }; rehearsal_sql() { echo f; }; preflight',
     false,
   )
-  stage(t, 'preflight_job() { true; }; preflight')
+  stage(
+    t,
+    check +
+      'preflight_job() { if [[ $1 == prisma:diff ]]; then return 2; fi; }; preflight',
+    false,
+  )
+  stage(t, check + 'preflight_job() { true; }; preflight')
 })
 test('run owner checks and all three probes before activation', (t) => {
   assert.equal(
@@ -252,5 +266,6 @@ test('validate the complete overlay offline without starting containers', (t) =>
     assert.equal(api.environment.DIRECT_URL, undefined)
     assert.equal(api.ports, undefined)
     assert.equal(postgres.ports, undefined)
+    assert.deepEqual(postgres.healthcheck.test.slice(-2), ['-d', 'postgres'])
   }
 })
