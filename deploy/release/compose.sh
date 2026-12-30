@@ -4,7 +4,24 @@ set -euo pipefail
 umask 077
 
 rehearsal_docker() {
-  docker --context default "$@"
+  local limit=60 remaining
+  case $1 in
+    pull|run) limit=600 ;;
+    compose)
+      case " $* " in
+        *" stop "*) limit=135 ;;
+        *" up "*) limit=110 ;;
+        *" exec "*) limit=75 ;;
+      esac
+      ;;
+  esac
+  # The caller's deadline covers a whole sequence, including slow commands.
+  if [[ -n ${poll_deadline:-} ]]; then
+    remaining=$((poll_deadline - SECONDS))
+    (( remaining > 0 )) || return 124
+    if (( remaining < limit )); then limit=$remaining; fi
+  fi
+  /usr/bin/timeout --foreground --kill-after=5s "${limit}s" docker --context default "$@"
 }
 
 rehearsal_compose() {
@@ -106,10 +123,10 @@ drain() {
 }
 
 no_writers() {
-  local id clear i
+  local id clear poll_deadline=$((SECONDS + 30))
   # Do not mistake automatic vacuum for an application writer. Require
   # a clean observation after it exits, rechecking network isolation too.
-  for ((i=0; i<10; i++)); do
+  while (( SECONDS < poll_deadline )); do
     id=$(private_database_id)
     [[ $database_id == "$id" ]]
     clear=$(rehearsal_sql -c "WITH others AS (
@@ -122,7 +139,7 @@ no_writers() {
       WHEN EXISTS (SELECT FROM others) THEN 'vacuum'
       ELSE 't' END")
     case $clear in
-      t) return 0 ;;
+      t) (( SECONDS < poll_deadline )); return ;;
       vacuum) sleep 1 ;;
       *) return 1 ;;
     esac
@@ -180,14 +197,14 @@ start_api() {
 }
 
 runner() {
-  local id ip started count ready i
+  local id ip started count ready poll_deadline=$((SECONDS + 180))
   id=$(check_api)
   [[ $id == "$(< "$record/active")" ]]
   ip=$(rehearsal_docker inspect --format "{{(index .NetworkSettings.Networks \"${project}_default\").IPAddress}}" "$id")
   [[ $ip =~ ^[0-9.]+$ ]]
   started=$(rehearsal_docker inspect --format '{{.State.StartedAt}}' "$id")
   [[ $started =~ ^[0-9T:.-]+Z$ ]]
-  for ((i=0; i<36; i++)); do
+  while (( SECONDS < poll_deadline )); do
     ready=$(rehearsal_sql -c "SELECT count(*) > 0 AND
       bool_and(client_addr IS NOT DISTINCT FROM '$ip'::inet AND application_name='nce-app-jobs'
         AND usename='nce_job_runner') AND EXISTS (SELECT FROM pgboss.job
@@ -198,6 +215,7 @@ runner() {
       [[ $count == 1 ]]
       check_api > "$record/verified"
       cmp "$record/active" "$record/verified"
+      (( SECONDS < poll_deadline ))
       return
     fi
     sleep 5
