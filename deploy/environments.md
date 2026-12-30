@@ -101,7 +101,10 @@ for every non-loopback owner endpoint. Keep both settings and the database
 owner's password file away from the API and frontend.
 
 The browser receives `VITE_API_BASE_URL` at build time. Use the public HTTPS
-API base ending in `/api/v1`. Treat every `VITE_*` value as public.
+API base ending in `/api/v1`. Set `NCE_APPROVED_API_BASE_URL` from an independent
+environment approval record in the build process. Never copy the candidate
+value to approve it. Only `VITE_API_BASE_URL` may use the public prefix.
+Builds ignore frontend dotenv files. Development still loads them.
 
 Git ignores local environment files and the documented key directory.
 Ignore rules do not protect previously tracked files, forced additions or
