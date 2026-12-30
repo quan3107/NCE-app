@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => {
   return {
     events,
     server,
+    handler: { handle: vi.fn() },
     stop: vi.fn(async () => {
       events.push("stopped");
     }),
@@ -37,7 +38,7 @@ vi.mock("node:http", () => ({
 }));
 
 vi.mock("../src/app.js", () => ({
-  app: {},
+  app: { router: { stack: [{ route: { stack: [mocks.handler] } }] } },
 }));
 
 vi.mock("../src/config/env.js", () => ({
@@ -89,6 +90,7 @@ describe("server startup", () => {
     vi.clearAllMocks();
     vi.resetModules();
     vi.stubEnv("NCE_WORKERS_PAUSED", undefined);
+    mocks.handler.handle = vi.fn();
     signals = capture();
     mocks.server.close.mockImplementation((done: () => void) => done());
     mocks.events.length = 0;
@@ -138,6 +140,27 @@ describe("server startup", () => {
     signal("SIGINT");
     expect(mocks.server.close).toHaveBeenCalledTimes(1);
     expect(mocks.stop).not.toHaveBeenCalled();
+    complete();
+    await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
+    expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+  });
+
+  it("waits for a disconnected client's handler after socket close", async () => {
+    const exited = exit();
+    let complete!: () => void;
+    mocks.handler.handle.mockReturnValue(
+      new Promise<void>((done) => {
+        complete = done;
+      }),
+    );
+    await import("../src/server.js");
+    await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+    void mocks.handler.handle();
+    signal("SIGTERM");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.server.close).toHaveBeenCalled();
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(mocks.disconnect).not.toHaveBeenCalled();
     complete();
     await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
     expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
