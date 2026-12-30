@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execute, release } from './host.mjs'
+import { stageFixture } from './rollback-fixture.mjs'
 
 function stage(t, script, expected = true) {
   const record = mkdtempSync(join(tmpdir(), 'compose-test-'))
@@ -113,6 +114,7 @@ test('only a successful external smoke hook permits active startup', (t) => {
     const events = []
     function dispatch(name, args) {
       if (name === 'approve') return command + '\n'
+      if (name === 'stage') stageFixture(dir, args[3])
       if (name === 'capture') return 'captured ' + args[4] + '\n'
       if (name === 'verify') return 'verified ' + args[4] + '\n'
       if (name === 'paused' || name === 'resume') {
