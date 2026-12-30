@@ -3,6 +3,7 @@
  * Purpose: Verify backend startup sequencing.
  * Why: The API must not accept queue-producing traffic before job enqueueing is ready.
  */
+import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -194,7 +195,7 @@ describe("server startup", () => {
     );
     await import("../src/server.js");
     await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
-    const req = {};
+    const req = Object.assign(new EventEmitter(), { complete: true });
     void mocks.handler.handle(req, {}, () =>
       mocks.writer.handle(req, {}, vi.fn()),
     );
