@@ -1,0 +1,7 @@
+# deploy/release/compose.yaml pins the API during the two rehearsal startup phases.
+services:
+  api:
+    image: ${NCE_RELEASE_IMAGE:?Require a verified API index}
+    environment:
+      NCE_WORKERS_PAUSED: ${NCE_WORKERS_PAUSED:?Require an explicit worker mode}
+    stop_grace_period: 120s
