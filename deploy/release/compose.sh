@@ -88,6 +88,8 @@ preflight() {
   healthy=$(rehearsal_sql -c "SELECT current_user='postgres' AND current_database()='nce'
     AND current_setting('server_version_num')::int / 10000=17
     AND NOT pg_is_in_recovery()
+    AND EXISTS (SELECT FROM pg_extension WHERE extname='citext')
+    AND NOT EXISTS (SELECT FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated)
     AND NOT EXISTS (SELECT FROM pg_index WHERE NOT indisvalid OR NOT indisready)
     AND NOT EXISTS (SELECT FROM pg_locks WHERE NOT granted)")
   [[ $healthy == t ]]
