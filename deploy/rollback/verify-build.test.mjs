@@ -35,6 +35,8 @@ test('pin the saved bytes but accept either sort order for the same inventory', 
   assert.notEqual(verify(legacy, current), 0)
   assert.notEqual(verify(legacy + entries[0]), 0)
   assert.notEqual(verify(legacy.slice(0, -1)), 0)
+  rmSync(join(build, 'a.js'))
+  assert.notEqual(verify(legacy), 0)
   writeFileSync(join(build, 'a.js'), 'changed')
   assert.notEqual(verify(legacy), 0)
   writeFileSync(join(build, 'a.js'), 'a.js')
