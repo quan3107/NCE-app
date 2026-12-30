@@ -4,6 +4,7 @@
  * Why: Delivers queued email notifications using the configured provider.
  */
 import { config } from "../config/env.js";
+import { checkMailRecipient } from "../config/rehearsalMail.js";
 import { logger } from "../config/logger.js";
 
 type EmailPayload = {
@@ -19,6 +20,7 @@ export class EmailDeliveryUncertainError extends Error {}
 export async function sendNotificationEmail(
   payload: EmailPayload,
 ): Promise<void> {
+  checkMailRecipient(payload.to, process.env);
   const body = {
     sender: {
       name: config.email.senderName,
