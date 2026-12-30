@@ -39,10 +39,28 @@ test('reject incomplete drains and outstanding writers', (t) => {
   stage(t, 'rehearsal_docker() { echo "exited 137 false"; }; drain', false)
   stage(t, 'rehearsal_sql() { echo f; }; migrate', false)
   stage(t, 'private_database_id() { echo wrong; }; no_writers', false)
-  stage(t, 'sleep() { SECONDS=40; }; rehearsal_sql() { echo vacuum; }; no_writers', false)
+  const sql = stage(
+    t,
+    'rehearsal_sql() { echo "$2" > "$record/query"; echo t; }; no_writers; head -100 "$record/query"',
+  )
+  for (const predicate of [
+    "backend_type='autovacuum worker'",
+    "backend_type='client backend'",
+    "usename='postgres'",
+    "client_addr='127.0.0.1'::inet",
+    "application_name='pg_isready'",
+    "coalesce(query,'')=''",
+    "state IS NULL OR state='idle'",
+    'backend_xid IS NULL AND backend_xmin IS NULL',
+    'IS NOT TRUE',
+    'pg_prepared_xacts',
+    "state='active'",
+  ])
+    assert.ok(sql.includes(predicate))
+  stage(t, 'sleep() { SECONDS=40; }; rehearsal_sql() { echo retry; }; no_writers', false)
   stage(
     t,
-    'sleep() { :; }; rehearsal_sql() { if [[ -f $record/retry ]]; then echo t; else touch "$record/retry"; echo vacuum; fi; }; no_writers',
+    'sleep() { :; }; rehearsal_sql() { if [[ -f $record/retry ]]; then echo t; else touch "$record/retry"; echo retry; fi; }; no_writers',
   )
   stage(
     t,
@@ -90,9 +108,10 @@ test('bound complete adapter stages and apply SQL timeouts', (t) => {
 test('require an approved pending plan and reject unrelated drift', (t) => {
   const check =
     'rehearsal_docker() { echo \'["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","postgres"]\'; }; '
+  stage(t, check.replace('"-d","postgres"', '"-d","nce"') + 'check_database_health_probe')
   stage(
     t,
-    check.replace('"-d","postgres"', '"-d","nce"') + 'check_database_health_probe',
+    check.replace('"-d","postgres"', '"-d","unknown"') + 'check_database_health_probe',
     false,
   )
   stage(t, check + 'check_database_health_probe')
