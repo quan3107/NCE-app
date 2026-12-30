@@ -25,8 +25,9 @@ controller backwards or mark a pending release successful.
 3. Reverify the retained inventory against the independent release record.
    Verify deployment eligibility and archive provenance before extraction.
    Restore the exact previously verified [Pages build](../pages/README.md)
-   in a fresh private directory. Use the same bytewise C sort order for
-   both manifests. Never rebuild from current sources. Verify the API and
+   in a fresh private directory. Pin the original manifest bytes even for
+   older builds sorted under a different locale. Never rebuild from current
+   sources. Verify the API and
    owner image identities and labels separately from the frontend revision.
 
 ## Repeat locally
@@ -82,6 +83,8 @@ Bind it to the release attempt and post-drain backup. For the disposable
 exercise add an approved non-unique index, simulate failed readiness and
 leave the index in place. Never change the database back for this path.
 Use an empty directory for `restored_build` and the trusted saved `manifest`.
+Set `manifest_digest` to the independent `sha256:` value from the retained
+Pages release record. Never derive this value from the candidate manifest.
 After verifying the archive checksum and safe contents, extract the previous
 static build into that directory on the disposable machine. Do not extract
 into an existing site or run scripts from the archive.
@@ -91,7 +94,7 @@ no_writers
 probes
 capture_rows before_restart
 cmp -s "$record/frozen" "$record/before_restart"
-bash deploy/rollback/verify-build.sh "$restored_build" "$manifest"
+bash deploy/rollback/verify-build.sh "$restored_build" "$manifest" "$manifest_digest"
 start_api
 check_api >/dev/null
 capture_rows paused
@@ -113,8 +116,10 @@ With both practice lessons present, remove only the dialogue exercise's
 `content.audioKey` and verify that the exercise digest changes. Restore it,
 then remove only the corresponding entry in the lesson's `media_json.audio`.
 Require a changed lesson digest. Restore both and require an exact match.
-An extra asset or symlink must fail
-[build verification](verify-build.sh). Check actual protected bytes and
+Run `node --test deploy/rollback/verify-build.test.mjs` to check legacy
+ordering. [Build verification](verify-build.sh) verifies the pinned hash
+before sorting both inventories by complete checksum line. Duplicate entries,
+changed or extra files and symlinks must fail. Check actual protected bytes and
 authorized playback separately.
 
 In a hosted rehearsal switch the stable Pages deployment under the gate.
