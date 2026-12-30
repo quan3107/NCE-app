@@ -107,6 +107,7 @@ rehearsal_compose run --rm --no-deps api node -p 'require("./package.json").name
 rehearsal_compose up -d --wait --wait-timeout 90 postgres
 rehearsal_compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d nce
 rehearsal_sql -c 'SHOW server_version'
+rehearsal_sql -c 'SELECT current_database(), system_identifier FROM pg_control_system()'
 rehearsal_compose ps -a
 ```
 
@@ -117,6 +118,9 @@ Verify there are no host bindings with
 `rehearsal_docker inspect --format '{{json .HostConfig.PortBindings}}' "$(rehearsal_compose ps -q postgres)"`.
 Confirm the project's default network is internal with
 `rehearsal_docker network inspect --format '{{.Internal}}' "${project}_default"`.
+
+Record the cluster identifier privately with the verified host, environment,
+project and volume at first startup for independent owner confirmation.
 
 ## Initialize before serving
 
@@ -130,6 +134,9 @@ Follow [reference replay](database/reference.md) to run `seed:reference`
 twice, compare managed values and check IELTS readiness as `nce_runtime`.
 Require all three database probes to pass again. Stop on any failure.
 Do not run demo seeds. Compose never migrates or seeds automatically.
+For an installation that needs accounts, complete the one-time
+[administrator approval and verification](database/administrator.md)
+before starting the API. Skip this for an account-free infrastructure check.
 
 ## Start and inspect the API
 
