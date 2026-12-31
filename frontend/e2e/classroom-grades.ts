@@ -249,6 +249,23 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
     await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-adjustment.png'), fullPage: true });
   }
   await teacher.unroute(url);
+
+  // Two writers use the same grade and submission revisions. One changes
+  // raw points, the other only the adjustment. Exactly one can publish.
+  expect(grade.updatedAt).toEqual(expect.any(String));
+  const edit = (delta: number, rawScore?: number) => teacher.request.put(url, {
+    headers: { authorization: 'Bearer ' + grader },
+    data: {
+      expectedSubmissionVersion: 1, expectedGradeUpdatedAt: grade.updatedAt,
+      rawScore, finalScore: 75, adjustments: [{ reason: 'Bonus', delta }],
+    },
+  });
+  const edits = await Promise.all([edit(10, 65), edit(0)]);
+  expect(edits.map((response) => response.status()).sort()).toEqual([200, 409]);
+  const current = await (await read()).json();
+  expect(current.updatedAt).not.toBe(grade.updatedAt);
+  expect(Number(current.rawScore) + current.adjustments[0].delta).toBe(Number(current.finalScore));
+  expect(current.feedback).toBe(feedback);
 }
 
 export async function checkEmptyGrades(learner: Page) {
