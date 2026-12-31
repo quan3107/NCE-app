@@ -262,6 +262,36 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
   }
 }
 
+// Track distinct notices through dashboard settlement. Looking only at
+// the final DOM can miss a duplicate that has already disappeared.
+async function observeSignIn(page: Page) {
+  return page.evaluateHandle(() => {
+    const notices = new Set<Element>();
+    const selector = '[data-sonner-toast]';
+    function inspect(node: Node) {
+      const element = node instanceof Element ? node : node.parentElement;
+      if (!element) return;
+      const candidates = [element.closest(selector), ...element.querySelectorAll(selector)];
+      for (const toast of candidates) {
+        if (toast?.querySelector('[data-title]')?.textContent === 'Signed in successfully.') {
+          notices.add(toast);
+        }
+      }
+    }
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        inspect(record.target);
+        record.addedNodes.forEach(inspect);
+      }
+    });
+    observer.observe(document, { childList: true, characterData: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      return notices.size;
+    };
+  });
+}
+
 for (const account of accounts) {
   test(`${account.role} test account reaches its live session`, async ({ page }) => {
     let auth: AuthResponse | undefined;
@@ -277,6 +307,7 @@ for (const account of accounts) {
       await page.goto('/login');
       await page.getByLabel('Email').fill(account.email);
       await page.getByLabel('Password').fill(testPassword(account.passwordEnvironment));
+      const notices = await observeSignIn(page);
       await page.getByRole('button', { name: 'Sign In' }).click();
 
       const loginResponse = await loginResponsePromise;
@@ -286,7 +317,7 @@ for (const account of accounts) {
       ).toBeTruthy();
       auth = (await loginResponse.json()) as AuthResponse;
       expect(auth.user).toMatchObject({ email: account.email, role: account.role });
-      await expect(page.getByText('Signed in successfully.', { exact: true })).toHaveCount(1);
+      await expect(page.getByText('Signed in successfully.', { exact: true }).first()).toBeVisible();
       const authenticatedProfile = await page.request.get(`${apiBaseURL}/me`, {
         headers: { authorization: `Bearer ${auth.accessToken}` },
       });
@@ -309,6 +340,8 @@ for (const account of accounts) {
       expect(items.length).toBeGreaterThan(0);
       const workspace = page.locator('nav[aria-label="Workspace"] button .truncate');
       await expect(workspace.first()).toBeVisible();
+      expect(await notices.evaluate((stop) => stop())).toBe(1);
+      await notices.dispose();
       const unexpected = await watchWorkspace(page, auth.user, items);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
