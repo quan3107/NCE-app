@@ -157,6 +157,12 @@ test('selectLatestWritingFeedbackDraft prefers polled status over stale cached h
   assert.deepEqual(latest?.feedback, { feedbackMd: 'Fresh text.' });
 });
 
+test('a committed decision in history wins over cached editable status', () => {
+  const draft = { id: 'draft', status: 'accepted', visibilityMode: 'teacher_reviewed' } as const;
+  const decided = { ...draft, status: 'approved', decision: 'approved' } as const;
+  assert.equal(selectLatestWritingFeedbackDraft([decided], draft), decided);
+});
+
 test('only queued decisions require nonblank Teacher feedback', () => {
   const decision = { action: 'approve' as const, draftId: 'draft-1' };
   assert.equal(
