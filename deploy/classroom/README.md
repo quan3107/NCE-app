@@ -143,7 +143,9 @@ deep link. Repeat the checks after Google sign-in and the later password
 login. After logout reload the protected route and require sign-in.
 
 1. **AUTH-06 and AUTH-11** — Follow the hosted session guide for each
-   role. Check a single successful login, matching `GET /api/v1/me`,
+   role. On desktop and phone watch from password submission until
+   the dashboard settles. Require the visible “Signed in successfully.”
+   notice exactly once. Check a single successful login, matching `GET /api/v1/me`,
    correct dashboard, fresh-tab protected route and a second reload after
    rotation. Require loading until both refresh and `/me` finish on
    each navigation. Fail on an early profile, anonymous or foreign view.
