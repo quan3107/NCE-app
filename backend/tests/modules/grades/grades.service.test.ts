@@ -84,6 +84,112 @@ describe('grades.service.upsertGrade', () => {
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma))
   })
 
+  it.each([
+    { rawScore: 76 },
+    { finalScore: 75.01 },
+    { rawScore: 76, finalScore: 74 },
+    { rawScore: 0, finalScore: 76 },
+    { rawScore: 0.001 },
+    { finalScore: 10.005 },
+    { rubricBreakdown: [{ criterion: 'A', points: -1 }] },
+    {
+      rubricBreakdown: [
+        { criterion: 'A', points: 40 },
+        { criterion: 'B', points: 36 },
+      ],
+    },
+  ])('rejects invalid points before grading or publication %j', async (payload) => {
+    const submission = buildSubmission()
+    prisma.submission.findFirst.mockResolvedValueOnce(submission as never)
+    // A concurrent edit lowered the maximum before the grading lock.
+    prisma.submission.findUnique.mockResolvedValueOnce({
+      ...submission,
+      assignment: { type: AssignmentType.text, assignmentConfig: { maxScore: 75 } },
+    } as never)
+    await expect(
+      upsertGrade({ submissionId }, payload, { id: teacherId, role: UserRole.teacher }),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.grade.upsert).not.toHaveBeenCalled()
+    expect(prisma.submission.update).not.toHaveBeenCalled()
+    expect(enqueueNotification).not.toHaveBeenCalled()
+    expect(writeAuditLogSafely).not.toHaveBeenCalled()
+  })
+
+  it.each([0, 0.29, 75, 999.99, 1000, 9999.99, 10000])(
+    'allows representable points up to the published maximum (%s)',
+    async (score) => {
+      const assignment = {
+        ...buildSubmission().assignment,
+        assignmentConfig: { maxScore: 10000 },
+      }
+      prisma.submission.findFirst.mockResolvedValueOnce(
+        buildSubmission({ assignment }) as never,
+      )
+      await upsertGrade(
+        { submissionId },
+        { rawScore: score, finalScore: score },
+        { id: teacherId, role: UserRole.teacher },
+      )
+      expect(prisma.grade.upsert).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each([
+    [null, 101],
+    [{ maxScore: 10000 }, 10000.01],
+    [JSON.stringify({ maxScore: 5.25 }), 5.26],
+    [{ maxScore: 20, rubricId: 'historical' }, 21],
+  ])('honors the stored assignment scale %j', async (assignmentConfig, rawScore) => {
+    const assignment = { ...buildSubmission().assignment, assignmentConfig }
+    prisma.submission.findFirst.mockResolvedValueOnce(
+      buildSubmission({ assignment }) as never,
+    )
+    await expect(
+      upsertGrade(
+        { submissionId },
+        { rawScore },
+        { id: teacherId, role: UserRole.teacher },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.grade.upsert).not.toHaveBeenCalled()
+  })
+
+  it('preserves IELTS correct-answer counts separately from bands', async () => {
+    const assignment = {
+      ...buildSubmission().assignment,
+      type: AssignmentType.reading,
+      assignmentConfig: { maxScore: 9 },
+    }
+    prisma.submission.findFirst.mockResolvedValueOnce(
+      buildSubmission({ assignment }) as never,
+    )
+    await upsertGrade(
+      { submissionId },
+      { rawScore: 34, finalScore: 7.5, band: 7.5 },
+      { id: teacherId, role: UserRole.teacher },
+    )
+    expect(prisma.grade.upsert).toHaveBeenCalledOnce()
+  })
+
+  it('checks retained scores on partial edits and leaves an existing grade untouched', async () => {
+    prisma.submission.findFirst.mockResolvedValueOnce(buildSubmission() as never)
+    prisma.grade.findFirst.mockResolvedValueOnce({
+      rawScore: 105,
+      finalScore: 100,
+    } as never)
+    await expect(
+      upsertGrade(
+        { submissionId },
+        { finalScore: 95 },
+        { id: adminId, role: UserRole.admin },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.grade.upsert).not.toHaveBeenCalled()
+    expect(prisma.submission.update).not.toHaveBeenCalled()
+    expect(enqueueNotification).not.toHaveBeenCalled()
+    expect(writeAuditLogSafely).not.toHaveBeenCalled()
+  })
+
   it('rejects a grade calculated for content replaced while waiting for the lock', async () => {
     prisma.submission.findFirst.mockResolvedValueOnce(
       buildSubmission({ payload: { version: 1 } }) as never,
