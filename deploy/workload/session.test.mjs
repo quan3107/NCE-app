@@ -1,7 +1,14 @@
 // DEP-16 client regressions using synthetic HTTPS responses only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { originFor, login, rotate, request, isolation } from "./session.mjs";
+import {
+  originFor,
+  login,
+  rotate,
+  request,
+  isolation,
+  bounded,
+} from "./session.mjs";
 const origin = "https://api.example.test";
 function actor(id) {
   return {
@@ -12,6 +19,7 @@ function actor(id) {
       email: id + "@x07.example.test",
     },
     origin,
+    issued: new Set(),
   };
 }
 function response(user, token = "fresh", status = 200) {
@@ -19,7 +27,9 @@ function response(user, token = "fresh", status = 200) {
   headers.append("set-cookie", "refreshToken=; Path=/; Secure; HttpOnly");
   headers.append(
     "set-cookie",
-    "refreshToken=" + token + "; Path=/api/v1/auth; Secure; HttpOnly",
+    "refreshToken=" +
+      token +
+      "; Path=/api/v1/auth; Secure; HttpOnly; Max-Age=3600",
   );
   return new Response(JSON.stringify({ accessToken: "session", user }), {
     status,
@@ -99,11 +109,70 @@ test("fail closed on identity, cookie, redirect and challenge errors", async (t)
   while (replies.length) await assert.rejects(rotate(a));
   assert.equal(a.cookie, "refreshToken=fresh");
 });
-test("reject a peer reading the owner's grade", async (t) => {
-  const actors = Array.from({ length: 50 }, (_, i) => actor(String(i)));
-  let i = 0;
-  t.mock.method(globalThis, "fetch", async () =>
-    Response.json(i < 50 ? { profile: actors[i++].user } : { finalScore: 65 }),
+test("reject recycled cookies, shared values and immediate expiry", async (t) => {
+  const a = actor("one"),
+    b = actor("two");
+  b.issued = a.issued;
+  const expired = response(a.user);
+  expired.headers.set(
+    "set-cookie",
+    "refreshToken=c; Secure; HttpOnly; Path=/api/v1/auth; Max-Age=0",
   );
-  await assert.rejects(isolation(actors));
+  const replies = [
+    response(a.user, "a"),
+    response(b.user, "a"),
+    response(a.user, "b"),
+    response(a.user, "a"),
+    expired,
+  ];
+  t.mock.method(globalThis, "fetch", async () => replies.shift());
+  await login(a);
+  await assert.rejects(login(b));
+  await rotate(a);
+  await assert.rejects(rotate(a));
+  await assert.rejects(rotate(a));
 });
+test("cancel oversized decoded responses", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(2));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await assert.rejects(bounded(new Response(stream), 3));
+  assert.ok(cancelled);
+});
+for (const wrong of [true, false])
+  test(
+    wrong
+      ? "reject a different learner with the same score"
+      : "reject a peer reading the owner's grade",
+    async (t) => {
+      const owner = {
+        id: "70000000-0000-4000-8000-000000020001",
+        submissionId: "70000000-0000-4000-8000-000000010000",
+        finalScore: 65,
+      };
+      const actors = Array.from({ length: 50 }, (_, i) => actor(String(i)));
+      let i = 0;
+      t.mock.method(globalThis, "fetch", async () =>
+        Response.json(
+          i < 50
+            ? { profile: actors[i++].user }
+            : wrong
+              ? {
+                  ...owner,
+                  submissionId: "70000000-0000-4000-8000-000000011440",
+                }
+              : owner,
+        ),
+      );
+      await assert.rejects(
+        isolation(actors),
+        wrong ? /Unexpected owner grade/ : /Unexpected API status/,
+      );
+    },
+  );
