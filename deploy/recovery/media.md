@@ -110,8 +110,11 @@ object. Keep all external networking disabled. Do not use live R2
 settings. The [Vitest fixture](../../backend/tests/modules/files/restoredPlayback.test.ts)
 replaces the storage configuration only within the test process. The SDK
 signs against the test's ephemeral HTTP listener on 127.0.0.1. It serves
-the recovered object only for the exact authorized URL. The test rejects
-other origins and disables redirects before fetching.
+only the exact authorized URL. The test rejects other origins and disables
+redirects before fetching. The in-memory bucket starts empty. Require 404
+on the authorized GET, then copy the recovered bytes to the destination
+using the independently verified bucket and original key from the manifest.
+Repeat the GET and compare SHA-256 and bytes against the recovered object.
 
 1. Before signing anything, change only the basename to a different valid
    key inside a rollback-only transaction. Export those rows, run the
@@ -145,7 +148,8 @@ missing dictation asset and listening object from a separate encrypted
 Restic archive. Both recovered Ogg files decoded with FFmpeg. Against
 restored PostgreSQL a wrong basename changed the digest before signing.
 After switching to the approved replacement bucket with the original key,
-the API returned matching bytes through the signed
+the local store returned 404 before insertion and matching bytes afterward.
+The API returned matching bytes through the signed
 lesson route and an SDK-signed loopback object URL. The local endpoint
 served only the expected URL. Peer and anonymous checks passed. This
 does not verify provider signatures, browser playback, physical backup
