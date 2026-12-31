@@ -27,6 +27,8 @@ and
 
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
 
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Local PostgreSQL recorded five submissions, one draft and two progress rows. The same lesson in a second course stayed untouched. Early completion and outsider access failed. The controller rejected expired playback before file lookup with a simulated clock. Hosted verification remains open.
+
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
 
 - **2026-12-31 Resource monitoring.** Three [resource tests](deploy/monitor/resources.md) passed. The local Linux and disposable PostgreSQL 17 sample emitted only aggregate metrics and fixed labels. Wrong cluster and simulated post-output database failure were rejected. Reserved blocks were excluded and a real lock wait cleared after release. Hosted sizing, installation and alert delivery remain open.
@@ -427,6 +429,8 @@ and
 - **2026-12-31 [Submission files](deploy/classroom/files.md).** Seven component checks passed. Chromium verified failed signing and a loopback upload, persisted metadata, matching owner bytes, teacher authorization and classmate denial. Live R2 and phone checks remain open.
 
 - **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
+
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Chromium submitted five exercises, restored three matches and two blanks and continued after reload. The lookup error was visible. NCE-06 failed when the signed stream returned a simulated 401 without an app explanation. Refresh restored advancing playback. 21 component checks passed. Natural expiry, phone and audible output remain open.
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
