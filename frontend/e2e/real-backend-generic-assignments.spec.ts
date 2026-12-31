@@ -329,12 +329,26 @@ test('generic assignments enforce real submission and storage contracts', async 
       buffer: Buffer.from('%PDF-1.4\nE2E assignment evidence\n'),
     });
     const signing = await signResponse;
+    const submissionURL = `${apiBaseURL}/assignments/${fileAssignment.id}/submissions`;
+    const headers = { authorization: `Bearer ${studentAuth.accessToken}` };
     if (!r2Enabled) {
       expect(signing.status()).toBe(503);
       await expect(page.getByText('File storage is not configured. Contact the administrator.')).toBeVisible();
       await page.getByRole('button', { name: 'Remove e2e-essay.pdf' }).click();
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
       await expect(page.getByText('Please upload at least one file before submitting.')).toBeVisible();
+      // The API must also reject a reference that never completed an upload.
+      const rejected = await request.post(submissionURL, {
+        headers,
+        data: { status: 'submitted', payload: { files: [{ id: crypto.randomUUID() }] } },
+      });
+      expect(rejected.status()).toBe(400);
+      expect(await rejected.json()).toMatchObject({
+        message: 'Only completed files owned by the student can be submitted.',
+      });
+      const afterFailure = await request.get(submissionURL, { headers });
+      expect(afterFailure.status()).toBe(200);
+      expect(await afterFailure.json()).toEqual([]);
       test.info().annotations.push({ type: 'storage coverage', description:
         'Verified unavailable-storage recovery. Successful STU-05/06 uploads/downloads require PLAYWRIGHT_R2_ENABLED=true and real R2 configuration.' });
       return;
@@ -360,6 +374,14 @@ test('generic assignments enforce real submission and storage contracts', async 
     );
     await page.reload();
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
+    const saved = await request.get(submissionURL, { headers });
+    expect(saved.status()).toBe(200);
+    expect(await saved.json()).toMatchObject([{
+      id: fileSubmission.id,
+      assignmentId: fileAssignment.id,
+      studentId: studentAuth.user.id,
+      payload: { files: canonicalFiles },
+    }]);
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-05-file-submission.png'),
     });
@@ -393,10 +415,13 @@ test('generic assignments enforce real submission and storage contracts', async 
     expect(new Date(secondSigned.expiresAt).getTime()).toBeGreaterThan(Date.now());
 
     const otherStudentAuth = await loginThroughApi(request, otherStudentEmail);
-    const forbiddenDownload = await request.get(`${apiBaseURL}/files/${fileId}/download`, {
-      headers: { authorization: `Bearer ${otherStudentAuth.accessToken}` },
-    });
-    expect(forbiddenDownload.status()).toBe(403);
+    for (const route of ['download', 'content']) {
+      const denied = await request.get(`${apiBaseURL}/files/${fileId}/${route}`, {
+        headers: { authorization: `Bearer ${otherStudentAuth.accessToken}` },
+        maxRedirects: 0,
+      });
+      expect(denied.status()).toBe(403);
+    }
 
     const traversalSign = await request.post(`${apiBaseURL}/files/sign`, {
       headers: { authorization: `Bearer ${studentAuth.accessToken}` },
