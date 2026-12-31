@@ -13,7 +13,9 @@ BEGIN
     ('grade-3','learner-a',2,'hold'),
     ('grade-4','learner-b',1,'hold'),
     ('grade-5','learner-b',1,'hold'),
-    ('grade-6','learner-b',1,'hold')
+    ('grade-6','learner-b',1,'hold'),
+    ('grade-7','learner-b',1,'hold'),
+    ('grade-8','learner-b',1,'hold')
   ), receipts(id, provider_id, recipient, attempt, outcome) AS (VALUES
     ('announcement-1','receipt-a','learner-a',2,'rejected'),
     ('grade-1','receipt-b','learner-a',1,'accepted'),
@@ -24,10 +26,12 @@ BEGIN
     ('grade-3','receipt-e','learner-a',1,'rejected'),
     ('grade-4','receipt-f','learner-a',1,'rejected'),
     ('grade-5','receipt-g','learner-b',1,'rejected'),
-    ('grade-6','receipt-g','learner-b',1,'rejected')
+    ('grade-6','receipt-g','learner-b',1,'rejected'),
+    ('grade-7',NULL,'learner-b',1,'rejected'),
+    ('grade-8','   ','learner-b',1,'rejected')
   ), evidence AS (
     SELECT *, count(*) OVER (PARTITION BY id) AS matches,
-           count(*) OVER (PARTITION BY provider_id) AS uses FROM receipts
+           count(*) OVER (PARTITION BY btrim(provider_id)) AS uses FROM receipts
   ), decisions AS (
     SELECT h.id, h.expected,
       CASE e.outcome WHEN 'accepted' THEN 'do not send'
@@ -35,7 +39,7 @@ BEGIN
                      ELSE 'hold' END AS result
     FROM held h LEFT JOIN evidence e ON e.id=h.id
       AND e.recipient=h.recipient AND e.attempt=h.attempt
-      AND e.matches=1 AND e.uses=1
+      AND e.provider_id ~ '^[^[:space:]]+$' AND e.matches=1 AND e.uses=1
   )
   SELECT count(*) INTO mismatches FROM decisions WHERE result IS DISTINCT FROM expected;
   IF mismatches <> 0 THEN RAISE EXCEPTION 'Unexpected synthetic decision'; END IF;
