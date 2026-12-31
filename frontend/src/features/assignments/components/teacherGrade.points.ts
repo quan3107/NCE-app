@@ -44,19 +44,29 @@ export function adjustmentCorrection(
     reason,
     delta: edits[index] === undefined ? delta : parsePointInput(edits[index]),
   }));
-  const total = rows.length
-    ? corrected.reduce((sum, row) => addPoints(sum, row.delta), 0)
-    : grade?.adjustments ?? 0;
+  // An individual delta may exceed the maximum when another offsets it.
+  // Accumulate in hundredths and validate the resulting score below.
+  const validDelta = (delta: number) => precise(delta) && Number.isSafeInteger(Math.round(delta * 100));
+  let cents = 0;
+  for (const { delta } of corrected) {
+    cents += Math.round(delta * 100);
+    if (!validDelta(delta) || !Number.isSafeInteger(cents)) {
+      cents = Number.NaN;
+      break;
+    }
+  }
+  const total = rows.length ? cents / 100 : grade?.adjustments ?? 0;
   const outsideRange = [draftRaw, raw].some((score) => {
     const adjusted = addPoints(score, total);
     return score >= 0 && score <= maximum && (adjusted < 0 || adjusted > maximum);
   });
-  const impossibleTotal = outsideRange || Math.abs(total) > maximum;
+  const impossibleTotal = outsideRange || Math.abs(total) > maximum ||
+    (!Number.isFinite(total) && corrected.every(({ delta }) => validDelta(delta)));
   const fields = rows.flatMap(({ reason, delta }, index) => {
-    if (!impossibleTotal && edits[index] === undefined && precise(delta) && Math.abs(delta) <= maximum) return [];
+    if (!impossibleTotal && edits[index] === undefined && validDelta(delta)) return [];
     return [{ index, reason, value: edits[index] ?? String(delta) }];
   });
-  const invalid = corrected.some(({ delta }) => !precise(delta) || Math.abs(delta) > maximum);
+  const invalid = !Number.isFinite(total);
   return {
     fields, total, invalid,
     replacement: Object.keys(edits).length ? corrected : undefined,
