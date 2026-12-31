@@ -266,6 +266,32 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   expect(current.updatedAt).not.toBe(grade.updatedAt);
   expect(Number(current.rawScore) + current.adjustments[0].delta).toBe(Number(current.finalScore));
   expect(current.feedback).toBe(feedback);
+
+  // The open form still has the earlier revision. A real rejected correction
+  // should fetch the winning grade without losing feedback or silently retrying.
+  const draft = 'Unsaved correction feedback';
+  await comment.fill(draft);
+  const update = teacher.getByRole('button', { name: 'Update Grade' });
+  const conflict = teacher.waitForResponse((response) => isWrite(response.request()));
+  const refreshed = teacher.waitForResponse((response) =>
+    response.url() === url && response.request().method() === 'GET');
+  await update.click();
+  expect((await conflict).status()).toBe(409);
+  expect((await (await refreshed).json()).updatedAt).toBe(current.updatedAt);
+  const review = teacher.getByRole('button', { name: 'Review current grade' });
+  await expect(review).toBeVisible();
+  await review.scrollIntoViewIfNeeded();
+  await expect(update).toBeDisabled();
+  await expect(comment).toHaveValue(draft);
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-conflict.png'), fullPage: true });
+  }
+  await review.click();
+  await expect(update).toBeEnabled();
+  await expect(score).toHaveValue(String(Number(current.rawScore)));
+  await expect(comment).toHaveValue(draft);
+  expect(writes).toBe(2);
+  expect(await (await read()).json()).toEqual(current);
 }
 
 export async function checkEmptyGrades(learner: Page) {
