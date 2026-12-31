@@ -27,10 +27,12 @@ CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 
 
 Three Chromium password session regressions and seven local OAuth
 cases passed. **AUTH-11 remains a defect.** Open a fresh profile tab
-with refresh held, then release it. Let navigation finish while holding
-the profile editor's first identity response independently. Wait
-for the workspace navigation and observe the route for up to three
-seconds. Treat an unresolved route as inconclusive. The test
+with refresh held, then release it. Hold the first profile response
+independently of navigation. Starting at that hold, watch for early
+rendering for up to three seconds. Continuous loading is expected
+until release. Then require navigation, the correct profile and an
+enabled editor. Treat missing observation evidence or a route that
+never settles after release as a failed check. The test
 uses the Vite profile module's browser stack frame to distinguish two
 callers of the same endpoint and fails if the frame is unavailable.
 On both the initial navigation and reload each role showed its own
