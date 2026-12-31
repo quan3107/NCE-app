@@ -35,7 +35,7 @@ import {
   extractEditableFeedback,
   extractTeacherEditedFeedback,
   selectLatestWritingFeedbackDraft,
-  syncWritingFeedbackPendingDecisionFeedback,
+  initialQueuedFeedback,
   type WritingFeedbackDecisionAction,
   type WritingFeedbackPendingDecision,
 } from '@features/ai-feedback/ui.logic';
@@ -47,6 +47,7 @@ type AiFeedbackReviewPanelProps = {
   assignment: Assignment;
   feedback: string;
   hasExistingGrade: boolean;
+  decisionBlocked?: boolean;
   expectedGradeUpdatedAt?: string;
   onGradeSaved?: (revision: string, committedFeedback: string) => void;
   onFeedbackChange: (feedback: string) => void;
@@ -91,6 +92,7 @@ export function AiFeedbackReviewPanel({
   assignment,
   feedback,
   hasExistingGrade,
+  decisionBlocked = false,
   expectedGradeUpdatedAt,
   onGradeSaved,
   onFeedbackChange,
@@ -113,6 +115,7 @@ export function AiFeedbackReviewPanel({
   const draft = selectLatestWritingFeedbackDraft(historyQuery.data, statusDraft);
   const view = buildWritingFeedbackDraftView(draft);
   const isPending =
+    decisionBlocked ||
     requestMutation.isPending ||
     regenerateMutation.isPending ||
     approveMutation.isPending ||
@@ -136,10 +139,14 @@ export function AiFeedbackReviewPanel({
   }, [draft?.id, generatedText]);
 
   useEffect(() => {
-    if (pendingDecision && pendingDecision.draftId !== draft?.id) {
+    if (!pendingDecision) return;
+    // A refetch can briefly have no draft. Only abandon a decision when
+    // the server confirms a different draft or one that already has a decision.
+    if (!enabled || (draft && (pendingDecision.draftId !== draft.id || !view.canDecide)) ||
+      (statusDraft === null && historyQuery.data?.length === 0)) {
       onPendingDecisionChange?.(null);
     }
-  }, [draft?.id, onPendingDecisionChange, pendingDecision]);
+  }, [draft, enabled, historyQuery.data, onPendingDecisionChange, pendingDecision, statusDraft, view.canDecide]);
 
   if (!enabled) {
     return (
@@ -167,28 +174,10 @@ export function AiFeedbackReviewPanel({
   const currentEditedFeedback = () => editedFeedback.trim();
 
   const queueDecisionAfterGradePost = (action: WritingFeedbackDecisionAction) => {
-    const feedbackMd = currentEditedFeedback();
-    if (!draft || !feedbackMd) {
-      toast.error('Teacher feedback is required before approval.');
-      return;
-    }
-    onFeedbackChange(feedbackMd);
-    onPendingDecisionChange?.({
-      action,
-      draftId: draft.id,
-      feedbackMd,
-    });
-    toast.success('AI feedback decision will be recorded when you post the grade.');
-  };
-
-  const handleEditedFeedbackChange = (value: string) => {
-    setEditedFeedback(value);
-    if (!draft || !queuedForCurrentDraft) {
-      return;
-    }
-    onPendingDecisionChange?.(
-      syncWritingFeedbackPendingDecisionFeedback(queuedForCurrentDraft, draft.id, value),
-    );
+    if (!draft) return;
+    onFeedbackChange(initialQueuedFeedback(feedback, editedFeedback));
+    onPendingDecisionChange?.({ action, draftId: draft.id });
+    toast.success('Posting the grade will use Teacher feedback for this decision.');
   };
 
   const handleRequest = async () => {
@@ -211,49 +200,30 @@ export function AiFeedbackReviewPanel({
     }
   };
 
-  const handleApprove = async () => {
-    const feedbackMd = currentEditedFeedback();
-    if (!draft || !feedbackMd) {
-      toast.error('Teacher feedback is required before approval.');
+  const handleDecision = async (action: WritingFeedbackDecisionAction) => {
+    if (!draft || isPending) return;
+    if (!hasExistingGrade) {
+      if (!pendingDecision && currentEditedFeedback()) queueDecisionAfterGradePost(action);
       return;
     }
-    if (!hasExistingGrade) {
-      queueDecisionAfterGradePost('approve');
+    // A queued retry updates feedback only. The draft editor remains independent.
+    const feedbackMd = queuedForCurrentDraft ? feedback.trim() : currentEditedFeedback();
+    if (!feedbackMd) {
+      toast.error('Teacher feedback is required before recording the decision.');
       return;
     }
     try {
-      const saved = await approveMutation.mutateAsync({
+      const mutation = action === 'approve' ? approveMutation : finalizeMutation;
+      const saved = await mutation.mutateAsync({
         draftId: draft.id,
         payload: { feedbackMd, ...(expectedGradeUpdatedAt && { expectedGradeUpdatedAt }) },
       });
       if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt, feedbackMd);
-      onFeedbackChange(feedbackMd);
+      if (!queuedForCurrentDraft) onFeedbackChange(feedbackMd);
       clearPendingDecision();
-      toast.success('AI feedback approved into grade feedback.');
-    } catch (error) {
-      toast.error(mutationErrorMessage(error));
-    }
-  };
-
-  const handleFinalize = async () => {
-    const feedbackMd = currentEditedFeedback();
-    if (!draft || !feedbackMd) {
-      toast.error('Teacher feedback is required before finalization.');
-      return;
-    }
-    if (!hasExistingGrade) {
-      queueDecisionAfterGradePost('finalize');
-      return;
-    }
-    try {
-      const saved = await finalizeMutation.mutateAsync({
-        draftId: draft.id,
-        payload: { feedbackMd, ...(expectedGradeUpdatedAt && { expectedGradeUpdatedAt }) },
-      });
-      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt, feedbackMd);
-      onFeedbackChange(feedbackMd);
-      clearPendingDecision();
-      toast.success('AI feedback finalized as teacher feedback.');
+      toast.success(action === 'approve'
+        ? 'AI feedback approved into grade feedback.'
+        : 'AI feedback finalized as teacher feedback.');
     } catch (error) {
       toast.error(mutationErrorMessage(error));
     }
@@ -282,7 +252,6 @@ export function AiFeedbackReviewPanel({
       return;
     }
     onFeedbackChange(feedbackMd);
-    clearPendingDecision();
   };
 
   return (
@@ -308,6 +277,11 @@ export function AiFeedbackReviewPanel({
             <AlertTitle>AI feedback is unavailable</AlertTitle>
             <AlertDescription>
               {mutationErrorMessage(statusQuery.error ?? historyQuery.error)}
+              {pendingDecision && !draft && (
+                <Button type="button" variant="outline" disabled={isPending} onClick={clearPendingDecision}>
+                  Cancel queued decision
+                </Button>
+              )}
             </AlertDescription>
           </Alert>
         )}
@@ -351,7 +325,7 @@ export function AiFeedbackReviewPanel({
               id="ai-feedback-draft"
               rows={8}
               value={editedFeedback}
-              onChange={(event) => handleEditedFeedbackChange(event.target.value)}
+              onChange={(event) => setEditedFeedback(event.target.value)}
               disabled={!view.canDecide}
               placeholder="AI draft text will appear here when feedback is ready."
             />
@@ -364,54 +338,67 @@ export function AiFeedbackReviewPanel({
 
         {draft && view.canDecide && (
           <div className="space-y-3 rounded-lg border p-4">
-            {!hasExistingGrade && (
-              <Alert className="border-sky-200 bg-sky-50 text-sky-900">
-                <AlertCircle className="size-4" />
-                <AlertTitle>Decision records after posting</AlertTitle>
-                <AlertDescription>{approveAction.description}</AlertDescription>
-              </Alert>
+            {queuedForCurrentDraft ? (
+              <div className="space-y-2">
+                <p role="status" className="text-sm">
+                  {hasExistingGrade || queuedForCurrentDraft.posted
+                    ? 'Grade posted. Retrying updates only the feedback and records the decision.'
+                    : (queuedForCurrentDraft.action === 'approve' ? 'Approval' : 'Finalization') + ' queued.'}
+                  {' '}The decision uses Teacher feedback. Select “Use in feedback field” to copy draft edits.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {hasExistingGrade && (
+                    <Button
+                      type="button"
+                      onClick={() => handleDecision(queuedForCurrentDraft.action)}
+                      disabled={isPending || !feedback.trim()}
+                    >
+                      {queuedForCurrentDraft.action === 'approve' ? 'Retry approval' : 'Retry finalization'}
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" onClick={clearPendingDecision} disabled={isPending}>
+                    Cancel queued decision
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {!hasExistingGrade && (
+                  <Alert className="border-sky-200 bg-sky-50 text-sky-900">
+                    <AlertCircle className="size-4" />
+                    <AlertTitle>Decision records after posting</AlertTitle>
+                    <AlertDescription>{approveAction.description}</AlertDescription>
+                  </Alert>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => handleDecision('approve')} disabled={isPending || !editedFeedback.trim()}>
+                    <CheckCircle2 className="mr-2 size-4" />
+                    {approveAction.label}
+                  </Button>
+                  {view.canFinalize && (
+                    <Button type="button" variant="secondary" onClick={() => handleDecision('finalize')}
+                      disabled={isPending || !editedFeedback.trim()}>
+                      <CheckCircle2 className="mr-2 size-4" />
+                      {finalizeAction.label}
+                    </Button>
+                  )}
+                  <Button type="button" variant="destructive" onClick={handleReject} disabled={isPending}>
+                    <XCircle className="mr-2 size-4" />
+                    Reject
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ai-feedback-rejection">Rejection reason</Label>
+                  <Textarea
+                    id="ai-feedback-rejection"
+                    rows={3}
+                    value={rejectionReason}
+                    onChange={(event) => setRejectionReason(event.target.value)}
+                    placeholder="Optional note retained with the rejected draft."
+                  />
+                </div>
+              </>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                onClick={handleApprove}
-                disabled={isPending || !editedFeedback.trim()}
-              >
-                <CheckCircle2 className="mr-2 size-4" />
-                {approveAction.label}
-              </Button>
-              {view.canFinalize && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={handleFinalize}
-                  disabled={isPending || !editedFeedback.trim()}
-                >
-                  <CheckCircle2 className="mr-2 size-4" />
-                  {finalizeAction.label}
-                </Button>
-              )}
-              <Button type="button" variant="destructive" onClick={handleReject} disabled={isPending}>
-                <XCircle className="mr-2 size-4" />
-                Reject
-              </Button>
-            </div>
-            {queuedForCurrentDraft && (
-              <p className="text-xs leading-5 text-muted-foreground">
-                {queuedForCurrentDraft.action === 'approve' ? 'Approval' : 'Finalization'} is
-                queued and will be recorded when the grade is posted.
-              </p>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="ai-feedback-rejection">Rejection reason</Label>
-              <Textarea
-                id="ai-feedback-rejection"
-                rows={3}
-                value={rejectionReason}
-                onChange={(event) => setRejectionReason(event.target.value)}
-                placeholder="Optional note retained with the rejected draft."
-              />
-            </div>
           </div>
         )}
 
