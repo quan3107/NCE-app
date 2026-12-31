@@ -102,6 +102,37 @@ test sessions, keep credentials quarantined and observe the signed-link
 expiry gate. Account for reads, writes, storage and retention before
 approving any provider check.
 
+## Prepare the offline source before capture
+
+Use a fresh [synthetic class](../database/fixtures.md#verify-the-coursework)
+on the isolated disposable source only. Run the coursework checks first.
+Use `@example.invalid` logins. Stop the API and workers. Confirm the pinned
+cluster, one teacher, zero files and exactly one unpublished **Station
+announcement** with one section `station` and null `audioFileId`. Never
+use this direct fixture setup on a hosted database.
+
+1. Generate a fresh file UUID. Use the class teacher UUID as owner and
+   `offline-rehearsal` as the synthetic bucket. In an empty private local
+   directory create the bucket and key `uploads/<owner>/<id>/station.ogg`.
+   Copy the verified `dialogue.ogg` there as independent test bytes.
+   Verify this copy against the [published hash](../../backend/src/prisma/seeds/assets/README.md).
+   This stand-in tests byte recovery only. It does not narrate the question.
+2. Over the local PostgreSQL socket in one transaction, lock the draft,
+   recheck the conditions above and insert a single `public.files` row
+   with that `id`, `owner_user_id`, bucket, key, `audio/ogg`, byte size,
+   lowercase SHA-256 checksum and current creation and update timestamps.
+   Update only that draft using
+   `jsonb_set(assignment_config,'{sections,0,audioFileId}',to_jsonb(:'file_id'::text))`
+   and set `published_at` and `"updatedAt"` to `now()`. Require exactly
+   one insert and one update. Verify the joined teacher, file, section
+   and publication, otherwise roll back.
+3. Commit, freeze and capture both the database and media. For step 3
+   of the independent copy read the local bucket by its exact key.
+   Never contact R2. The restored test uses loopback only. Require the
+   student course assignment list to return that published section,
+   its audio ID to match the manifest and neither learner to own it.
+   [Live upload and classroom checks](../database/listening.md) remain open.
+
 ## Offline playback test
 
 Use only the disposable synthetic class in a separate isolated test
