@@ -7,6 +7,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { checkDownload, retrySecondUpload } from './classroom-files';
 
 type AuthResponse = {
   accessToken: string;
@@ -363,6 +364,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     expect(signing.status()).toBe(200);
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove e2e-essay.pdf' })).toBeEnabled();
+    if (localStorageFixture) await retrySecondUpload(page, pdf);
     const fileSubmissionResponse = page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
@@ -403,33 +405,9 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.reload();
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
 
-    const firstDownloadResponse = page.waitForResponse((response) =>
-      response.url().endsWith(`/files/${fileId}/download`),
-    );
-    const firstPopup = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
-    const firstSigned = await (await firstDownloadResponse).json();
-    await firstPopup;
-    expect(new Date(firstSigned.expiresAt).getTime()).toBeGreaterThan(Date.now());
-    if (localStorageFixture) {
-      const url = new URL(firstSigned.url);
-      expect(url.hostname).toBe('127.0.0.1');
-      const bytes = await page.evaluate(async (location) => {
-        const response = await fetch(location, { credentials: 'omit', redirect: 'error' });
-        if (!response.ok) throw new Error('Download rejected');
-        return [...new Uint8Array(await response.arrayBuffer())];
-      }, url.href);
-      expect(bytes).toEqual([...pdf]);
-    }
-
-    const secondDownloadResponse = page.waitForResponse((response) =>
-      response.url().endsWith(`/files/${fileId}/download`),
-    );
-    const secondPopup = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
-    const secondSigned = await (await secondDownloadResponse).json();
-    await secondPopup;
-    expect(new Date(secondSigned.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    const expectedBytes = localStorageFixture ? pdf : undefined;
+    await checkDownload(page, fileId, expectedBytes);
+    await checkDownload(page, fileId, expectedBytes);
 
     const otherStudentAuth = await loginThroughApi(request, otherStudentEmail);
     expect(otherStudentAuth.user.role).toBe('student');
@@ -466,13 +444,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     await loginThroughBrowser(page, teacherEmail);
     await page.goto(`/teacher/grade/${fileSubmission.id}`);
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
-    const teacherDownloadResponse = page.waitForResponse((response) =>
-      response.url().endsWith(`/files/${fileId}/download`),
-    );
-    const teacherPopup = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
-    expect((await teacherDownloadResponse).status()).toBe(200);
-    await teacherPopup;
+    await checkDownload(page, fileId, expectedBytes);
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-06-teacher-download.png'),
     });
