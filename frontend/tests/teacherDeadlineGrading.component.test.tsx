@@ -15,10 +15,7 @@ const state = vi.hoisted(() => ({
   save: vi.fn(),
   loadingRubric: false,
   assignment: {
-    id: 'a',
-    courseId: 'c',
-    title: 'Text',
-    type: 'text',
+    id: 'a', courseId: 'c', title: 'Text', type: 'text',
     assignmentConfig: null as null | { rubricId: string } | { task1?: { prompt: string }; task2?: { prompt: string } },
     maxScore: 100,
   },
@@ -27,9 +24,7 @@ const state = vi.hoisted(() => ({
     submittedAt: new Date('2026-01-01T00:00:00Z'), version: 1,
   },
 }));
-vi.mock('@features/assignments/api', () => ({
-  markSubmissionAsGraded: vi.fn(),
-}));
+vi.mock('@features/assignments/api', () => ({ markSubmissionAsGraded: vi.fn() }));
 vi.mock('@features/assignments/staff-api', () => ({
   useStaffSubmission: () => ({ submission: state.submission, assignment: state.assignment }),
 }));
@@ -156,7 +151,7 @@ test.each([40, 8.123, '8.123', '', '1e-400', '75.000000000000001'])('repairs sav
     rubricBreakdown: [{ criterion: 'First', points: '40' }, { criterion: 'Second', points }],
   }, state.submission as Submission, new Map([['a', state.assignment as Assignment]]));
   state.existingGrade = saved;
-  render(<TeacherGradeFormPage submissionId="s" />);
+  const view = render(<TeacherGradeFormPage submissionId="s" />);
   const visible = points === 40 || Number(points) === 8.123 ? String(points) : '';
   expect((screen.getByLabelText('Second') as HTMLInputElement).value).toBe(visible);
   expect(rubricScoreLabel(saved.rubricBreakdown[1])).toBe(visible ? visible + ' points' : 'Score unavailable');
@@ -167,13 +162,18 @@ test.each([40, 8.123, '8.123', '', '1e-400', '75.000000000000001'])('repairs sav
   enter('Second', '35.01');
   post();
   expect(state.save).not.toHaveBeenCalled();
-  if (points === 40) enter('Raw Score', '61');
+  if (points === '') enter('Raw Score', '61');
   enter('Second', '35');
-  expect(screen.getByText(points === 40 ? '61/75' : '70/75')).toBeTruthy();
+  if (points === 40) {
+    state.assignment = { ...state.assignment, maxScore: 100, assignmentConfig: { rubricId: 'r' } };
+    view.rerender(<TeacherGradeFormPage submissionId="s" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Review current rubric' }));
+  }
+  expect(screen.getByText(points === '' ? '61/75' : points === 40 ? '70/100' : '70/75')).toBeTruthy();
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toEqual({
-    ...(points === 40 && { rawScore: 61, finalScore: 61 }),
+    ...(points === '' && { rawScore: 61, finalScore: 61 }),
     expectedSubmissionVersion: 1, feedbackMd: 'Keep this', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z',
     rubricBreakdown: [{ criterion: 'First', points: 40 }, { criterion: 'Second', points: 35 }],
   });
