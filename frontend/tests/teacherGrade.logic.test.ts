@@ -1,3 +1,4 @@
+/** Teacher grade logic tests preserve criterion identity across rubric changes. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -6,7 +7,17 @@ import {
   getExistingGradeFormState,
   getIeltsManualGradeCriteria,
   isValidIeltsBandScore,
+  uniqueRubricValues,
 } from '../src/features/assignments/components/teacherGrade.logic';
+
+test('transfers only unambiguous rubric marks including explicit zero', () => {
+  const row = { label: 'Evidence', value: '6' };
+  const criterion = { label: 'Evidence', key: 'a', max: 10 };
+  const repeated = [criterion, { ...criterion, key: 'b' }];
+  assert.equal(uniqueRubricValues([row], repeated)('Evidence'), undefined);
+  assert.equal(uniqueRubricValues([row, row], [criterion])('Evidence'), undefined);
+  assert.equal(uniqueRubricValues([{ ...row, value: '0' }], [criterion])('Evidence'), '0');
+});
 
 test('full IELTS writing assignments use task-scoped grading criteria', () => {
   const criteria = getIeltsManualGradeCriteria('writing', {
