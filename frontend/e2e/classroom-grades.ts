@@ -142,6 +142,36 @@ export async function checkGrade(
     await card.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'STU-14-grade.png') });
   }
   expect(writes).toBe(2);
+  // Simulate a historical row that current validation would reject. Repair
+  // its precision without publishing the row total as the official grade.
+  await teacher.route(gradeURL, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: {
+      ...saved, rubricBreakdown: [{ criterion: 'Evidence', points: 8.123 }],
+    } })
+    : route.continue());
+  await teacher.goto('/teacher/grade/' + submissionId);
+  const evidence = teacher.getByLabel('Evidence', { exact: true });
+  await expect(evidence).toHaveValue('8.123');
+  await evidence.fill('8.12');
+  await expect(teacher.getByText('60/75', { exact: true })).toBeVisible();
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-repair.png'), fullPage: true });
+  }
+  const repair = teacher.waitForResponse((result) =>
+    result.url() === gradeURL && result.request().method() === 'PUT');
+  await teacher.getByRole('button', { name: 'Update Grade' }).click();
+  const repaired = await repair;
+  expect(repaired.status()).toBe(200);
+  expect(repaired.request().postDataJSON()).not.toHaveProperty('rawScore');
+  expect(repaired.request().postDataJSON()).not.toHaveProperty('finalScore');
+  await teacher.unroute(gradeURL);
+  await expect(teacher).toHaveURL(/\/teacher\/submissions$/);
+  const afterRepair = await learner.request.get(gradeURL, student);
+  expect(afterRepair.status()).toBe(200);
+  expect(await afterRepair.json()).toMatchObject({
+    rawScore: saved.rawScore, finalScore: saved.finalScore, feedback,
+    rubricBreakdown: [{ criterion: 'Evidence', points: 8.12 }],
+  });
   await checkBounds(teacher, apiBase, boundsSubmissionId, studentToken, grader.accessToken);
 }
 
