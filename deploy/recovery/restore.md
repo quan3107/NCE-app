@@ -21,8 +21,10 @@ Set `POSTGRES_PASSWORD_FILE=/run/owner`. Use
 `--tmpfs /var/lib/postgresql/data:rw,size=1200m` for a small synthetic
 fixture. Size it for the full restore and indexes with sufficient memory.
 Require a trusted image, default private namespaces, disabled restart,
-0600 credentials and no swap or encrypted swap. The checker rejects
-other mounts. This target loses data when stopped. Never promote it,
+0600 credentials and no swap or encrypted swap. Use the default data
+directory and inline WAL. The checker rejects extra mounts and verifies
+the running server's resolved data and WAL directories are on tmpfs.
+This target loses data when stopped. Never promote it,
 mount source data or provide any provider keys.
 
 Do not install roles, migrate or seed. Wait for TCP readiness inside the
@@ -71,5 +73,7 @@ reuse of the populated target all failed. A transaction-local change to
 the listening draft produced a mismatch and rollback restored equality.
 The stricter mount check rejected a fresh target with an extra read-only
 bind before creating roles. A new tmpfs-only data target with just the
-approved password bind passed at 605 seconds of snapshot age. No application
+approved password bind passed at 605 seconds of snapshot age. Pointing
+PGDATA elsewhere failed before role creation. The final data and WAL
+checks passed on a fresh restore at 730 seconds of snapshot age. No application
 or sender ran during the restore. Hosted recovery remains open.
