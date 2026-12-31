@@ -37,9 +37,12 @@ async function runRecovery(t, setStage) {
   delete process.env.DIRECT_URL
   const id = randomUUID()
   const email = id + '@example.invalid'
+  const unknown = randomUUID() + '@example.invalid'
   const inbox = []
   process.env.NCE_MAIL_ENVIRONMENT = 'rehearsal'
-  process.env.NCE_REHEARSAL_RECIPIENTS = email
+  // Both synthetic addresses must pass policy so a mistaken send to the
+  // absent account would be visible to our in-memory transport.
+  process.env.NCE_REHEARSAL_RECIPIENTS = [email, unknown].join(',')
   process.env.CORS_ALLOWED_ORIGINS = origin
   // Each fresh recovery page also attempts cookie restoration on loopback.
   process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS = '30'
@@ -105,6 +108,7 @@ async function runRecovery(t, setStage) {
     headers: { authorization: 'Bearer ' + accessToken },
   })
   assert.equal((await readProfile()).status(), 200)
+  const message = 'If an eligible account exists for that email, a password reset link will be sent. Check your inbox and spam folder.'
   async function request(address) {
     await page.goto(origin + '/forgot-password')
     await page.getByLabel('Email address').fill(address)
@@ -113,14 +117,16 @@ async function runRecovery(t, setStage) {
       page.getByRole('button', { name: 'Send reset link' }).click(),
     ])
     assert.equal(response.status(), 200)
-    const { message } = await response.json()
+    assert.deepEqual(await response.json(), { message })
     await page.getByText(message, { exact: true }).waitFor()
-    return message
   }
   setStage('intercepted mail')
-  const unknown = await request(randomUUID() + '@example.invalid')
+  const { checkMailRecipient } = await import('../../backend/dist/config/rehearsalMail.js')
+  checkMailRecipient(unknown, process.env)
+  assert.equal((await owner.query('SELECT 1 FROM users WHERE email=$1', [unknown])).rowCount, 0)
+  await request(unknown)
   assert.equal(inbox.length, 0)
-  assert.equal(await request(email), unknown)
+  await request(email)
   assert.equal(inbox.length, 1)
   assert.deepEqual(inbox[0].to, [{ email }])
   const link = inbox[0].textContent.match(/^http:\/\/127\.0\.0\.1:3010\/reset-password#token=[a-f0-9]{64}$/m)
@@ -167,4 +173,6 @@ async function runRecovery(t, setStage) {
   ])
   await page.waitForURL(origin + '/student/dashboard')
   assert.equal((await me.json()).profile.id, id)
+  assert.equal(inbox.length, 1)
+  assert.deepEqual(inbox[0].to, [{ email }])
 }
