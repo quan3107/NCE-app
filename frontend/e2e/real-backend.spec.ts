@@ -229,9 +229,8 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         await tab.waitForFunction(() => performance.getEntriesByName('identity-held').length === 1,
           undefined, { timeout: 10000 });
         const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
-        // Let the sidebar finish and give the lazy route a bounded render
-        // window before releasing identity. A slow chunk proves nothing.
-        await expect(tab.locator('nav[aria-label="Workspace"] button .truncate').first()).toBeVisible();
+        // The held response establishes readiness. A correct restore can
+        // keep the entire shell hidden throughout this observation window.
         const rendered = await heading.waitFor({ timeout: 3000 }).then(() => true, (error) => {
           if (error.name !== 'TimeoutError') throw error;
           return false;
@@ -243,11 +242,11 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
           await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeDisabled();
         } else {
           await expect(loading).toBeVisible();
-          test.info().annotations.push({ type: 'AUTH-11 inconclusive', description:
-            user.role + ' route still loading during the observation window.' });
-          console.warn('AUTH-11 INCONCLUSIVE', user.role);
         }
         await tab.evaluate(() => window.dispatchEvent(new Event('resume-identity')));
+        await expect(heading).toBeVisible();
+        await expect(tab.locator('nav[aria-label="Workspace"] button .truncate').first()).toBeVisible();
+        await expect(loading).toHaveCount(0);
         // Navigation and the editor may fetch independently. A successful
         // navigation request alone cannot prove the editor received /me.
         await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeEnabled();
