@@ -6,7 +6,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutationLifetime } from '@lib/useMutationLifetime';
-import { Card, CardContent } from '@components/ui/card';
 import { PageHeader } from '@components/common/PageHeader';
 import { Button } from '@components/ui/button';
 import { useRouter } from '@lib/router';
@@ -23,7 +22,7 @@ import { useGradesQuery, useUpsertGradeMutation } from '@features/grades/api';
 import { useCourseRubricsQuery } from '@features/rubrics/api';
 import { useAuthStore } from '@store/authStore';
 import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision } from './AiFeedbackReviewPanel';
-import { TeacherGradePanels } from './TeacherGradePanels';
+import { StatusCard, TeacherGradePanels } from './TeacherGradePanels';
 import {
   addPoints,
   adjustmentCorrection,
@@ -57,7 +56,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [pendingAiDecision, setPendingAiDecision] = useState<AiFeedbackPendingDecision | null>(null);
-  const draftKey = useRef<string | null>(null);
+  const draftSubmissionId = useRef<string | null>(null);
+  const [reviewedGradeKey, setReviewedGradeKey] = useState<string>();
   const savedFeedback = useRef('');
   const [appliedGradeStateKey, setAppliedGradeStateKey] = useState<string | null>(null);
   // Freeze the reviewed version with the form; background refetches must not bless old feedback.
@@ -158,8 +158,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     setRawScoreInput(nextFormState.rawScoreInput?.toString() ?? '');
     // A rubric retry may rebuild the score inputs. Keep the teacher's
     // other edits and the submission version they actually reviewed.
-    if (draftKey.current !== gradeKey) {
-      draftKey.current = gradeKey;
+    if (draftSubmissionId.current !== submissionId) {
+      draftSubmissionId.current = submissionId;
+      setReviewedGradeKey(gradeKey);
       setAdjustmentDraft(null);
       savedFeedback.current = nextFormState.feedback;
       setFeedback(nextFormState.feedback);
@@ -243,8 +244,14 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const adjustmentSource = JSON.stringify([gradeKey, existingGrade?.rawScore, existingGrade?.adjustmentRows]);
   const newerGrade = existingGrade?.updatedAt && reviewedGradeUpdatedAt &&
     Date.parse(existingGrade.updatedAt) > Date.parse(reviewedGradeUpdatedAt);
-  const adjustmentsChanged = Boolean(newerGrade || (adjustmentDraft && adjustmentDraft.source !== adjustmentSource));
+  const replaced = reviewedSubmissionVersion !== null && submission.version !== reviewedSubmissionVersion;
+  const gradeChanged = reviewedGradeKey !== gradeKey || newerGrade || replaced;
+  const adjustmentsChanged = Boolean(gradeChanged || (adjustmentDraft && adjustmentDraft.source !== adjustmentSource));
   function reviewCurrentGrade() {
+    if (!submission) return;
+    if (replaced) setPendingAiDecision(null);
+    setReviewedSubmissionVersion(submission.version);
+    setReviewedGradeKey(gradeKey);
     setAdjustmentDraft(null);
     setScoreDraft(null);
     setAppliedGradeStateKey(null);
@@ -361,6 +368,11 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       markSubmissionAsGraded(submissionId);
 
       if (pendingAiDecision) {
+        // A failed follow-up decision must not make our own posted grade look foreign.
+        setReviewedGradeKey(`${submissionId}:${assignment.id}:${saved.id}`);
+        setReviewedGradeUpdatedAt(saved.updatedAt);
+        savedFeedback.current = feedbackForGrade;
+        setFeedback(feedbackForGrade);
         try {
           const decisionPayload = {
             draftId: pendingAiDecision.draftId,
@@ -412,9 +424,11 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       )}
       {adjustmentsChanged && (
         <div role="alert" className="mx-auto max-w-5xl space-y-2 p-4">
-          <p>The grade changed. Load the current grade to replace your draft scores and adjustments. Your feedback edits will stay.</p>
+          <p>{replaced ? 'The student replaced this work. Review the new submission.' : 'The grade changed.'} Loading the current grade replaces your draft scores and adjustments. Your feedback edits will stay.</p>
           <p className="whitespace-pre-wrap">Saved feedback: {existingGrade?.feedback || 'None'}</p>
-          <Button variant="outline" onClick={reviewCurrentGrade}>Review current grade</Button>
+          <Button variant="outline" disabled={gradesQuery.isFetching || upsertGradeMutation.isPending} onClick={reviewCurrentGrade}>
+            {replaced ? 'Review replacement submission' : 'Review current grade'}
+          </Button>
         </div>
       )}
       <TeacherGradePanels
@@ -451,10 +465,13 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         }}
         rawScore={previewRaw}
         rawScoreInput={rawScoreInput}
-        reviewPanel={
+        reviewPanel={!replaced && (
           <AiFeedbackReviewPanel
             expectedGradeUpdatedAt={reviewedGradeUpdatedAt}
-            onGradeSaved={setReviewedGradeUpdatedAt}
+            onGradeSaved={(revision, committedFeedback) => {
+              savedFeedback.current = committedFeedback;
+              setReviewedGradeUpdatedAt(revision);
+            }}
             assignment={assignment}
             feedback={feedback}
             hasExistingGrade={Boolean(existingGrade)}
@@ -463,36 +480,13 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
             pendingDecision={pendingAiDecision}
             submissionId={submissionId}
           />
-        }
+        )}
         rubricDrivenMode={rubricDrivenMode}
         rubricIds={rubricIds}
         rubricIsLoading={rubricsQuery.isLoading}
         scores={scoreInputs}
         submission={submission}
       />
-    </div>
-  );
-}
-
-function StatusCard({
-  destructive = false,
-  message,
-  title,
-}: {
-  destructive?: boolean;
-  message: string;
-  title?: string;
-}) {
-  return (
-    <div className="p-4 sm:p-6 lg:p-8">
-      <Card>
-        <CardContent className="py-12 text-center">
-          {title && (
-            <p className={destructive ? 'text-destructive font-medium' : 'font-medium'}>{title}</p>
-          )}
-          <p className="text-sm text-muted-foreground mt-2">{message}</p>
-        </CardContent>
-      </Card>
     </div>
   );
 }
