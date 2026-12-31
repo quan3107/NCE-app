@@ -120,6 +120,10 @@ async function watchWorkspace(page: Page, { email, role, fullName }: AuthRespons
       if (document.querySelector('input[type="password"]')) {
         report('login');
       }
+      if (Array.from(document.querySelectorAll('nav button')).some((button) =>
+        ['Login', 'Get Started'].includes(button.textContent?.trim() ?? ''))) {
+        report('anonymous shell');
+      }
     }).observe(document, {
       childList: true, subtree: true, characterData: true, attributeFilter: ['value'],
     });
@@ -278,11 +282,18 @@ for (const account of accounts) {
       expect(await authenticatedProfile.json()).toMatchObject({
         profile: {
           id: auth.user.id,
+          fullName: auth.user.fullName,
           email: account.email,
           role: account.role,
         },
       });
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      const identity = page.locator('header button:has([data-slot="avatar"]) > div');
+      const checkHeader = async (user: AuthResponse['user']) => {
+        await expect(identity.getByText(user.fullName, { exact: true })).toBeVisible();
+        await expect(identity.getByText(user.role, { exact: true })).toBeVisible();
+      };
+      await checkHeader(auth.user);
 
       // A dashboard redirect alone cannot prove that the API protects its data.
       const unexpected = await watchWorkspace(page, auth.user);
@@ -300,6 +311,7 @@ for (const account of accounts) {
         await page.goto(target.landingPath);
         await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
         await expect(page.getByRole('heading', { name: /^(Admin )?Dashboard$/ })).toBeVisible();
+        await checkHeader(auth.user);
         expect(unexpected).toEqual([]);
       }
 
@@ -316,6 +328,7 @@ for (const account of accounts) {
       await page.reload();
       expect((await restoredResponse).ok()).toBeTruthy();
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      await checkHeader(auth.user);
 
       const profileResponse = await page.request.get(`${apiBaseURL}/me`);
       expect(profileResponse.status()).toBe(401);
@@ -339,6 +352,7 @@ for (const account of accounts) {
       await page.reload();
       expect((await rotatedRestore).ok()).toBeTruthy();
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      await checkHeader(auth.user);
 
       const logoutResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/logout`,
