@@ -219,6 +219,7 @@ Browser E2E suites (from repo root):
 ```bash
 # Use a dedicated disposable demo API on isolated loopback. Start it
 # with AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 for repeated role restores.
+# Leave the frontend port free so the suite starts its own Vite server.
 # Keep the normal deployment limits. See deploy/classroom/README.md.
 npm --prefix frontend run e2e
 
