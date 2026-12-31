@@ -19,5 +19,12 @@ export async function checkDashboard(
   if (role === 'admin') {
     await expect(page.getByRole('button', { name: 'Refresh', exact: true }).first()).toBeEnabled();
     await expect(page.getByText('Unable to load dashboard data.')).toHaveCount(0);
+    // The delivery panel loads independently from the dashboard summary.
+    const refresh = page.getByRole('button', { name: 'Refresh deliveries', exact: true });
+    await expect(refresh).toBeEnabled();
+    const empty = page.getByText('No notification deliveries.', { exact: true });
+    const rows = page.getByRole('button', { name: 'Resend delivery', exact: true });
+    await expect(empty.or(rows).first()).toBeVisible();
+    await expect(page.getByText('Unable to load deliveries. Refresh to retry.')).toHaveCount(0);
   }
 }
