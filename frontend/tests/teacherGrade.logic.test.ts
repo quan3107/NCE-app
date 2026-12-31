@@ -9,6 +9,7 @@ import {
   getIeltsManualGradeCriteria,
   isValidIeltsBandScore,
   uniqueRubricValues,
+  repairCriteria,
   parsePointInput,
 } from '../src/features/assignments/components/teacherGrade.logic';
 
@@ -19,6 +20,15 @@ test('transfers only unambiguous rubric marks including explicit zero', () => {
   assert.equal(uniqueRubricValues([row], repeated)('Evidence'), undefined);
   assert.equal(uniqueRubricValues([row, row], [criterion])('Evidence'), undefined);
   assert.equal(uniqueRubricValues([{ ...row, value: '0' }], [criterion])('Evidence'), '0');
+});
+
+test('repairs keep saved labels and use linked limits only for matching rows', () => {
+  const saved = [
+    { key: 'saved-0', savedRowIndex: 0, label: 'Evidence', max: 75 },
+    { key: 'saved-1', savedRowIndex: 1, label: 'Earlier criterion', max: 75 },
+  ];
+  const linked = [{ key: '0', label: 'Evidence', max: 10 }];
+  assert.deepEqual(repairCriteria(saved, linked), [{ ...saved[0], max: 10 }, saved[1]]);
 });
 
 test('exact criteria win before normalized matches are considered', () => {
