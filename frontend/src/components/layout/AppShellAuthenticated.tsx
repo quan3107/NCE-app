@@ -33,7 +33,7 @@ type AppShellAuthenticatedProps = {
 export function AppShellAuthenticated({ children }: AppShellAuthenticatedProps) {
   const { currentUser, logout } = useAuthStore();
   const { currentPath, navigate } = useRouter();
-  const { items, badgeCounts, source, error, isLoading, refetch } = useNavigationContext();
+  const { items, badgeCounts, notificationsLoading, source, error, isLoading, refetch } = useNavigationContext();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const resolvedProfilePath = resolveProfilePath(currentUser.role);
@@ -128,6 +128,7 @@ export function AppShellAuthenticated({ children }: AppShellAuthenticatedProps) 
             size="icon"
             className="relative"
             aria-label={`Notifications, ${badgeCounts.notifications} unread`}
+            aria-busy={notificationsLoading}
             onClick={() => navigate(notificationItem.path)}
           >
             <Bell className="size-5" />
