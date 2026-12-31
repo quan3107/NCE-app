@@ -23,6 +23,8 @@ and
 
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
 
+- **2026-12-31 deadline retries** The [scheduler interruption test](backend/tests/jobs/deadlineRecovery.database.test.ts) stopped after the first assignment committed both channels. Two retries preserved its IDs and produced four unique queue entries across two assignments on PostgreSQL 17. Hosted checks remain open.
+
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
 
 - **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
