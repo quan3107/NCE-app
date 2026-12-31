@@ -152,6 +152,9 @@ async function runRecovery(t, setStage) {
   ])
   assert.equal(reset.status(), 200)
   await page.waitForFunction(() => !location.hash)
+  await page.getByText('Password reset. Sign in with your new password.', {
+    exact: true,
+  }).waitFor({ state: 'visible' })
   setStage('session and old credential rejection')
   assert.ok(await refreshDigest() === rotated)
   assert.equal((await readProfile()).status(), 401)
@@ -164,7 +167,8 @@ async function runRecovery(t, setStage) {
   const rejected = await page.request.post(api + '/auth/login', { data: { email, password } })
   assert.equal(rejected.status(), 401)
   setStage('replacement login')
-  await page.goto(origin + '/login')
+  await page.getByRole('link', { name: 'Back to sign in', exact: true }).click()
+  await page.waitForURL(origin + '/login')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(replacement)
   const [me] = await Promise.all([
