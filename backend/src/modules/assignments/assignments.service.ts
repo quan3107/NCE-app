@@ -293,7 +293,7 @@ export async function updateAssignment(
     const targetType = payload.type ?? existing.type
     const maximum = payload.assignmentConfig?.maxScore
     const keepHistoricalConfig =
-      targetType === existing.type &&
+      !isIeltsAssignmentType(existing.type) &&
       !isIeltsAssignmentType(targetType) &&
       typeof maximum === 'number' &&
       maximum > 0 &&
@@ -303,7 +303,9 @@ export async function updateAssignment(
     if (invalidMaximum && !isIeltsAssignmentType(targetType) && !keepHistoricalConfig) {
       throw createHttpError(400, 'Use at most two decimal places for the maximum score.')
     }
-    const changes = keepHistoricalConfig ? { ...payload, assignmentConfig: undefined } : payload
+    const changes = keepHistoricalConfig
+      ? { ...payload, assignmentConfig: undefined }
+      : payload
     const updateData = await buildAssignmentUpdateData(existing, changes, courseId, {
       dueAt,
       publishedAt,
