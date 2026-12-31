@@ -72,8 +72,9 @@ test.beforeAll(async ({ request, baseURL }) => {
 async function watchWorkspace(
   page: Page, { id, email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
   inbox: Inbox,
-  verifyInbox = trackInboxes(page),
+  verifyInbox?: Awaited<ReturnType<typeof trackInboxes>>,
 ) {
+  const checkInbox = verifyInbox ?? await trackInboxes(page);
   // Keep the evidence outside the document across full-page redirects.
   const unexpected: string[] = [];
   await page.exposeFunction('reportForeignView', (view: string) => {
@@ -136,7 +137,7 @@ async function watchWorkspace(
       performance.getEntriesByName('workspace-observer-ready', 'mark').length);
     expect(ready, 'Workspace monitoring must start in this document').toBe(1);
     await checkWorkspaceLinks(page, items);
-    await verifyInbox(id, inbox);
+    await checkInbox(id, inbox);
     await checkUnread(page, role, inbox.unread);
     expect(await page.evaluate(() => performance.getEntriesByName('unread-observer-ready').length)).toBe(1);
     expect(unexpected).toEqual([]);
@@ -360,7 +361,7 @@ for (const account of accounts) {
           response.url() === `${apiBaseURL}/auth/login`,
       );
 
-      const verifyInbox = trackInboxes(page);
+      const verifyInbox = await trackInboxes(page);
       await page.goto('/login');
       await page.getByLabel('Email').fill(account.email);
       await page.getByLabel('Password').fill(testPassword(account.passwordEnvironment));
