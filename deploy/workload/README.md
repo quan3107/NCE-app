@@ -64,4 +64,9 @@ grader, scores and feedback. It fingerprints the original submissions and
 grades, roster and assignments in consistent snapshots. A missing receipt,
 cross-user access, altered grade or lost write blocks acceptance. Stop and
 investigate failures with private evidence. Publish only aggregate results.
+For read-only session and shared-address checks require no work or files.
+The burst contract requires four completed files (one each for students
+1–4, with metadata receipts ordered by file ID), 48 final submissions on
+Course 1 Essay 26 and one official grade for the first learner by the
+owning teacher. Keep the prepared fingerprint and verified run ID private.
 The external release, runner, allowed networks and provider gates remain pending.
