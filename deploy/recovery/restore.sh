@@ -61,6 +61,14 @@ offline() {
         .Source == $password and .Destination == "/run/owner" and
         .RW == false and .Propagation == "rprivate"))
     )' > /dev/null
+  # A declared tmpfs alone does not tell us where the running server writes.
+  # This drill supports only the standard data directory and an inline WAL.
+  local data
+  data=$(rehearsal_sql -c 'SHOW data_directory')
+  [[ $data == /var/lib/postgresql/data ]]
+  [[ $(database realpath -e "$data") == "$data" ]]
+  [[ $(database realpath -e "$data/pg_wal") == "$data/pg_wal" ]]
+  [[ $(database stat -f -c %T "$data" "$data/pg_wal") == $'tmpfs\ntmpfs' ]]
   [[ $(rehearsal_sql -c 'SELECT system_identifier FROM pg_control_system()') == "$NCE_TARGET_CLUSTER" ]]
   [[ $(rehearsal_sql -c "SELECT NOT EXISTS (SELECT FROM pg_stat_activity
       WHERE datname=current_database() AND pid<>pg_backend_pid() AND backend_type='client backend')
