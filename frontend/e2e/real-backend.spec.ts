@@ -26,13 +26,21 @@ const apiBaseURL = (
 ).replace(/\/$/, '');
 // Reject inherited hosted targets during collection, before health checks
 // or password requests. Never include the supplied URL in an error.
-const classroomOrigin = 'http://127.0.0.1:3010';
-const healthURL = 'http://127.0.0.1:4000/health';
-if (apiBaseURL !== 'http://127.0.0.1:4000/api/v1' ||
-    (process.env.PLAYWRIGHT_BASE_URL ?? classroomOrigin) !== classroomOrigin ||
-    (process.env.PLAYWRIGHT_BACKEND_HEALTH_URL ?? healthURL) !== healthURL) {
-  throw new Error('Classroom session checks require the isolated loopback servers.');
+function requireLoopback(value: string): string {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !['http:', 'https:'].includes(url.protocol) ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      url.username || url.password || url.search || url.hash) {
+    throw new Error('Classroom session checks require the isolated loopback servers.');
+  }
+  return value;
 }
+
+requireLoopback(apiBaseURL);
+const classroomOrigin = requireLoopback(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3010');
+const healthURL = requireLoopback(
+  process.env.PLAYWRIGHT_BACKEND_HEALTH_URL ?? new URL('/health', apiBaseURL).href,
+);
 
 function testPassword(name: string): string {
   const configured = process.env[name] ?? process.env.PLAYWRIGHT_TEST_PASSWORD;
@@ -72,7 +80,6 @@ const accounts = [
   restrictedRead: string;
 }>;
 
-const checkBothOrders = process.env.PLAYWRIGHT_CLASSROOM_HOME === 'true';
 test.beforeAll(async ({ request, baseURL }) => {
   expect(baseURL === classroomOrigin).toBe(true);
   const response = await request.get(healthURL, { timeout: 5_000 });
@@ -321,11 +328,9 @@ async function observeSignIn(page: Page) {
 }
 
 for (const account of accounts) {
-  // Run independently of rotation and logout. The failing order is a
-  // separate opt-in local regression until the public route is fixed.
+  // Both request orders must pass independently of rotation and logout.
   const orders = ['content-first', 'refresh-first'] as const;
   for (const order of orders) {
-    if (order === 'refresh-first' && !checkBothOrders) continue;
     test('AUTH-12 ' + account.role + ' public home ' + order, async ({ page }) => {
       // Use the context's cookie without first loading the application.
       const login = await page.request.post(apiBaseURL + '/auth/login', {
