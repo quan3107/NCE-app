@@ -8,6 +8,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { checkDashboard, checkDestinations, checkWorkspaceLinks, type WorkspaceItem } from './classroom-dashboard';
 import { checkHome } from './classroom-home';
+import { holdIdentityReads, settleIdentity } from './classroom-restore';
 import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
 import { checkDistinctInboxes, checkUnread, type Inbox, readInbox, trackInboxes, watchUnread } from './classroom-unread';
 
@@ -144,67 +145,16 @@ async function watchWorkspace(
   };
 }
 
-async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[], inbox: Inbox) {
+async function checkDeepLink(
+  page: Page, user: AuthResponse['user'], items: WorkspaceItem[], inbox: Inbox, first: 'profile' | 'navigation',
+) {
   const tab = await page.context().newPage();
   const path = `/${user.role}/profile`;
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
     const checkWorkspace = await watchWorkspace(tab, user, items, inbox);
-    // Navigation and the profile module both fetch /me. In the Vite
-    // browser suite identify the profile caller explicitly and hold only
-    // its first real response. Fail closed if the source cannot be identified.
-    await tab.addInitScript(({ me, refresh }) => {
-      const fetch = window.fetch.bind(window);
-      let held = false;
-      window.fetch = async (input, init) => {
-        const target = input instanceof window.Request ? input.url : String(input);
-        const url = new URL(target, location.href).href;
-        if (url === refresh) {
-          const response = await fetch(input, init);
-          await response.clone().arrayBuffer();
-          if (response.ok) performance.mark('refresh-complete');
-          return response;
-        }
-        if (held || url !== me ||
-            !new Error().stack?.includes('/src/features/profile/api.ts')) {
-          return fetch(input, init);
-        }
-        held = true;
-        const response = await fetch(input, init);
-        await response.clone().arrayBuffer();
-        await new Promise<void>((resolve) => {
-          window.addEventListener('resume-identity', () => resolve(), { once: true });
-          performance.mark('identity-held');
-        });
-        performance.mark('identity-released');
-        return response;
-      };
-      let loadingStarted = false;
-      let profileSeen = false;
-      let gapSeen = false;
-      function observeRestore() {
-        const visible = (node: Element) => node.getClientRects().length > 0 &&
-          getComputedStyle(node).visibility === 'visible';
-        const loading = Array.from(document.querySelectorAll('[role="status"]')).some((node) =>
-          visible(node) && node.textContent?.trim() === 'Loading...');
-        if (loading) loadingStarted = true;
-        const fields = document.querySelectorAll('#profile-email, #profile-name');
-        const showingProfile = Array.from(fields).some(visible);
-        if (loadingStarted && !loading && !showingProfile && !gapSeen) {
-          gapSeen = true;
-          performance.mark('restore-gap');
-        }
-        if (!profileSeen && showingProfile) {
-          profileSeen = true;
-          const refreshed = performance.getEntriesByName('refresh-complete').length > 0;
-          performance.mark(refreshed ? 'restore-profile' : 'restore-before-refresh');
-        }
-      }
-      new MutationObserver(observeRestore).observe(document, {
-        childList: true, subtree: true, characterData: true, attributes: true,
-      });
-    }, { me, refresh });
+    await holdIdentityReads(tab, me, refresh);
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
       const profileRequests: Request[] = [];
       const collect = (request: Request) => {
@@ -229,31 +179,8 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         const result = await rotated;
         expect(result.status()).toBe(200);
         expect((await result.json()).user).toMatchObject(user);
-        await tab.waitForFunction(() => performance.getEntriesByName('identity-held').length === 1,
-          undefined, { timeout: 10000 });
-        const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
-        // The held response establishes readiness. A correct restore can
-        // keep the entire shell hidden throughout this observation window.
-        const rendered = await heading.waitFor({ timeout: 3000 }).then(() => true, (error) => {
-          if (error.name !== 'TimeoutError') throw error;
-          return false;
-        });
-        if (rendered) {
-          await expect(tab.locator('#profile-email')).toHaveValue(user.email);
-          await expect(tab.locator('#profile-role')).toHaveValue(user.role);
-          await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
-          await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeDisabled();
-        } else {
-          await expect(loading).toBeVisible();
-        }
-        await tab.evaluate(() => window.dispatchEvent(new Event('resume-identity')));
-        await expect(heading).toBeVisible();
-        await expect(tab.locator('nav[aria-label="Workspace"] button .truncate').first()).toBeVisible();
-        await expect(loading).toHaveCount(0);
-        // Navigation and the editor may fetch independently. A successful
-        // navigation request alone cannot prove the editor received /me.
-        await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeEnabled();
-        expect(profileRequests.length).toBeGreaterThan(0);
+        await settleIdentity(tab, first, user);
+        expect(profileRequests.length).toBeGreaterThanOrEqual(2);
         for (const request of profileRequests) {
           const response = await request.response();
           expect(response?.status()).toBe(200);
@@ -262,22 +189,6 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
           expect(restored.profile).toMatchObject({
             id: user.id, email: user.email, role: user.role, fullName: user.fullName,
           });
-        }
-        const early = await tab.evaluate(() => {
-          const marks = performance.getEntriesByType('mark').map((mark) => mark.name);
-          const released = marks.indexOf('identity-released');
-          const refreshed = marks.indexOf('refresh-complete');
-          if (refreshed < 0 || released <= refreshed) throw new Error('Invalid restore sequence.');
-          return marks.slice(0, released).filter((name) => name.startsWith('restore-'));
-        });
-        // Only the known early profile is a recorded defect. A blank
-        // interval is a separate regression, even if loading returns.
-        expect(early).not.toContain('restore-gap');
-        expect(early).not.toContain('restore-before-refresh');
-        if (early.includes('restore-profile')) {
-          test.info().annotations.push({ type: 'AUTH-11 defect', description:
-            user.role + ' before profile response: ' + early.join(', ') });
-          console.warn('AUTH-11 FAILED', user.role, early);
         }
         const identity = tab.locator('header button:has([data-slot="avatar"]) > div');
         await expect(identity.getByText(user.fullName, { exact: true })).toBeVisible();
@@ -428,7 +339,10 @@ for (const account of accounts) {
         await checkWorkspace();
       }
 
-      await checkDeepLink(page, auth.user, items, inbox);
+      for (const first of ['navigation', 'profile'] as const) {
+        await test.step('Restore with ' + first + ' first', () =>
+          checkDeepLink(page, auth!.user, items, inbox, first));
+      }
       await page.getByRole('button', { name: 'NCE', exact: true }).click();
       await expect(page).toHaveURL('/');
       await expect(page.locator('section:has(picture) h1')).toBeVisible();
