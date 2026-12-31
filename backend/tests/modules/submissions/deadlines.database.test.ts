@@ -158,6 +158,91 @@ databaseDescribe('deadline and course reminders through the real API', () => {
     expect((await submit(await assignment(1), 'Outsider', 3)).status).toBe(403)
   })
 
+  it('keeps four on-time IELTS attempts private and grades only objective answers', async () => {
+    // Stand in for completed uploads. Provider bytes are checked separately.
+    const recordings = [1, 2, 3].map((part) => ({
+      fileId: randomUUID(),
+      part: 'part' + part,
+      durationSeconds: 12,
+    }))
+    try {
+      for (const { fileId, part } of recordings) {
+        await owner.query(
+          `INSERT INTO files(id,owner_user_id,bucket,key,mime,size,checksum,"updatedAt")
+           VALUES($1,$2,'fixture',$3,'audio/ogg',10,'fixture',now())`,
+          [fileId, users[1], 'uploads/' + users[1] + '/' + fileId + '/' + part + '.ogg'],
+        )
+      }
+      for (const type of ['writing', 'reading', 'listening', 'speaking']) {
+        const objective = type === 'reading' || type === 'listening'
+        const section = {
+          id: 'section',
+          title: 'Practice',
+          ...(type === 'reading' ? { passage: 'Read this.' } : { audioFileId: null }),
+          questions: [{ id: 'q1', type: 'multiple_choice', answer: 'B' }],
+        }
+        const config = objective ? { version: 1, sections: [section] } : null
+        const assignmentId = await assignment(1, type, config)
+        let payload: Record<string, unknown> = {
+          answers: [{ questionId: 'q1', value: 'B' }],
+        }
+        if (type === 'writing') {
+          payload = {
+            task1: { text: 'Describe the trend.' },
+            task2: { text: 'Explain the change.' },
+          }
+        }
+        if (type === 'speaking') payload = { recordings }
+        const route = `/api/v1/assignments/${assignmentId}/submissions`
+        const save = async (status: string, work: Record<string, unknown>) => {
+          const response = await request(app)
+            .post(route)
+            .set('Authorization', auth())
+            .send({ status, payload: work })
+          expect(response.status, type + ' ' + response.body.message).toBe(201)
+          return response
+        }
+        let initial: Record<string, unknown> = {
+          answers: [{ questionId: 'q1', value: 'A' }],
+        }
+        if (type === 'writing')
+          initial = { task1: { text: 'Draft one.' }, task2: { text: 'Draft two.' } }
+        if (type === 'speaking') initial = { recordings: recordings.slice(0, 1) }
+        const draft = await save('draft', initial)
+        const read = (actor: number) =>
+          request(app).get(route).set('Authorization', auth(actor)).expect(200)
+        expect((await read(1)).body).toMatchObject([
+          { id: draft.body.id, status: 'draft', payload: initial },
+        ])
+        expect((await read(2)).body).toEqual([])
+        const submitted = await save('submitted', payload)
+        expect(submitted.body.id).toBe(draft.body.id)
+        const status = objective ? 'graded' : 'submitted'
+        const expected = {
+          id: draft.body.id,
+          status,
+          payload: { ...payload, version: 1 },
+        }
+        expect((await read(1)).body).toMatchObject([expected])
+        expect((await read(0)).body).toMatchObject([expected])
+        expect((await read(2)).body).toEqual([])
+        const { rows } = await owner.query(
+          `SELECT s.id,s.payload,s.status,s.submitted_at,g.id AS grade,g.raw_score
+           FROM submissions s LEFT JOIN grades g ON g.submission_id=s.id
+           WHERE s.assignment_id=$1 AND s.student_id=$2`,
+          [assignmentId, users[1]],
+        )
+        expect(rows).toMatchObject([{ ...expected, submitted_at: expect.any(Date) }])
+        if (objective) expect(Number(rows[0].raw_score)).toBe(1)
+        else expect(rows[0].grade).toBeNull()
+      }
+    } finally {
+      await owner.query('DELETE FROM files WHERE id=ANY($1::uuid[])', [
+        recordings.map((item) => item.fileId),
+      ])
+    }
+  })
+
   it('applies the cutoff to every supported type and regrades objective replacements beyond legacy attempt caps', async () => {
     const audio = randomUUID()
     await owner.query(

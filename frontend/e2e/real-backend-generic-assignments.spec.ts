@@ -5,12 +5,14 @@
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { checkEmptyGrades, checkExamples, checkGrade, restrictGradingContext } from './classroom-grades';
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { checkDownload, retrySecondUpload } from './classroom-files';
 
 type AuthResponse = {
   accessToken: string;
-  user: { id: string; email: string; role: 'teacher' | 'student' };
+  user: { fullName: string; id: string; email: string; role: 'teacher' | 'student' };
 };
 
 type AssignmentResponse = {
@@ -38,11 +40,17 @@ if (!password) {
 }
 const teacherEmail = process.env.PLAYWRIGHT_TEACHER_EMAIL ?? 'sarah.tutor@ielts.local';
 const studentEmail = process.env.PLAYWRIGHT_STUDENT_EMAIL ?? 'amelia.chan@ielts.local';
-const otherStudentEmail = 'diego.rojas@ielts.local';
+const otherStudentEmail = 'noah.patel@ielts.local';
 const courseTitle = 'IELTS Academic Writing Bootcamp';
-// CI has no bucket credentials. Opt in only when the real API has private R2
-// configured and its bucket CORS permits this browser origin.
-const r2Enabled = process.env.PLAYWRIGHT_R2_ENABLED === 'true';
+// The local transport fixture does not prove live R2 behavior.
+const localStorageFixture = process.env.PLAYWRIGHT_STORAGE_FIXTURE === 'true';
+const storageEnabled = localStorageFixture || process.env.PLAYWRIGHT_R2_ENABLED === 'true';
+if (localStorageFixture && (
+  apiBaseURL !== 'http://127.0.0.1:4000/api/v1' ||
+  process.env.PLAYWRIGHT_R2_ENABLED === 'true' ||
+  process.env.PLAYWRIGHT_BACKEND_COMMAND !== 'node --experimental-test-module-mocks tests/fixtures/classroom-storage.mjs' ||
+  !process.env.CI
+)) throw new Error('Use only the isolated loopback storage command without server reuse.');
 const roleLandingPath: Record<AuthResponse['user']['role'], string> = {
   teacher: '/teacher/dashboard',
   student: '/student/dashboard',
@@ -141,8 +149,13 @@ async function openStudentAssignment(page: Page, title: string): Promise<void> {
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 
-test('generic assignments enforce real submission and storage contracts', async ({ page, request }) => {
+test('generic assignments enforce real submission and storage contracts', async ({ browser, page, request }) => {
   test.setTimeout(120_000);
+  const runGrades = process.env.PLAYWRIGHT_CLASSROOM_GRADES === 'true';
+  if (runGrades) await restrictGradingContext(page);
+  if (!runGrades) test.info().annotations.push({
+    type: 'grading omitted', description: 'Requires PLAYWRIGHT_CLASSROOM_GRADES=true on disposable CI.',
+  });
   await mkdir(evidenceDir, { recursive: true });
   const createdAssignments: AssignmentResponse[] = [];
 
@@ -234,7 +247,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     const linkAssignment = await createGenericAssignment(page, {
       type: 'link',
       title: `E2E Generic Link ${suffix}`,
-      maxScore: 40,
+      maxScore: runGrades ? 75 : 40,
       publish: true,
     });
     const fileAssignment = await createGenericAssignment(page, {
@@ -314,6 +327,32 @@ test('generic assignments enforce real submission and storage contracts', async 
       path: path.join(evidenceDir, 'STU-04-link-submission.png'),
     });
 
+    // Grade only the disposable local demo assignment. Use separate sessions.
+    if (runGrades) {
+      const teacher = await browser.newPage();
+      try {
+        await restrictGradingContext(teacher);
+        const grader = await loginThroughBrowser(teacher, teacherEmail);
+        const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
+        await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
+          studentAuth.accessToken, peer.accessToken, grader.user, linkSubmission.id);
+        await checkExamples(page, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind) => {
+          const example = await createGenericAssignment(teacher, {
+            type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore: 20, publish: true,
+          });
+          createdAssignments.push(example);
+          return example;
+        });
+        await logoutThroughBrowser(teacher);
+        await loginThroughBrowser(teacher, 'sofia.mendes@ielts.local');
+        await checkEmptyGrades(teacher);
+        await logoutThroughBrowser(teacher);
+      } finally {
+        await teacher.close();
+      }
+      return; // Never enter storage or select a file in grading mode.
+    }
+
     // STU-05: the real sign/complete APIs back a browser upload; canonical metadata is submitted.
     await openStudentAssignment(page, fileAssignment.title);
     await page.getByRole('button', { name: 'Submit Assignment' }).click();
@@ -323,25 +362,41 @@ test('generic assignments enforce real submission and storage contracts', async 
       response => response.request().method() === 'POST' && response.url() === `${apiBaseURL}/files/sign`,
       { timeout: 15_000 },
     );
+    const pdf = Buffer.from('%PDF-1.4\nE2E assignment evidence\n');
     await page.locator('input[type="file"]').setInputFiles({
       name: 'e2e-essay.pdf',
       mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4\nE2E assignment evidence\n'),
+      buffer: pdf,
     });
     const signing = await signResponse;
-    if (!r2Enabled) {
+    const submissionURL = `${apiBaseURL}/assignments/${fileAssignment.id}/submissions`;
+    const headers = { authorization: `Bearer ${studentAuth.accessToken}` };
+    if (!storageEnabled) {
       expect(signing.status()).toBe(503);
       await expect(page.getByText('File storage is not configured. Contact the administrator.')).toBeVisible();
       await page.getByRole('button', { name: 'Remove e2e-essay.pdf' }).click();
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
       await expect(page.getByText('Please upload at least one file before submitting.')).toBeVisible();
+      // The API must also reject a reference that never completed an upload.
+      const rejected = await request.post(submissionURL, {
+        headers,
+        data: { status: 'submitted', payload: { files: [{ id: crypto.randomUUID() }] } },
+      });
+      expect(rejected.status()).toBe(400);
+      expect(await rejected.json()).toMatchObject({
+        message: 'Only completed files owned by the student can be submitted.',
+      });
+      const afterFailure = await request.get(submissionURL, { headers });
+      expect(afterFailure.status()).toBe(200);
+      expect(await afterFailure.json()).toEqual([]);
       test.info().annotations.push({ type: 'storage coverage', description:
-        'Verified unavailable-storage recovery. Successful STU-05/06 uploads/downloads require PLAYWRIGHT_R2_ENABLED=true and real R2 configuration.' });
+        'Verified unavailable-storage recovery only. Run the separate transport and approved R2 checks.' });
       return;
     }
     expect(signing.status()).toBe(200);
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove e2e-essay.pdf' })).toBeEnabled();
+    if (localStorageFixture) await retrySecondUpload(page);
     const fileSubmissionResponse = page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
@@ -360,6 +415,14 @@ test('generic assignments enforce real submission and storage contracts', async 
     );
     await page.reload();
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
+    const saved = await request.get(submissionURL, { headers });
+    expect(saved.status()).toBe(200);
+    expect(await saved.json()).toMatchObject([{
+      id: fileSubmission.id,
+      assignmentId: fileAssignment.id,
+      studentId: studentAuth.user.id,
+      payload: { files: canonicalFiles },
+    }]);
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-05-file-submission.png'),
     });
@@ -374,29 +437,26 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.reload();
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
 
-    const firstDownloadResponse = page.waitForResponse((response) =>
-      response.url().endsWith(`/files/${fileId}/download`),
-    );
-    const firstPopup = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
-    const firstSigned = await (await firstDownloadResponse).json();
-    await firstPopup;
-    expect(new Date(firstSigned.expiresAt).getTime()).toBeGreaterThan(Date.now());
-
-    const secondDownloadResponse = page.waitForResponse((response) =>
-      response.url().endsWith(`/files/${fileId}/download`),
-    );
-    const secondPopup = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
-    const secondSigned = await (await secondDownloadResponse).json();
-    await secondPopup;
-    expect(new Date(secondSigned.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    const key = String(canonicalFiles[0].objectKey);
+    await checkDownload(page, fileId, key, pdf);
+    await checkDownload(page, fileId, key, pdf);
 
     const otherStudentAuth = await loginThroughApi(request, otherStudentEmail);
-    const forbiddenDownload = await request.get(`${apiBaseURL}/files/${fileId}/download`, {
-      headers: { authorization: `Bearer ${otherStudentAuth.accessToken}` },
-    });
-    expect(forbiddenDownload.status()).toBe(403);
+    expect(otherStudentAuth.user.role).toBe('student');
+    expect(otherStudentAuth.user.id).not.toBe(studentAuth.user.id);
+    const peerAssignments = await request.get(
+      `${apiBaseURL}/courses/${fileAssignment.courseId}/assignments`,
+      { headers: { authorization: `Bearer ${otherStudentAuth.accessToken}` } },
+    );
+    expect(peerAssignments.status()).toBe(200);
+    expect(await peerAssignments.json()).toContainEqual(expect.objectContaining({ id: fileAssignment.id }));
+    for (const route of ['download', 'content']) {
+      const denied = await request.get(`${apiBaseURL}/files/${fileId}/${route}`, {
+        headers: { authorization: `Bearer ${otherStudentAuth.accessToken}` },
+        maxRedirects: 0,
+      });
+      expect(denied.status()).toBe(403);
+    }
 
     const traversalSign = await request.post(`${apiBaseURL}/files/sign`, {
       headers: { authorization: `Bearer ${studentAuth.accessToken}` },
@@ -416,13 +476,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     await loginThroughBrowser(page, teacherEmail);
     await page.goto(`/teacher/grade/${fileSubmission.id}`);
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
-    const teacherDownloadResponse = page.waitForResponse((response) =>
-      response.url().endsWith(`/files/${fileId}/download`),
-    );
-    const teacherPopup = page.waitForEvent('popup');
-    await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
-    expect((await teacherDownloadResponse).status()).toBe(200);
-    await teacherPopup;
+    await checkDownload(page, fileId, key, pdf);
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-06-teacher-download.png'),
     });

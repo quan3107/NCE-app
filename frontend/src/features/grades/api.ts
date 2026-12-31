@@ -262,25 +262,20 @@ export const toGrade = (
 
 const fetchGrades = async (
   submissions: Submission[],
-  assignmentMap: Map<string, Assignment>,
-): Promise<Grade[]> => {
+): Promise<ApiGrade[]> => {
   if (submissions.length === 0) {
     return [];
   }
 
   // Keep individual grading reads unchanged; list views use bounded batches.
   if (submissions.length > 1) {
-    const result: Grade[] = [];
-    const byId = new Map(submissions.map(submission => [submission.id, submission]));
+    const result: ApiGrade[] = [];
     for (let offset = 0; offset < submissions.length; offset += 100) {
       const page = await apiClient<{ items: ApiGrade[] }>('/submissions/grades', {
         auth: 'required', method: 'POST',
         body: { submissionIds: submissions.slice(offset, offset + 100).map(submission => submission.id) },
       });
-      for (const grade of page.items) {
-        const submission = byId.get(grade.submissionId);
-        if (submission) result.push(toGrade(grade, submission, assignmentMap));
-      }
+      result.push(...page.items);
     }
     return result;
   }
@@ -292,7 +287,7 @@ const fetchGrades = async (
           `/api/v1/submissions/${submission.id}/grade`,
           { auth: 'required' },
         );
-        return toGrade(grade, submission, assignmentMap);
+        return grade;
       } catch (error) {
         // Missing grades are expected for ungraded submissions; skip them instead of failing the query.
         if (error instanceof ApiError && error.status === 404) {
@@ -303,7 +298,7 @@ const fetchGrades = async (
     }),
   );
 
-  return results.filter((value): value is Grade => value !== null);
+  return results.filter((value): value is ApiGrade => value !== null);
 };
 
 const upsertGrade = async (
@@ -440,7 +435,16 @@ export function useGradesQuery(
 
   return useQuery({
     queryKey: [GRADES_KEY, currentUser.id, currentUser.role, ...submissionIds],
-    queryFn: () => fetchGrades(submissions, assignmentMap),
+    queryFn: () => fetchGrades(submissions),
+    // Submissions can arrive before assignment types and score limits.
+    // Cache only server results and map them with the current course data.
+    select: (grades) => {
+      const byId = new Map(submissions.map((submission) => [submission.id, submission]));
+      return grades.flatMap((grade) => {
+        const submission = byId.get(grade.submissionId);
+        return submission ? [toGrade(grade, submission, assignmentMap)] : [];
+      });
+    },
     enabled: canViewGrades && submissionIds.length > 0,
   });
 }

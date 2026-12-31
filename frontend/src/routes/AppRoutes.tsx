@@ -146,8 +146,13 @@ function AppLayout() {
 }
 
 function HomeGate() {
-  // Allow authenticated users to revisit the marketing homepage.
-  return <HomeRoute />;
+  const { currentUser, isRestoringSession, isAuthenticated } = useAuthStore();
+  // The public heading can render immediately. Wait for optional credentials
+  // before starting the course query so it runs once in the right scope.
+  const courseScope = isRestoringSession && !isAuthenticated
+    ? null
+    : `${currentUser.id}:${currentUser.role}`;
+  return <HomeRoute courseScope={courseScope} />;
 }
 
 function CourseDetailWrapper() {

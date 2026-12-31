@@ -7,6 +7,7 @@ import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 
 import { apiClient, ApiError } from '@lib/apiClient';
 import { queryClient } from '@lib/queryClient';
+import { invalidateHomepageContent } from '@features/marketing/api';
 import type {
   CmsPageContent,
   CmsPageKey,
@@ -96,6 +97,12 @@ export const rollbackCmsRevision = ({
     { auth: 'required', method: 'POST', body: { expectedDraftVersion } },
   );
 
+function invalidatePublishedContent(pageKey: CmsPageKey) {
+  return pageKey === 'homepage'
+    ? invalidateHomepageContent()
+    : queryClient.invalidateQueries({ queryKey: ['cms', pageKey] });
+}
+
 async function refreshPage(
   page: CmsPageState,
   options: { revisions?: boolean; published?: boolean } = {},
@@ -108,9 +115,7 @@ async function refreshPage(
     );
   }
   if (options.published) {
-    invalidations.push(
-      queryClient.invalidateQueries({ queryKey: ['cms', page.pageKey] }),
-    );
+    invalidations.push(invalidatePublishedContent(page.pageKey));
   }
   await Promise.all(invalidations);
 }
@@ -131,9 +136,7 @@ async function refreshAfterVersionConflict(
     );
   }
   if (options.published) {
-    invalidations.push(
-      queryClient.invalidateQueries({ queryKey: ['cms', pageKey] }),
-    );
+    invalidations.push(invalidatePublishedContent(pageKey));
   }
   await Promise.all(invalidations);
 }
@@ -150,7 +153,7 @@ export function useRefreshHomepageStatsMutation() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: draftKey('homepage') }),
         queryClient.invalidateQueries({ queryKey: pagesKey }),
-        queryClient.invalidateQueries({ queryKey: ['cms', 'homepage'] }),
+        invalidateHomepageContent(),
       ]);
     },
   });

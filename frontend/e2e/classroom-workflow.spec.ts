@@ -4,13 +4,51 @@
  * Why: Protects create/publish, submit, grade, and feedback visibility as the Phase 2 exit path.
  */
 
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import {
+  courseId,
   installClassroomApi,
   signInAs,
   student,
   teacher,
 } from './classroom-workflow.fixture';
+
+test('student plays section audio from the listening attempt', async ({ page }) => {
+  const api = await installClassroomApi(page);
+  const title = 'Listen to a dialogue';
+  const audioFileId = '11111111-1111-4111-8111-111111111111';
+  api.assignments.push({
+    id: 'listen', courseId, title, description: null, type: 'listening',
+    publishedAt: new Date().toISOString(), dueAt: null, latePolicy: null,
+    assignmentConfig: {
+      version: 1,
+      sections: [{
+        id: 'section', title: 'Dialogue', audioFileId, playback: { limitPlays: 1 },
+        questions: [{ id: 'q1', type: 'multiple_choice', options: ['A', 'B'], prompt: 'Choose one' }],
+      }],
+    },
+  });
+  const data = readFileSync('../backend/src/prisma/seeds/assets/dialogue.ogg.base64', 'utf8')
+    .replace(/^#.*$/gm, '').trim();
+  await page.route(`**/api/v1/files/${audioFileId}/content`, (route) =>
+    route.fulfill({ json: { url: 'data:audio/ogg;base64,' + data } }),
+  );
+  await signInAs(page, student, api);
+  await page.goto('/student/assignments');
+  await page.getByText(title).click();
+  await page.getByRole('button', { name: 'Submit Assignment' }).click();
+  const attempt = page.getByRole('dialog');
+  await expect(attempt.getByText('Play limit: 1')).toBeVisible();
+  const audio = attempt.locator('audio[controls]');
+  await expect(audio).toBeVisible();
+  await audio.evaluate(async (element: HTMLAudioElement) => {
+    element.muted = true;
+    await element.play();
+  });
+  await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime))
+    .toBeGreaterThan(0);
+});
 
 test('teacher publishes, student submits, teacher grades, and student sees feedback', async ({ page }) => {
   const api = await installClassroomApi(page);

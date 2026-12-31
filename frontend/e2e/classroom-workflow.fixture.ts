@@ -22,7 +22,7 @@ type ApiAssignment = {
   courseId: string;
   title: string;
   description: string | null;
-  type: 'writing';
+  type: 'writing' | 'listening';
   dueAt: string | null;
   latePolicy: null;
   publishedAt: string | null;

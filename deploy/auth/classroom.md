@@ -19,7 +19,8 @@ NODE_ENV=test RUN_DATABASE_TESTS=true npm exec --offline -- vitest run --no-file
 The classroom fixture publishes an announcement and moves a deadline
 from 25 to 23 hours away in a transaction that rolls back. It invokes the
 real queue handlers as the service role with intercepted mail. Repeated
-scans must send once per message to the approved student and suppress
+scans must deliver one of each message per channel to the active student.
+The muted student gets the announcement only. Both channels must suppress
 both messages for a learner removed before delivery. The other tests
 cover API authorization, retry behavior and reminder preferences. Manual
 handler calls cannot establish scheduler timing or inbox receipt.

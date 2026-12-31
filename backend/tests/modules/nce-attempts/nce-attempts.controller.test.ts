@@ -61,6 +61,20 @@ function nceAssetToken(overrides: { courseId?: string; key?: string } = {}) {
 }
 
 describe("nce-attempts.controller", () => {
+  it("rejects expired playback before reading any audio bytes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const token = nceAssetToken();
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      await expect(
+        getNceAssetAudio(audioRequest(token), response()),
+      ).rejects.toMatchObject({ statusCode: 401, message: "Unauthorized" });
+      expect(getNceAssetContentFile).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects normal API access tokens on the NCE audio route", async () => {
     const token = signAccessToken({
       userId: studentId,

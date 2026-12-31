@@ -19,23 +19,33 @@ and
 
 - **2026-12-31 External readiness.** The [offline probe tests](deploy/monitor/readiness.md) cover challenges, stale readiness, timeout and denial. External IP and alert delivery remain open.
 
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** The teacher post, learner read and PostgreSQL agreed on 60 points. The peer got 404 and an empty batch. Verified a rubric breakdown, official zero and missing scores. GRADE-03 failed on another submission. The API stored 76/75 and marked it graded. Hosted verification remains open.
+
 - **2026-12-31 termination signals** Both SIGINT and SIGTERM passed [shutdown sequencing](backend/tests/server.test.ts) with HTTP, job drain and Prisma completion held separately. The existing pg-boss drain checks also passed. Hosted checks remain open.
 
 - **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
 
 - **2026-12-30 HTTPS sessions** Verified [password session rotation and logout](deploy/auth/sessions.md) with local TLS and disposable PostgreSQL. Gated browser acceptance remains open.
 
+- **2026-12-31 [Submission files](deploy/classroom/files.md).** 24 synthetic backend checks passed. The separate restore fixture was skipped. Real bucket transfers and byte comparisons remain open.
+
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
+
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Local PostgreSQL recorded five submissions, one draft and two progress rows. The same lesson in a second course stayed untouched. Early completion and outsider access failed. The controller rejected expired playback before file lookup with a simulated clock. Hosted verification remains open.
 
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
 
 - **2026-12-31 Resource monitoring.** Three [resource tests](deploy/monitor/resources.md) passed. The local Linux and disposable PostgreSQL 17 sample emitted only aggregate metrics and fixed labels. Wrong cluster and simulated post-output database failure were rejected. Reserved blocks were excluded and a real lock wait cleared after release. Hosted sizing, installation and alert delivery remain open.
+
+- **2026-12-31 [IELTS attempts](deploy/classroom/ielts.md).** PostgreSQL and API checks passed for all four drafts, submissions, objective scores and peer isolation. Speaking used file rows without bytes. Hosted evidence remains open.
 
 - **2026-12-31 Backup schedule.** Verified [systemd configuration and retention](deploy/recovery/schedule.md) locally. A failed capture produced the fixed alert in simulation. Restic retained the latest 8 of 11 snapshots and pruned 11,560,462 bytes to 8,405,469. Timer activation, operator delivery and independent off-account storage remain open. The six-hour objective awaits approval.
 
 - **2026-12-31 deadline retries** The [scheduler interruption test](backend/tests/jobs/deadlineRecovery.database.test.ts) stopped after the first assignment committed both channels. Two retries preserved its IDs and produced four unique queue entries across two assignments on PostgreSQL 17. Hosted checks remain open.
 
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
+
+- **2026-12-31 [Classroom delivery](deploy/classroom/notifications.md).** 23 checks passed in the isolated delivery suite. The muted learner received only the announcement. The removed learner's queued messages were suppressed. Live scheduler and inbox checks remain open.
 
 - **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
 
@@ -412,21 +422,35 @@ and
 
 ## Frontend
 
+- **2026-12-31 Homepage restoration.** Session restoration used to clear a pending homepage query. Public content now stays available across account changes while featured courses wait for the correct credentials. On isolated loopback all 12 combinations of role, visit and response order displayed the heading with a single CMS request per visit. Anonymous access also passed.
+
+- **2026-12-31 Grade scale.** The grade list now maps server results with current assignment metadata. Two delayed-load tests reproduced the stale 100-point scale. Local Chromium showed 60/75 and 80% on initial load and reload after the fix. No stored grade changed.
+
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
 
 - **2026-12-31 [Classroom access](deploy/classroom/README.md).** All six foreign dashboard and API combinations were denied. Initial and restored headers matched the API identity. Seven local OAuth cases passed. For AUTH-11 each role showed its own profile while the profile request was pending, on both fresh tab and reload. For AUTH-12 all three roles stalled on direct home visits and reloads when refresh finished during the content request. Reversing the order worked on all six visits. The NCE button also worked. DG-01 showed reset confirmation and returned to login via Back to sign in. Recheck on the host and phone.
 
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** Confirmed 60/75 and 80% with feedback, label, grader and time after #319. Chromium verified band 7.5, linked rubric points, zero, unavailable, empty and failed list recovery. GRADE-03 failed when incomplete input attempted a zero grade (intercepted) and the form sent 76/75. Physical phone verification remains open.
+
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
 
+- **2026-12-31 [Submission files](deploy/classroom/files.md).** Seven component checks passed. Chromium verified failed signing and a loopback upload, persisted metadata, matching owner bytes, teacher authorization and classmate denial. Live R2 and phone checks remain open.
+
 - **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
+
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Chromium submitted five exercises, restored three matches and two blanks and continued after reload. The lookup error was visible. NCE-06 failed when the signed stream returned a simulated 401 without an app explanation. Refresh restored advancing playback. 21 component checks passed. Natural expiry, phone and audible output remain open.
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
 - **2026-12-30 bundled routes** Offline Chromium verified the login form, student assignment deep link, uncached reload and synthetic private marker check. [Hosted browser acceptance](deploy/pages/browser.md) still needs the gated site.
 
+- **2026-12-31 [IELTS attempts](deploy/classroom/ielts.md).** 13 component and 12 attempt checks passed. Chromium decoded both local recordings. Physical playback, real uploads and the finite replay requirement remain open.
+
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
+
+- **2026-12-31 [Classroom delivery](deploy/classroom/notifications.md).** Six component checks passed for announcement and notification behavior. Hosted browser, physical phone and inbox verification remain open.
 
 - **2026-12-30 Pages publication** Added the [manual rehearsal procedure](deploy/pages/README.md) for sibling hosts, alias restrictions and an approved static upload. Checked the local bundle layout. DEP-07 enforcement, DNS, certificates and real access checks remain open.
 
