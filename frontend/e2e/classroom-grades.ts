@@ -206,6 +206,13 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
     expect(response.status()).toBe(400);
     expect((await read()).status()).toBe(404);
   }
+  // The nested grade router may accept a second trailing slash.
+  const alternate = await teacher.request.put(url + '//', {
+    headers: { authorization: 'Bearer ' + grader, 'content-type': 'application/json' },
+    data: '{"expectedSubmissionVersion":1,"rawScore":75.000000000000001}',
+  });
+  expect([400, 404]).toContain(alternate.status());
+  expect((await read()).status()).toBe(404);
   await score.fill('75');
   const saved = teacher.waitForResponse((response) => isWrite(response.request()));
   await post.click();
