@@ -32,7 +32,8 @@ export function reconcile(before, after, result) {
       const { submissionId, grade } = receipt;
       const row = submissions.get(submissionId);
       check(
-        row?.status === "submitted" && !grades.has(submissionId),
+        ["submitted", "late"].includes(row?.status) &&
+          !grades.has(submissionId),
         "Unexpected grade",
       );
       grades.set(submissionId, grade);
@@ -46,7 +47,7 @@ export function reconcile(before, after, result) {
         studentId &&
         assignmentId &&
         payload?.version === 1 &&
-        ["draft", "submitted"].includes(status),
+        ["draft", "submitted", "late"].includes(status),
       "Invalid submission",
     );
     const row = submissions.get(id);
@@ -55,12 +56,11 @@ export function reconcile(before, after, result) {
       check(
         row.assignmentId === assignmentId &&
           row.studentId === studentId &&
-          row.status === "draft" &&
-          status === "draft",
+          row.status === "draft",
         "Submission identity or status changed",
       );
       // The API treats an identical draft as a no-op.
-      if (same(row.payload, payload)) continue;
+      if (status === "draft" && same(row.payload, payload)) continue;
       next.previous = [...row.previous, row.payload];
     }
     submissions.set(id, next);
