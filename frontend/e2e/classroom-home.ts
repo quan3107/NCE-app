@@ -19,11 +19,13 @@ export async function checkHome(
   const content = api + '/cms/homepage-content';
   const sessionGate = gate();
   const contentGate = gate();
+  let contentRequests = 0;
   await page.route(refresh, async (route) => {
     await sessionGate.ready;
     await route.continue();
   });
   await page.route(content, async (route) => {
+    contentRequests += 1;
     await contentGate.ready;
     await route.continue();
   });
@@ -62,6 +64,7 @@ export async function checkHome(
     await expect(page).toHaveURL('/');
     // Still fail the test, but collect reload evidence after a direct stall.
     await expect.soft(hero, 'AUTH-12 ' + order + ' ' + visit).toBeVisible({ timeout: 10_000 });
+    expect(contentRequests).toBe(1);
   } finally {
     sessionGate.release();
     contentGate.release();
