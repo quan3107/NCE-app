@@ -228,6 +228,8 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   }
   // Send literal JSON so the test client cannot pre-round the values.
   for (const member of ['"rawScore":1e-400', '"finalScore":75.000000000000001',
+    '"rawScore":75,"finalScore":75,"adjustments":[' +
+      '{"reason":"Credit","delta":70368744177664.02},{"reason":"Reversal","delta":-70368744177664.01}]',
     '"rubricBreakdown":[{"criterion":"Evidence","points":1e-400}]']) {
     const response = await teacher.request.put(url, {
       headers: { authorization: 'Bearer ' + grader, 'content-type': 'application/json' },
