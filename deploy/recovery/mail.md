@@ -23,8 +23,13 @@ test "$(rehearsal_sql -c "SELECT count(*) FROM notifications
   WHERE channel='email' AND status IN ('queued','sending')")" = 0
 ```
 
-3. Match each held row to independent delivery evidence by stable message
-   identity, intended recipient and attempt window. An example synthetic
+3. Require an independently recorded one-to-one link between the row and
+   provider transaction, with matching recipient and attempt window. The
+   current transport does not record a provider ID against the row. For
+   legacy mail accept only an independently retained, trusted dispatch
+   trace linking that exact notification ID to a provider receipt. A
+   matching recipient, subject or timestamp alone is insufficient.
+   Without a unique link leave the message held. An example synthetic
    ledger maps an accepted queued grade to **do not send**, a sending
    reminder without confirmation to **hold**, and a definitively rejected
    announcement to **review for replacement**. A missing event alone never
@@ -37,7 +42,11 @@ test "$(rehearsal_sql -c "SELECT count(*) FROM notifications
    mail (including password resets) separately. Reapply the hold after any
    replay and repeat the zero-count check. Block release if a pending job
    could regenerate a duplicate or the evidence is incomplete.
-5. After account and media checks, confirm the old sender remains fenced,
+5. Require a release enforcing the `restore_delivery_unverified` admin
+   resend guard. Check a held grade returns 409 and remains unchanged in
+   isolation. On an older release disable the resend route for all clients
+   and verify denial before any handoff. Keep access closed if neither is
+   possible. After account and media checks, confirm the old sender remains fenced,
    issue credentials to one approved replacement only, verify its target,
    allowlist and paused state, then authorize that single sender. Lift the
    outbound block only for that replacement. Observe the first controlled
@@ -46,3 +55,27 @@ test "$(rehearsal_sql -c "SELECT count(*) FROM notifications
 
 The rehearsal uses synthetic records and no provider. Verify real fencing,
 provider history and the one-sender handoff separately before reopening.
+
+## Disposable ledger check
+
+In a fresh synthetic target only, start with one queued, one sending and
+one uncertain email, plus a sent email and queued in-app control. Run the
+hold twice. Require exactly three held rows with no retry time and intact
+controls. Use the following mock ledger to exercise the three decisions.
+Require one row per outcome, zero email queued or sending and no external
+sends. Never derive live evidence from row order.
+
+```sql
+-- Synthetic controls only. Label three held IDs deterministically for this test.
+WITH held AS (
+  SELECT id, row_number() OVER (ORDER BY id) AS sample FROM notifications
+   WHERE channel='email' AND status='delivery_unknown'
+     AND failure_reason='restore_delivery_unverified' AND next_attempt_at IS NULL
+), ledger(sample, result) AS (
+  VALUES (1,'accepted'), (2,'ambiguous'), (3,'rejected')
+)
+SELECT CASE result WHEN 'accepted' THEN 'do not send'
+                   WHEN 'rejected' THEN 'review for replacement'
+                   ELSE 'hold' END, count(*)
+  FROM held JOIN ledger USING (sample) GROUP BY 1 ORDER BY 1;
+```
