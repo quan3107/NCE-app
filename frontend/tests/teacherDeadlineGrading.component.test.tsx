@@ -21,12 +21,13 @@ const state = vi.hoisted(() => ({
     feedback: string;
   },
   save: vi.fn(),
+  loadingRubric: false,
   assignment: {
     id: 'a',
     courseId: 'c',
     title: 'Text',
     type: 'text',
-    assignmentConfig: null as null | { rubricId: string } | { task1: { prompt: string } },
+    assignmentConfig: null as null | { rubricId: string } | { task1?: { prompt: string }; task2?: { prompt: string } },
     maxScore: 100,
   },
   submission: {
@@ -61,7 +62,8 @@ vi.mock('@features/ai-feedback/api', () => ({
 }));
 vi.mock('@features/rubrics/api', () => ({
   useCourseRubricsQuery: () => ({
-    data: [{ id: 'tasks', criteria: [
+    isLoading: state.loadingRubric,
+    data: state.loadingRubric ? undefined : [{ id: 'tasks', criteria: [
       { criterion: 'Task 1 - Evidence', levels: [{ points: 10 }] },
       { criterion: 'Task 2 - Evidence', levels: [{ points: 10 }] },
     ] }, { id: 'r', criteria: [
@@ -81,6 +83,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   state.existingGrade = null;
+  state.loadingRubric = false;
   state.assignment.type = 'text';
   state.assignment.maxScore = 100;
   state.assignment.assignmentConfig = null;
@@ -381,6 +384,61 @@ test.each([-5, 5])('blocks out-of-range adjusted scores (%s)', (adjustments) => 
   post();
   expect(screen.getByRole('alert').textContent).toMatch(/between 0 and 100/);
   expect(state.save).not.toHaveBeenCalled();
+});
+
+test.each(['reading', 'listening'])('feedback leaves %s answer counts and bands unchanged', async (type) => {
+  state.assignment.type = type;
+  state.assignment.maxScore = 9;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 34, finalScore: 7.5, adjustments: 0, feedback: 'Original',
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Edited' } });
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toEqual({ expectedSubmissionVersion: 1, feedbackMd: 'Edited' });
+});
+
+test.each([1, 2])('hydrates only the remaining writing task %i', (task) => {
+  state.assignment.type = 'writing';
+  state.assignment.maxScore = 9;
+  state.assignment.assignmentConfig = task === 1 ? { task1: { prompt: 'Compare' } } : { task2: { prompt: 'Discuss' } };
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 7, finalScore: 7, adjustments: 0, feedback: 'Original',
+    rubricBreakdown: [2, 1].flatMap((number) => [
+      number === 1 ? 'Task Achievement' : 'Task Response',
+      'Lexical Resource', 'Coherence & Cohesion', 'Grammatical Range & Accuracy',
+    ].map((criterion) => ({ criteria: 'Task ' + number + ' - ' + criterion, points: 5 + number }))),
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  const inputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
+  expect(inputs.map((input) => input.value)).toEqual(Array(4).fill(String(5 + task)));
+});
+
+test('waits for a linked rubric and allows correction of an impossible deduction', async () => {
+  state.assignment.assignmentConfig = { rubricId: 'r' };
+  state.assignment.maxScore = 75;
+  state.loadingRubric = true;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 30, finalScore: 5, feedback: 'Original',
+    adjustments: -25, adjustmentRows: [{ reason: 'Late', delta: -25 }],
+    rubricBreakdown: [{ criteria: 'Evidence', points: 9 }, { criteria: 'Organization', points: 10 }],
+  };
+  const view = render(<TeacherGradeFormPage submissionId="s" />);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('spinbutton')).toBeNull();
+  state.loadingRubric = false;
+  view.rerender(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Retain' } });
+  enter('Evidence', '10');
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  enter('Correct adjustment (Late)', '-5');
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({
+    rawScore: 20, finalScore: 15, feedbackMd: 'Retain', adjustments: [{ reason: 'Late', delta: -5 }],
+  });
 });
 
 test('checks rubric inputs and their sum without floating point drift', async () => {
