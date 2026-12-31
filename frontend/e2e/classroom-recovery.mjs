@@ -112,9 +112,15 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   const link = inbox[0].textContent.match(/^http:\/\/127\.0\.0\.1:3010\/reset-password#token=[a-f0-9]{64}$/m)
   assert.ok(link)
   const replacement = randomUUID()
-  await page.goto(link[0])
-  await page.locator('#recovery-password').fill(replacement)
-  await page.locator('#recovery-confirm').fill(replacement)
+  // Playwright includes the navigation URL and fill values in errors.
+  // Never attach the original exception to the public test failure.
+  try {
+    await page.goto(link[0])
+    await page.locator('#recovery-password').fill(replacement)
+    await page.locator('#recovery-confirm').fill(replacement)
+  } catch {
+    throw new Error('Could not open or fill the recovery form.')
+  }
   const active = await owner.query(
     `SELECT 1 FROM auth_sessions s JOIN auth_sessions prior ON prior.id=s.rotated_from_id
      WHERE s.user_id=$1 AND prior.user_id=$1 AND prior.family_id=s.family_id
@@ -123,10 +129,16 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
     [id, original, rotated],
   )
   assert.equal(active.rowCount, 1)
-  const reset = page.waitForResponse(api + '/auth/reset-password')
-  await page.getByRole('button', { name: 'Reset password' }).click()
-  assert.equal((await reset).status(), 200)
-  await page.waitForFunction(() => !location.hash)
+  try {
+    const [reset] = await Promise.all([
+      page.waitForResponse(api + '/auth/reset-password'),
+      page.getByRole('button', { name: 'Reset password' }).click(),
+    ])
+    assert.equal(reset.status(), 200)
+    await page.waitForFunction(() => !location.hash)
+  } catch {
+    throw new Error('Recovery submission or link cleanup failed.')
+  }
   assert.ok(await refreshDigest() === rotated)
   assert.equal((await readProfile()).status(), 401)
   const revoked = await previous.request.post(api + '/auth/refresh', { data: {} })
