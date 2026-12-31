@@ -48,6 +48,7 @@ export type WritingFeedbackResponse = {
 };
 
 export type WritingFeedbackReviewResponse = WritingFeedbackResponse & {
+  gradeUpdatedAt?: string;
   decision?: AiFeedbackDraftDecision | null;
   gradeId?: string | null;
   decidedAt?: string | null;
@@ -63,6 +64,7 @@ export type WritingFeedbackHistoryResponse = {
 };
 
 export type WritingFeedbackApprovalRequest = {
+  expectedGradeUpdatedAt?: string;
   feedbackMd: string;
   normalizedCriterionSuggestions?: WritingFeedbackCriterionSuggestion[];
 };
