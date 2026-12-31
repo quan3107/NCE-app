@@ -9,7 +9,21 @@ Check playback and persisted progress independently.
 Use the [CI browser job](../../.github/workflows/ci.yml) with locked
 dependencies, Chromium, synthetic settings, fresh keys and new loopback
 PostgreSQL 17. Confirm the isolated target before migration or seeding.
-Include the NCE content seed, compiled API and demo test password. Set
+Include the NCE content seed, compiled API and demo test password.
+Before starting servers, verify the owner URL independently, with
+the disposable cluster as the only reachable database. From the
+repository root apply the [test fixture](../../backend/tests/fixtures/classroom-lessons.sql)
+once using the CI owner (`postgres`) on `127.0.0.1:5432/nce_test`.
+It assigns the first lesson to a second enrolled course and replaces
+the second lesson's single gap with two blanks. Never run this on
+shared data.
+
+```bash
+psql -X "$DIRECT_URL" -v ON_ERROR_STOP=1 -f backend/tests/fixtures/classroom-lessons.sql
+unset DIRECT_URL
+```
+
+Set
 `PLAYWRIGHT_EVIDENCE_DIR` to a private temporary directory. Unset the
 owner URL and any custom origin, credential or base URL overrides.
 Explicitly export both CI runtime URLs using port 5432, loopback
@@ -29,9 +43,12 @@ for every run and discard the database and captures afterwards.
 [Chromium](../../frontend/e2e/real-backend-nce-protected-audio.spec.ts)
 played and refreshed course audio. Early completion failed. All five
 attempts submitted, the completed state survived reload, and Next lesson
-opened the second lesson. The unrelated student could neither read the
-path nor complete the lesson. Component checks also cover multi-blank
-inputs. These results cannot prove audible output or device compatibility.
+opened the second lesson. The same first lesson in the second course
+had no progress or attempts before or after completion. Two distinct
+draft answers in the second lesson survived reload in order and
+matched the API by exercise ID. The unrelated student could neither
+read the path nor complete the lesson. These results cannot prove
+audible output or device compatibility.
 
 ## Hosted verification pending
 
