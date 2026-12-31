@@ -47,6 +47,8 @@ for (const order of ["refresh first", "content first", "anonymous"]) {
     let restore!: (response: Response) => void;
     let publish!: (response: Response) => void;
     let requests = 0;
+    let signedInCourseReads = 0;
+    let publicCourseReads = 0;
     const session = new Promise<Response>((resolve) => {
       restore = resolve;
     });
@@ -65,8 +67,20 @@ for (const order of ["refresh first", "content first", "anonymous"]) {
         }
         if (path.endsWith("/cms/homepage-content")) {
           assert.equal(new Headers(init?.headers).has("Authorization"), false);
+          assert.equal(init?.credentials, "omit");
           requests += 1;
-          return requests === 1 ? initial : homepage("Restored Home");
+          return requests === 1 ? initial : Response.json({}, { status: 503 });
+        }
+        if (path.endsWith("/courses")) {
+          if (
+            new Headers(init?.headers).get("Authorization") ===
+            "Bearer student-token"
+          ) {
+            signedInCourseReads += 1;
+          } else {
+            publicCourseReads += 1;
+          }
+          return Response.json({ courses: [] });
         }
         return Response.json([]);
       },
@@ -87,6 +101,7 @@ for (const order of ["refresh first", "content first", "anonymous"]) {
     }
     if (order === "anonymous") {
       await act(async () => restore(Response.json({}, { status: 401 })));
+      await waitFor(() => assert.equal(publicCourseReads, 1));
       assert.ok(screen.getByRole("heading", { name: "Public Home" }));
       assert.equal(requests, 1);
       return;
@@ -98,9 +113,11 @@ for (const order of ["refresh first", "content first", "anonymous"]) {
     const cache = queryClient.getQueryCache().getAll();
     assert.ok(cache.every((entry) => entry.queryKey[0] !== "private"));
     if (order === "refresh first") {
-      await act(async () => publish(homepage("Late Home")));
+      await act(async () => publish(homepage("Public Home")));
     }
-    await screen.findByRole("heading", { name: "Restored Home" });
-    assert.equal(requests, 2);
+    await screen.findByRole("heading", { name: "Public Home" });
+    await waitFor(() => assert.equal(signedInCourseReads, 1));
+    assert.equal(publicCourseReads, 0);
+    assert.equal(requests, 1);
   });
 }
