@@ -147,3 +147,46 @@ test.each([
   expect(decisions[1]).toEqual({ feedbackMd: 'Unpublished draft', expectedGradeUpdatedAt: revised });
   expect(otherWrites).toEqual([]);
 });
+
+test.each(['queued', 'running'])('keeps edits while the recovered draft is temporarily %s', async (status) => {
+  let conflict = false;
+  let conflictStatusReads = 0;
+  let retry = false;
+  let finish!: () => void;
+  const delayedStatus = new Promise<void>((resolve) => { finish = resolve; });
+  vi.mocked(apiClient).mockImplementation(async (path) => {
+    if (path === writing + '/drafts/draft/approve') {
+      conflict = true;
+      throw new ApiError('Draft changed', 409);
+    }
+    if (path.endsWith('/detail')) {
+      if (conflict && !retry) {
+        retry = true;
+        throw new ApiError('Detail interrupted', 503);
+      }
+      return { assignment, submission } as never;
+    }
+    if (path.endsWith('/grade')) return grade as never;
+    if (path === writing + '/drafts') return { drafts: [{ ...draft, status }] } as never;
+    if (path === writing) {
+      if (conflict && ++conflictStatusReads === 1) return { ...draft, status } as never;
+      if (conflict) await delayedStatus;
+      return draft as never;
+    }
+    throw Error('Unexpected request ' + path);
+  });
+  openForm();
+  const editor = () => screen.getByLabelText('Teacher-edited AI feedback') as HTMLTextAreaElement;
+  await waitFor(() => expect(button('Approve').disabled).toBe(false));
+  fireEvent.change(editor(), { target: { value: 'Private revision' } });
+  fireEvent.click(button('Approve'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry submission' }));
+  try {
+    await waitFor(() => expect(editor().disabled).toBe(true));
+  } finally {
+    finish();
+  }
+  await waitFor(() => expect(editor().disabled).toBe(false));
+  expect(editor().value).toBe('Private revision');
+  expect(button('Approve').disabled).toBe(true);
+});
