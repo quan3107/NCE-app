@@ -35,6 +35,8 @@ and
 
 - **2026-12-30 release SSH** Exercised the [restricted command](deploy/release/transport.md) with local doubles. Hosted Access, key and tunnel checks remain open.
 
+- **2026-12-31 Background monitoring.** [Local checks](deploy/monitor/background.md) flagged missing schedules, overdue retries, expired leases, failed jobs and stranded mail and AI work on disposable PostgreSQL 17 with the installed pg-boss schema and synthetic application tables. Future retries stayed quiet. Synthetic backup age and stale evidence tests passed. Hosted evidence and alerting remain open.
+
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
 - **2026-12-31 Isolated database restore.** The [PostgreSQL 17 rehearsal](deploy/recovery/restore.md) passed at snapshot age 730 seconds with data and WAL on tmpfs. Roles, grantors, settings, ACLs, all three probes and all five record groups matched. Stale points, extra mounts, misplaced PGDATA, wrong pins and populated targets failed. Hosted recovery remains open.
