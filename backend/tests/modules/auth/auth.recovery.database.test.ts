@@ -92,8 +92,13 @@ databaseDescribe('password recovery transactions', () => {
       expect(me.body.profile.id).toBe(account.id)
       rotated.push(active)
     }
+    const unrotated = await handlePasswordLogin(
+      { email: account.email, password: oldPassword },
+      {},
+    )
+    expect((await protectedRequest(unrotated.accessToken)).status).toBe(200)
     await resetPassword({ token: account.token, password: newPassword })
-    for (const session of rotated) {
+    for (const session of [...rotated, unrotated]) {
       expect((await protectedRequest(session.accessToken)).status).toBe(401)
       await expect(
         handleSessionRefresh({}, { refreshToken: session.refreshToken }),
