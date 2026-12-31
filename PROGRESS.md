@@ -25,6 +25,8 @@ and
 
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
 
+- **2026-12-31 Backup schedule.** Verified [systemd configuration and retention](deploy/recovery/schedule.md) locally. A failed capture produced the fixed alert in simulation. Restic retained the latest 8 of 11 snapshots and pruned 11,560,462 bytes to 8,405,469. Timer activation, operator delivery and independent off-account storage remain open. The six-hour objective awaits approval.
+
 - **2026-12-31 deadline retries** The [scheduler interruption test](backend/tests/jobs/deadlineRecovery.database.test.ts) stopped after the first assignment committed both channels. Two retries preserved its IDs and produced four unique queue entries across two assignments on PostgreSQL 17. Hosted checks remain open.
 
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.

@@ -1,0 +1,15 @@
+# deploy/recovery/nce-backup.service serializes scheduled capture with releases.
+[Unit]
+Description=Capture an encrypted NCE database point
+OnFailure=nce-backup-alert.service
+After=remote-fs.target
+
+[Service]
+Type=oneshot
+UMask=0077
+LimitCORE=0
+TimeoutStartSec=30min
+EnvironmentFile=/etc/nce/backup.env
+ExecStart=/usr/bin/flock --nonblock --no-fork /var/lib/nce/release.lock /usr/bin/bash /opt/nce/current/deploy/recovery/scheduled.sh
+StandardOutput=null
+StandardError=null
