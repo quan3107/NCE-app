@@ -408,21 +408,7 @@ for (const account of accounts) {
             expect(content.status()).toBe(200);
             expect(await content.finished()).toBeNull();
             await expect(home).toHaveURL('/');
-            const hero = home.locator('section:has(picture) h1');
-            try {
-              await expect(hero).toBeVisible({ timeout: 10_000 });
-            } catch (error) {
-              // Only the teacher's direct visit has reproduced this stall.
-              if (account.role !== 'teacher' || visit !== 'direct') throw error;
-              if (!await home.getByText('Loading homepage content...', { exact: true }).isVisible()) {
-                throw error;
-              }
-              await expect(home).toHaveURL('/');
-              await expect(hero).toHaveCount(0);
-              const description = account.role + ' ' + visit + ' still loading after 10 seconds';
-              test.info().annotations.push({ type: 'AUTH-12 defect', description });
-              console.warn('AUTH-12 FAILED', description);
-            }
+            await expect(home.locator('section:has(picture) h1')).toBeVisible({ timeout: 10_000 });
           });
         }
       } finally {
