@@ -424,7 +424,7 @@ and
 
 - **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
 
-- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Chromium played protected audio, recovered from a simulated unavailable response, submitted five exercises, restored all three matches and both draft blanks and continued after reload. 21 component checks passed. Natural expiry, physical phone and audible output remain open.
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Chromium submitted five exercises, restored three matches and two blanks and continued after reload. The lookup error was visible. NCE-06 failed when the signed stream returned a simulated 401 without an app explanation. Refresh restored advancing playback. 21 component checks passed. Natural expiry, phone and audible output remain open.
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
