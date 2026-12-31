@@ -217,10 +217,11 @@ export const toGrade = (
     finalScoreValue ??
     (isIeltsBand ? (resolvedBand ?? 0) : (rawScoreValue ?? 0));
   const rubricBreakdown = (grade.rubricBreakdown ?? []).map((item) => {
-    // Validate historical text before conversion can hide an invalid
-    // saved mark. Missing points must remain distinguishable from zero.
+    // Keep visible excess precision for review just like numeric rows.
+    // Only recheck the original text when conversion could disguise an
+    // invalid mark as valid hundredths (for example, 1e-400 becoming 0).
     let points = toFiniteNumber(item.points) ?? Number.NaN;
-    if (!isIeltsBand && typeof item.points === 'string') {
+    if (!isIeltsBand && typeof item.points === 'string' && points === Number(points.toFixed(2))) {
       points = parsePointInput(item.points.trim());
     }
 
