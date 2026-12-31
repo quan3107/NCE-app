@@ -279,7 +279,7 @@ async function main() {
       return await prepare(db);
     }
     if (action === "monitor") return await monitor(db, dir, read("before"));
-    const state = await snapshot(db);
+    let state = await snapshot(db);
     state.target = hash(database);
     if (action === "before") {
       check(
@@ -295,9 +295,25 @@ async function main() {
         prepared.history === state.history && prepared.roster === state.roster,
         "Fixture changed after setup",
       );
+      let deadline;
+      if (mode === "burst") {
+        // Move only the synthetic assignment on the approved disposable installation.
+        check(
+          env.X07_BURST === "isolated-transfer-window",
+          "Require isolated burst",
+        );
+        const result = await db.query(
+          "UPDATE assignments SET due_at=date_trunc('milliseconds', now())+interval '2 minutes' WHERE id=$1 AND title='Course 1 Essay 26' AND type='text' AND \"deletedAt\" IS NULL RETURNING due_at",
+          [state.deadline],
+        );
+        check(result.rowCount === 1, "Missing deadline");
+        deadline = result.rows[0].due_at.toISOString();
+        state = { ...(await snapshot(db)), target: state.target };
+        check(state.due[state.deadline] === deadline, "Unexpected deadline");
+      }
       const run = randomUUID();
       write("before", { ...state, run, mode });
-      write("run", { run, mode });
+      write("run", { run, mode, deadline });
       return { mode, ready: true };
     }
     check(action === "after", "Unknown command");
