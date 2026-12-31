@@ -177,6 +177,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     for (const [value, message] of [
       ['0', 'Maximum score must be greater than 0 and no more than 10,000.'],
       ['75.125', 'Maximum score must have at most two decimal places.'],
+      ['75.000000000000001', 'Maximum score must have at most two decimal places.'],
     ]) {
       await page.getByLabel('Maximum Score').fill(value);
       await page.getByRole('button', { name: 'Create & Publish' }).click();
@@ -337,7 +338,7 @@ test('generic assignments enforce real submission and storage contracts', async 
         const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
         await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
           studentAuth.accessToken, peer.accessToken, grader, linkSubmission.id);
-        await checkExamples(page, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind, maxScore) => {
+        await checkExamples(page, teacher, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind, maxScore) => {
           const example = await createGenericAssignment(teacher, {
             type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore, publish: true,
           });
