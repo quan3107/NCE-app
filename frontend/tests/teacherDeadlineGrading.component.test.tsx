@@ -147,7 +147,7 @@ test.each(['rawScore', 'finalScore'])('checks retained %s before a feedback upda
   expect(state.save.mock.calls[0][0].payload).toMatchObject({ rawScore: 75, finalScore: 75, feedbackMd: 'Retain this' });
 });
 
-test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric points (%s) without a loaded rubric', async (points) => {
+test.each([40, 8.123, '8.123', '', '1e-400', '75.000000000000001'])('corrects saved rubric points (%s) without a loaded rubric', async (points) => {
   const { toGrade } = await vi.importActual<typeof import('../src/features/grades/api')>('../src/features/grades/api');
   if (points === 40) state.assignment.assignmentConfig = { rubricId: 'missing' };
   state.assignment.maxScore = 75;
@@ -157,8 +157,9 @@ test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric point
   }, state.submission as Submission, new Map([['a', state.assignment as Assignment]]));
   state.existingGrade = saved;
   render(<TeacherGradeFormPage submissionId="s" />);
-  expect((screen.getByLabelText('Second') as HTMLInputElement).value).toBe(points === 40 ? '40' : '');
-  if (points !== 40) expect(rubricScoreLabel(saved.rubricBreakdown[1])).toBe('Score unavailable');
+  const visible = points === 40 || Number(points) === 8.123 ? String(points) : '';
+  expect((screen.getByLabelText('Second') as HTMLInputElement).value).toBe(visible);
+  expect(rubricScoreLabel(saved.rubricBreakdown[1])).toBe(visible ? visible + ' points' : 'Score unavailable');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
   post();
   expect(state.save).not.toHaveBeenCalled();
