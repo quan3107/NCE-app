@@ -6,6 +6,7 @@ import { warnings } from "./budget.mjs";
 const now = 1800000000;
 const base = {
   checkedAt: now,
+  finishBy: now + 60,
   storageStart: now - 1000,
   mailStart: now - 200,
   dailyPeakBytes: [7000000000],
@@ -58,6 +59,21 @@ test("a late recovery copy can exceed the following period on its own", () => {
   assert.deepEqual(check({ ...finalDay, extraBytes: 8_000_000_000 }), [
     "storage-next",
   ]);
+});
+test("work must finish before either reset and within the fresh check window", () => {
+  const mailStart = now - 86400 + 60;
+  const r2 = {
+    storageStart: now - 30 * 86400 + 60,
+    dailyPeakBytes: Array(30).fill(0),
+  };
+  for (const boundary of [{ mailStart }, r2]) {
+    assert.deepEqual(check({ ...boundary, finishBy: now + 59 }), []);
+    assert.throws(() => check(boundary));
+    assert.throws(() => check({ ...boundary, finishBy: now + 61 }));
+  }
+  assert.throws(() => check({ finishBy: now }));
+  assert.throws(() => check({ finishBy: now + 301 }));
+  assert.throws(() => check({ checkedAt: now - 850, mailStart: now - 1000 }));
 });
 test("incomplete, expired, unsafe and wrong-period samples cannot pass", () => {
   for (const input of [
