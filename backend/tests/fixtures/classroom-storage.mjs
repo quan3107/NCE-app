@@ -21,6 +21,7 @@ if (
 
 // Simulate transport only. Signature validation, real CORS and expiry need R2.
 const objects = new Map()
+let failSecondFile = true
 const storage = createServer(async (req, res) => {
   if (req.headers.origin && req.headers.origin !== origin) return res.writeHead(403).end()
   res.setHeader('Access-Control-Allow-Origin', origin)
@@ -34,6 +35,10 @@ const storage = createServer(async (req, res) => {
   if (!internal && !url.searchParams.has('X-Amz-Signature'))
     return res.writeHead(403).end()
   if (req.method === 'PUT') {
+    if (failSecondFile && key.endsWith('/retry.pdf')) {
+      failSecondFile = false
+      return res.writeHead(503).end()
+    }
     if (objects.has(key)) return res.writeHead(412).end()
     if (objects.size >= 8 || !(Number(req.headers['content-length']) <= 1024)) {
       return res.writeHead(400).end()
