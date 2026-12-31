@@ -1,6 +1,6 @@
 // frontend/e2e/classroom-home.ts controls the order of two real requests
 // so a restore race cannot randomly prevent session and logout coverage.
-import { expect, type Page, type Request } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { getProfileInitials } from '../src/features/profile/profileInitials';
 import { checkDashboard } from './classroom-dashboard';
@@ -33,15 +33,11 @@ async function checkMenu(page: Page, user: HomeUser) {
   }
 }
 
-async function checkCourses(page: Page, requests: Request[], token: string) {
-  expect(requests.length).toBe(1);
-  const [request] = requests;
-  const response = await request.response();
-  if (!response) throw new Error('The featured courses request failed.');
-  expect(response.status()).toBe(200);
-  const authorization = await request.headerValue('authorization');
-  expect(authorization === 'Bearer ' + token).toBe(true);
-  const { courses }: { courses: { title: string }[] } = await response.json();
+type CourseList = { courses: { title: string }[] };
+
+async function checkCourses(page: Page, results: CourseList[]) {
+  expect(results.length).toBe(1);
+  const [{ courses }] = results;
   const titles = courses.map((course) => course.title);
   expect(titles).toContain('IELTS Academic Writing Bootcamp');
   const section = page.locator('section').filter({
@@ -80,7 +76,7 @@ export async function checkHome(
     expect((await session.json()).user).toMatchObject(user);
     await initial.finished();
   }
-  const courses = trackDocumentReads(page, api + '/courses');
+  const courses = await trackDocumentReads<CourseList>(page, api + '/courses');
   await page.route(refresh, async (route) => {
     await sessionGate.ready;
     await route.continue();
@@ -128,12 +124,12 @@ export async function checkHome(
     await expect(page).toHaveURL('/');
     await expect(hero, 'AUTH-12 ' + order + ' ' + visit).toBeVisible({ timeout: 10_000 });
     await expect(hero).toHaveText('Achieve Your Target IELTS Band Score');
-    await checkCourses(page, await courses.take(), token);
+    await checkCourses(page, await courses.take(token));
     expect(contentRequests).toBe(1);
   } finally {
-    courses.stop();
     sessionGate.release();
     contentGate.release();
+    await courses.stop();
     await page.unrouteAll({ behavior: 'wait' });
   }
   await checkMenu(page, user);
