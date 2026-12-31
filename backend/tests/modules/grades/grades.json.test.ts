@@ -2,10 +2,30 @@
  * File: tests/modules/grades/grades.json.test.ts
  * Purpose: Exercise the numeric spelling that would otherwise be lost on JSON parsing.
  */
+import express from 'express'
+import request from 'supertest'
 import { describe, expect, it } from 'vitest'
-import { validPointTokens } from '../../../src/modules/grades/grades.json.js'
+import { pointJson, validPointTokens } from '../../../src/modules/grades/grades.json.js'
 
 describe('score JSON tokens', () => {
+  it.each([
+    ['75.000000000000001', true],
+    ['74.25', false],
+  ])('checks the same UTF-16 score as the JSON parser (%s)', async (score, invalid) => {
+    const app = express()
+    app.put('/grade', pointJson, (req, res) => {
+      res.json({ score: req.body.rawScore, invalid: res.locals.invalidPointTokens })
+    })
+    // The generic UTF-16 charset relies on the byte order mark.
+    const body = Buffer.from('\uFEFF{"rawScore":' + score + '}', 'utf16le').swap16()
+    await request(app)
+      .put('/grade')
+      .set('Content-Type', 'application/json; charset=utf-16')
+      .serialize(() => body)
+      .send({})
+      .expect(200, { score: Number(score), invalid })
+  })
+
   it.each([
     '{"rawScore":1e-400}',
     '{"finalScore":75.000000000000001}',
