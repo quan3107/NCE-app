@@ -217,7 +217,9 @@ output under `frontend/.cache/x07` out of releases.
 Browser E2E suites (from repo root):
 
 ```bash
-# Real-backend Playwright checks (requires running backend + demo seed)
+# Use a dedicated disposable demo API on isolated loopback. Start it
+# with AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 for repeated role restores.
+# Keep the normal deployment limits. See deploy/classroom/README.md.
 npm --prefix frontend run e2e
 
 # Opt-in mocked UI checks and synthetic cookie-race auth harness
