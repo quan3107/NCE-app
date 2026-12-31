@@ -14,21 +14,46 @@ export function alerts(mode, data, now = Date.now()) {
   }
   if (mode !== "backup") return ["configuration"];
   // Integer UTC seconds, independently observed on the recovery host.
-  const { checkedAt, capturedAt, verifiedPointAt } = data;
+  const { checkedAt, captures, verifiedPointAt } = data;
   const seconds = Math.floor(now / 1000);
   if (
     Object.keys(data).length !== 3 ||
-    ![checkedAt, capturedAt, verifiedPointAt].every(
+    !Array.isArray(captures) ||
+    ![checkedAt, verifiedPointAt].every(
       (n) => Number.isSafeInteger(n) && n > 0 && n <= seconds,
     ) ||
     seconds - checkedAt > 600 ||
-    capturedAt > checkedAt ||
-    verifiedPointAt > capturedAt
+    captures.some(
+      (entry) =>
+        !entry ||
+        Object.keys(entry).length !== 2 ||
+        !Number.isSafeInteger(entry.startedAt) ||
+        !Number.isSafeInteger(entry.confirmedAt) ||
+        entry.startedAt <= 0 ||
+        entry.startedAt > entry.confirmedAt ||
+        entry.confirmedAt > checkedAt,
+    ) ||
+    verifiedPointAt > checkedAt ||
+    !captures.some((entry) => entry.startedAt === verifiedPointAt)
   )
     return ["evidence"];
   const due = Math.floor((seconds - 1800) / 10800) * 10800;
   const result = [];
-  if (capturedAt < due) result.push("missed-capture");
+  // A later success cannot satisfy an earlier slot, even after pruning.
+  for (let i = 0; i < 8; i++) {
+    const slot = due - i * 10800;
+    if (
+      !captures.some(
+        ({ startedAt, confirmedAt }) =>
+          startedAt >= slot &&
+          startedAt < slot + 1800 &&
+          confirmedAt <= slot + 1800,
+      )
+    ) {
+      result.push("missed-capture");
+      break;
+    }
+  }
   if (seconds - verifiedPointAt >= 5 * 3600) result.push("recovery-age");
   return result;
 }
