@@ -340,7 +340,7 @@ export async function upsertGrade(
         expectedSubmissionPayload ?? submission.payload,
       )
     ) {
-      throw createHttpError(409, 'The student replaced this work. Reload before grading.')
+      throw createHttpError(409, 'Work replaced. Review the new submission.')
     }
     const gradeBefore = await tx.grade.findFirst({
       where: { submissionId, deletedAt: null },
