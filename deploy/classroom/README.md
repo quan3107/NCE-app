@@ -20,8 +20,9 @@ run from `frontend/` with `DIRECT_URL` unset and workers paused
 and delete local test artifacts after inspection.
 
 ```bash
-CI=true npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=list
-CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list
+results=$(mktemp -d)
+CI=true npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/roles"
+CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/oauth"
 ```
 
 Three Chromium password session regressions and seven local OAuth
