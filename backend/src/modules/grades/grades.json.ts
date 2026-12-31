@@ -5,6 +5,7 @@
  * JSON syntax, compression, size limits and body parsing on every supported runtime.
  */
 import express, { type RequestHandler } from 'express'
+import iconv from 'iconv-lite'
 import { createHttpError } from '../../utils/httpError.js'
 
 const pointFields = new Set(['rawScore', 'finalScore', 'points', 'maxScore'])
@@ -26,7 +27,8 @@ export const pointJson: RequestHandler = (req, res, next) => {
     limit: '1mb',
     verify(_req, _res, body, encoding) {
       try {
-        invalid = !validPointTokens(new TextDecoder(encoding).decode(body))
+        // Match Express's decoder, including UTF-16 byte order detection.
+        invalid = !validPointTokens(iconv.decode(body, encoding))
       } catch {
         invalid = true
       }
