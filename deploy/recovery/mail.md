@@ -58,24 +58,12 @@ provider history and the one-sender handoff separately before reopening.
 
 ## Disposable ledger check
 
-In a fresh synthetic target only, start with one queued, one sending and
-one uncertain email, plus a sent email and queued in-app control. Run the
-hold twice. Require exactly three held rows with no retry time and intact
-controls. Use the following mock ledger to exercise the three decisions.
-Require one row per outcome, zero email queued or sending and no external
-sends. Never derive live evidence from row order.
-
-```sql
--- Synthetic controls only. Label three held IDs deterministically for this test.
-WITH held AS (
-  SELECT id, row_number() OVER (ORDER BY id) AS sample FROM notifications
-   WHERE channel='email' AND status='delivery_unknown'
-     AND failure_reason='restore_delivery_unverified' AND next_attempt_at IS NULL
-), ledger(sample, result) AS (
-  VALUES (1,'accepted'), (2,'ambiguous'), (3,'rejected')
-)
-SELECT CASE result WHEN 'accepted' THEN 'do not send'
-                   WHEN 'rejected' THEN 'review for replacement'
-                   ELSE 'hold' END, count(*)
-  FROM held JOIN ledger USING (sample) GROUP BY 1 ORDER BY 1;
-```
+In a fresh synthetic restore, run the hold twice with one queued, one
+sending and one uncertain email, plus a sent email and queued in-app
+control. Require three held rows with no retry time and intact controls.
+Then run the separate [receipt matching test](mail-ledger.test.sql)
+with `rehearsal_sql -f - < deploy/recovery/mail-ledger.test.sql`.
+Its fixed synthetic notification and provider IDs exercise accepted,
+rejected, missing, conflicting, reused and mismatched evidence. Require
+success, zero queued or sending emails and no external sends. This test
+uses no real identity or provider data and cannot release a message.
