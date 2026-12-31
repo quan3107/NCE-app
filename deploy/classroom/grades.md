@@ -86,8 +86,8 @@ New generic assignment maxima must use at most two decimal places.
 Keep historical limits unchanged. For example, a limit of 75.125
 allows 75.12 and rejects 75.13. Feedback edits preserve absent scores
 and existing rubrics. Correct invalid retained scores or rubric totals
-before publishing an edit. When no rubric loads, the form shows
-invalid saved rows for correction and preserves their labels. Verify that
+before publishing an edit. The form shows invalid saved rows for correction
+and preserves their labels even when a linked rubric loads. Verify that
 repairing a row from 8.123 to 8.12 leaves an official 60/75 unchanged.
 Only an explicit raw score edit should rescore the work during this repair.
 The local browser check simulates the invalid row on read, saves the
