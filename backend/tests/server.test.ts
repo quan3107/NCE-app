@@ -152,6 +152,53 @@ describe("server startup", () => {
     expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
   });
 
+  it.each(["SIGINT", "SIGTERM"] as const)(
+    "waits for HTTP work and job drain before disconnecting on %s",
+    async (first) => {
+      const exited = exit();
+      const http = Promise.withResolvers<void>();
+      const job = Promise.withResolvers<void>();
+      const database = Promise.withResolvers<void>();
+      mocks.disconnect.mockImplementationOnce(async () => {
+        await database.promise;
+        mocks.events.push("disconnected");
+      });
+      mocks.handler.handle.mockReturnValue(http.promise);
+      mocks.stop.mockImplementationOnce(async () => {
+        await job.promise;
+        mocks.events.push("stopped");
+      });
+      await import("../src/server.js");
+      await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+      void mocks.handler.handle();
+      signal(first);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mocks.server.close).toHaveBeenCalledOnce();
+      expect(mocks.stop).not.toHaveBeenCalled();
+      expect(mocks.disconnect).not.toHaveBeenCalled();
+      expect(exited).not.toHaveBeenCalled();
+
+      http.resolve();
+      await vi.waitFor(() => expect(mocks.stop).toHaveBeenCalledOnce());
+      signal(first === "SIGINT" ? "SIGTERM" : "SIGINT");
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mocks.disconnect).not.toHaveBeenCalled();
+      expect(exited).not.toHaveBeenCalled();
+
+      job.resolve();
+      await vi.waitFor(() => expect(mocks.disconnect).toHaveBeenCalledOnce());
+      expect(exited).not.toHaveBeenCalled();
+      database.resolve();
+      await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
+      expect(mocks.server.close).toHaveBeenCalledOnce();
+      expect(mocks.stop).toHaveBeenCalledOnce();
+      expect(mocks.disconnect).toHaveBeenCalledOnce();
+      expect(mocks.disconnect).toHaveBeenCalledBefore(exited);
+      expect(exited).toHaveBeenCalledOnce();
+      expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+    },
+  );
+
   it("waits for a disconnected client's handler after socket close", async () => {
     const exited = exit();
     let complete!: () => void;
