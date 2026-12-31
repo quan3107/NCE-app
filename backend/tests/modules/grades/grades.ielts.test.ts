@@ -77,6 +77,44 @@ describe('grades.service.upsertGrade', () => {
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma))
   })
 
+  it.each([AssignmentType.writing, AssignmentType.speaking])(
+    'preserves the recorded %s band on a feedback-only edit',
+    async (type) => {
+      const assignment = { ...buildSubmission().assignment, type }
+      prisma.submission.findFirst.mockResolvedValue(
+        buildSubmission({ assignment }) as never,
+      )
+      const save = (extra = {}) =>
+        upsertGrade(
+          { submissionId },
+          { feedbackMd: 'Edited', expectedSubmissionVersion: 1, ...extra },
+          { id: teacherId, role: UserRole.teacher },
+        )
+      await expect(save()).rejects.toThrow(/criterion breakdowns/)
+      prisma.grade.findFirst.mockResolvedValue({
+        id: 'grade',
+        band: 7,
+        rubricBreakdown: [{ criterion: 'Lexical Resource', points: 6 }],
+      } as never)
+      await expect(save({ band: 8 })).rejects.toThrow(/criterion breakdowns/)
+      await expect(save({ adjustments: [] })).rejects.toThrow(/criterion breakdowns/)
+      expect(prisma.grade.upsert).not.toHaveBeenCalled()
+      await save()
+      expect(prisma.grade.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({
+            feedback: 'Edited',
+            band: undefined,
+            rawScore: undefined,
+            finalScore: undefined,
+            rubricBreakdown: undefined,
+            adjustments: undefined,
+          }),
+        }),
+      )
+    },
+  )
+
   it('accepts equivalent JSON spellings of speaking half-bands over HTTP', async () => {
     const { putGrade } = await import('../../../src/modules/grades/grades.controller.js')
     const { pointJson } = await import('../../../src/modules/grades/grades.json.js')
