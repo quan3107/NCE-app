@@ -31,10 +31,10 @@ type TeacherGradePanelsProps = {
   hasExistingGrade?: boolean;
   onFeedbackChange: (feedback: string) => void;
   onPostGrade: () => void;
-  onRawScoreChange: (score: number) => void;
+  onRawScoreChange: (score: string) => void;
   onScoreChange: (criterionKey: string, score: number) => void;
   rawScore: number;
-  rawScoreInput: number;
+  rawScoreInput: string;
   reviewPanel?: ReactNode;
   rubricDrivenMode: boolean;
   rubricIds: string[];
@@ -67,7 +67,8 @@ export function TeacherGradePanels({
   submission,
 }: TeacherGradePanelsProps) {
   const finalPercentage =
-    !ieltsGradingMode && assignment.maxScore > 0 ? `${((finalScore / assignment.maxScore) * 100).toFixed(0)}%` : 'N/A';
+    !ieltsGradingMode && assignment.maxScore > 0 && Number.isFinite(finalScore)
+      ? `${((finalScore / assignment.maxScore) * 100).toFixed(0)}%` : 'N/A';
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -212,12 +213,9 @@ function RubricPanel({
                 type="number"
                 min="0"
                 max={criterion.max}
-                step={criterion.step ?? 1}
-                value={scores[criterion.key] ?? 0}
-                onChange={(event) => {
-                  const nextValue = parseFloat(event.target.value);
-                  onScoreChange(criterion.key, Number.isNaN(nextValue) ? 0 : nextValue);
-                }}
+                step={criterion.step ?? 0.01}
+                value={Number.isFinite(scores[criterion.key]) ? scores[criterion.key] : ''}
+                onChange={(event) => onScoreChange(criterion.key, event.currentTarget.valueAsNumber)}
               />
               {ieltsGradingMode && (
                 <p className="text-xs text-muted-foreground">Use IELTS bands from 0 to 9 in 0.5 increments.</p>
@@ -264,11 +262,9 @@ function FreeformGradePanel({
           type="number"
           min="0"
           max={assignment.maxScore}
+          step="0.01"
           value={rawScoreInput}
-          onChange={(event) => {
-            const nextValue = parseFloat(event.target.value);
-            onRawScoreChange(Number.isNaN(nextValue) ? 0 : nextValue);
-          }}
+          onChange={(event) => onRawScoreChange(event.currentTarget.value)}
         />
         <p className="text-xs text-muted-foreground">Max assignment score: {assignment.maxScore}</p>
       </div>
@@ -320,7 +316,7 @@ function GradeSummaryPanel({
       <CardContent className="space-y-4">
         <div className="flex justify-between">
           <span className="text-muted-foreground">{ieltsGradingMode ? 'Average Band' : 'Raw Score'}</span>
-          <span className="font-medium">{rawScore}</span>
+          <span className="font-medium">{Number.isFinite(rawScore) ? rawScore : '—'}</span>
         </div>
         {adjustments !== 0 && (
           <div className="flex justify-between">
@@ -331,7 +327,7 @@ function GradeSummaryPanel({
         <div className="pt-4 border-t flex justify-between items-center">
           <span className="font-medium">Final Score</span>
           <span className="text-3xl font-medium">
-            {ieltsGradingMode ? `Band ${finalScore}` : `${finalScore}/${assignment.maxScore}`}
+            {!Number.isFinite(finalScore) ? '—' : ieltsGradingMode ? `Band ${finalScore}` : `${finalScore}/${assignment.maxScore}`}
           </span>
         </div>
         {!ieltsGradingMode && (
