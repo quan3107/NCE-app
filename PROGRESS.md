@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 Local DEP-16 results (UTC).** [Both windows](deploy/workload/results.md) kept 50 users active each minute with zero unexpected errors. The hour included 70,101 requests and 200 rotations. The five-minute API p95 exceeded both October measurements. Hosted checks and target approval remain open.
+
 - **2026-12-31 Burst checks.** Added [isolated file, CSV and deadline waves](deploy/workload/burst.md) with dedicated storage approval, grade checks and file reconciliation. All 39 local tests passed. Keep live R2 and external measurements open.
 
 - **2026-12-31 Shared address.** Added [bounded refresh and login recovery checks](deploy/workload/shared.md) using a dedicated synthetic address, normal limits and real waits. The local suite passed 37 checks. Hosted verification remains open.

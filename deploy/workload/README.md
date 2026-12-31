@@ -9,6 +9,10 @@ before creating accounts. For isolated local tests use the CI roles and
 `nce_test`. Use only synthetic users. Neither the historical setup script
 nor the old HTTP load generator is safe for a hosted target.
 
+See [session checks](sessions.md), [paced traffic](paced.md),
+[shared-IP recovery](shared.md), [bursts](burst.md) and
+[the December local results](results.md).
+
 ## Block delivery first
 
 Keep the API stopped until setup succeeds. Verify the release, cluster ID,
