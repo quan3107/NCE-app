@@ -72,6 +72,9 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   const previous = await browser.newContext()
   const session = await previous.request.post(api + '/auth/login', { data: { email, password } })
   assert.equal(session.status(), 200)
+  const current = await previous.request.post(api + '/auth/refresh', { data: {} })
+  assert.equal(current.status(), 200)
+  assert.equal((await current.json()).user.id, id)
   async function request(address) {
     await page.goto(origin + '/forgot-password')
     await page.getByLabel('Email address').fill(address)
