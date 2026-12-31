@@ -30,6 +30,7 @@ import {
   getAssignmentRubricIds,
   getExistingGradeFormState,
   getIeltsManualGradeCriteria,
+  invalidSavedCriteria,
   isValidIeltsBandScore,
   parsePointInput,
   pointError,
@@ -81,16 +82,17 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     [assignment?.assignmentConfig, assignment?.type],
   );
   const ieltsGradingMode = ieltsGradeCriteria.length > 0;
-  const gradeCriteria = useMemo(
-    () =>
-      ieltsGradingMode
-        ? ieltsGradeCriteria
-        : selectedRubric
-          ? toGradeCriteria(selectedRubric.criteria)
-          : [],
-    [ieltsGradeCriteria, ieltsGradingMode, selectedRubric],
+  const savedCriteria = useMemo(
+    () => assignment && !isIeltsAssignmentType(assignment.type)
+      ? invalidSavedCriteria(existingGrade, assignment.maxScore) : [],
+    [assignment, existingGrade],
   );
-  const rubricDrivenMode = gradeCriteria.length > 0 && (ieltsGradingMode || selectedRubric !== null);
+  const gradeCriteria = useMemo(() => {
+    if (ieltsGradingMode) return ieltsGradeCriteria;
+    if (selectedRubric?.criteria.length) return toGradeCriteria(selectedRubric.criteria);
+    return savedCriteria;
+  }, [ieltsGradeCriteria, ieltsGradingMode, selectedRubric, savedCriteria]);
+  const rubricDrivenMode = gradeCriteria.length > 0;
   const gradeCriteriaKey = useMemo(
     () =>
       gradeCriteria
@@ -233,7 +235,16 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       setScoreError('Raw score must be a valid non-negative number.');
       return;
     }
-    if (!feedbackOnly && pointsError) {
+    if (feedbackOnly) {
+      // Omitted points stay absent in the request. Only check saved values.
+      const retainedError = pointError(
+        existingGrade.rawScore ?? 0, existingGrade.finalScore, assignment.maxScore, [], {},
+      );
+      if (retainedError || savedCriteria.length) {
+        setScoreError(retainedError ?? `Correct the saved rubric scores. The maximum is ${assignment.maxScore}.`);
+        return;
+      }
+    } else if (pointsError) {
       setScoreError(pointsError);
       return;
     }
