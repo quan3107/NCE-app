@@ -1,0 +1,83 @@
+<!-- deploy/classroom/README.md records local coverage and keeps hosted acceptance separate. -->
+# Classroom release checks
+
+Use the [DEP-15 subset](../../docs/deployment-user-stories.md#dep-15--verify-classroom-workflows-on-the-hosted-release-p1)
+of the [acceptance catalog](../../docs/e2e-user-stories.md). Track access
+(#309), files (#310), IELTS (#311), grades (#312), lessons (#313) and
+delivery (#314) separately. Keep each open through hosted verification.
+
+## Local access evidence
+
+On an isolated network with loopback only, use the [CI browser job](../../.github/workflows/ci.yml)
+setup with locked dependencies, synthetic settings, fresh test keys and
+a disposable PostgreSQL 17 database. Check all database URLs before
+migration or seeding. Never use the demo seed or test provider on a host
+serving users. Use a separate database for the database tests.
+
+With the CI browser fixtures, test password and compiled API command,
+run from `frontend/` with `DIRECT_URL` unset and workers paused
+(`NCE_WORKERS_PAUSED=true`). Use a private temporary output directory
+and delete local test artifacts after inspection.
+
+```bash
+CI=true npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=list
+CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list
+```
+
+Three Chromium password sessions and seven local OAuth cases passed.
+The [role checks](../../frontend/e2e/real-backend.spec.ts) compare the
+profile, redirects and API responses for all three actors. The local
+provider cannot prove Google consent or exchange. The [session](../auth/sessions.md),
+[Google](../auth/google.md) and [reset](../auth/reset.md) guides cover
+the complementary API tests. Recovery mail was intercepted locally.
+
+## Before any hosted case
+
+Require separate approval for the release, writes and provider actions.
+Verify both HTTPS hosts, [edge restrictions](../edge/README.md),
+[mail and storage settings](../environments.md), budget including retries,
+and the [private synthetic class](../database/fixtures.md). Check all
+possible recipients before any mutation, including coursework. Stop if a
+dependency, delivery outcome or target is uncertain. Use separate clean
+profiles per actor. Never run the local suite against the rehearsal.
+
+1. **AUTH-06 and AUTH-11** — Follow the hosted session guide for each
+   role. Check a single successful login, matching `GET /api/v1/me`,
+   correct dashboard, fresh-tab protected route and a second reload after
+   rotation. Watch for anonymous or foreign content during restoration.
+2. **AUTH-12** — Before logout visit both other dashboards directly.
+   Require return to the caller's dashboard without a private flash.
+   Check the public home page too. With each actor's own authorization
+   compare GETs under `/api/v1` for admin `/users`, teacher
+   `/me/notification-preferences` and student `/assignments/pending-count`.
+   Require 200 for the named role and a bare Forbidden message with 403
+   for both others. A gate rejection cannot establish application denial.
+3. **AUTH-09** — Run the approved Google steps for each supported role
+   with its own approved test identity. Check one new session, cleared
+   temporary cookies, allowed return and the original profile. Mark
+   missing approvals blocked. Never bypass the edge or enable fixtures.
+4. **DG-01** — Run the approved inbox check last on a disposable
+   password account. Verify session revocation, reuse and expiry denial
+   and the replacement password. Do not interrupt another test session.
+
+## Evidence for each workflow
+
+Inspect desktop and repeat representative actions on a physical phone
+on approved egress. Include login and reload, upload, audio, lesson
+continuation, grade reading and notification links. Check touch targets,
+keyboard obstruction, clipped feedback and recovery after backgrounding.
+A resized window cannot settle device behavior.
+
+Record the following privately per case and per device. Use role aliases
+and aggregate results only. Exclude addresses, IDs, answers, recordings,
+links, credentials, cookies, traces and unsanitized captures.
+
+- Release revision, UTC interval, case, role, OS, browser and device class.
+- Expected behavior, observed UI after reload, independent API read or
+  authorized read-only record comparison, and negative actor outcome.
+- Pass, fail or blocked, with reason. For defects record minimal synthetic
+  steps, impact, issue reference and retest result on the corrected build.
+
+Stop on leakage, lost work, mismatched results or unintended delivery.
+Keep the gate closed and reconcile before retrying. Missing evidence
+stays blocked. Local results cannot grant hosted sign-off.
