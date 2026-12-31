@@ -171,7 +171,7 @@ test('existing IELTS writing grades hydrate rubric scores and feedback', () => {
       rubricBreakdown: [
         { criteria: 'Task 1 - Task Achievement', points: 6.5, maxPoints: 9, scale: 'ielts_band' },
         { criteria: 'Task 1 - Coherence and Cohesion', points: 7, maxPoints: 9, scale: 'ielts_band' },
-        { criteria: 'Task 1 - Lexical Resource', points: 7, maxPoints: 9, scale: 'ielts_band' },
+        { criteria: 'Task 1- Lexical Resource', points: 7, maxPoints: 9, scale: 'ielts_band' },
         {
           criteria: 'Task 1 - Grammatical Range and Accuracy',
           points: 6.5,
@@ -180,7 +180,7 @@ test('existing IELTS writing grades hydrate rubric scores and feedback', () => {
         },
         { criteria: 'Task 2 - Task Response', points: 7.5, maxPoints: 9, scale: 'ielts_band' },
         { criteria: 'Task 2 - Coherence and Cohesion', points: 7, maxPoints: 9, scale: 'ielts_band' },
-        { criteria: 'Task 2 - Lexical Resource', points: 7.5, maxPoints: 9, scale: 'ielts_band' },
+        { criteria: 'Task 2 -Lexical Resource', points: 7.5, maxPoints: 9, scale: 'ielts_band' },
         {
           criteria: 'Task 2 - Grammatical Range and Accuracy',
           points: 7,
