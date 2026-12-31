@@ -72,6 +72,24 @@ const after = {
 test("accept a no-op draft and a later revision, submission and grade", () => {
   assert.equal(reconcile(before, after, result).acknowledged, 5);
 });
+for (const status of ["submitted", "late"]) {
+  test("retain an identical draft when " + status + " and later graded", () => {
+    const final = { ...submission, status };
+    const state = structuredClone(after);
+    state.work[0].previous = [submission.payload];
+    const receipts = {
+      ...result,
+      acknowledged: 6,
+      writes: [
+        { ...submission, status: "draft" },
+        final,
+        ...result.writes.slice(1),
+      ],
+    };
+    assert.equal(reconcile(before, state, receipts).grades, 1);
+    assert.throws(() => reconcile(before, after, receipts));
+  });
+}
 for (const [name, change] of Object.entries({
   "missing work": (s) => s.work.pop(),
   "extra work": (s) => s.work.push(s.work[0]),
