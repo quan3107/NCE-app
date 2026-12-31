@@ -98,6 +98,23 @@ const baseDraft = {
 }
 
 describe('AI writing feedback teacher review service', () => {
+  it('rejects stale approvals before claiming a draft or updating feedback', async () => {
+    prisma.aiFeedbackDraft.findFirst.mockResolvedValueOnce(baseDraft as never)
+    prisma.grade.findFirst.mockResolvedValueOnce({
+      id: gradeId,
+      updatedAt: new Date('2026-01-02T00:00:00Z'),
+    } as never)
+    await expect(
+      approveAiWritingFeedbackDraft(
+        { submissionId, draftId },
+        { feedbackMd: 'Edited', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z' },
+        teacherActor,
+      ),
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(prisma.aiFeedbackDraft.updateMany).not.toHaveBeenCalled()
+    expect(prisma.grade.update).not.toHaveBeenCalled()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     transactionAuditLogCreate.mockReset()
@@ -196,6 +213,11 @@ describe('AI writing feedback teacher review service', () => {
     )
     prisma.aiFeedbackDraft.findFirst.mockResolvedValueOnce(baseDraft as never)
 
+    const revision = '2026-12-01T00:00:00.000Z'
+    prisma.grade.update.mockResolvedValueOnce({
+      id: gradeId,
+      updatedAt: new Date(revision),
+    } as never)
     const response = await approveAiWritingFeedbackDraft(
       { submissionId, draftId },
       {
@@ -210,6 +232,7 @@ describe('AI writing feedback teacher review service', () => {
       teacherActor,
     )
 
+    expect(response.gradeUpdatedAt).toBe(revision)
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(prisma.grade.update).toHaveBeenCalledWith({
       where: { id: gradeId },
@@ -217,6 +240,7 @@ describe('AI writing feedback teacher review service', () => {
         feedback: 'Teacher-edited final feedback.',
         graderId: teacherId,
         gradedAt: expect.any(Date),
+        updatedAt: expect.any(Date),
       },
     })
     expect(prisma.aiFeedbackDraft.updateMany).toHaveBeenCalledWith({
