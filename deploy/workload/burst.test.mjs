@@ -1,9 +1,47 @@
 // DEP-16 burst boundaries. Exercise the complete host contract without storage or identities.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reconcile } from "./integrity.mjs";
-import { transfer } from "./burst.mjs";
+import { reconcile, inspectPartial } from "./integrity.mjs";
+import { transfer, verifyGrade, settle } from "./burst.mjs";
 
+test("drain a launched wave before returning a failure", async () => {
+  let saved = false;
+  await assert.rejects(
+    settle([
+      Promise.reject(Error("failed")),
+      new Promise((resolve) =>
+        setImmediate(() => {
+          saved = true;
+          resolve();
+        }),
+      ),
+    ]),
+  );
+  assert.equal(saved, true);
+});
+test("both grade endpoints return feedback, not the request field", () => {
+  const expected = {
+    id: "id",
+    graderId: "teacher",
+    gradedAt: "2026-09-26T12:00:10Z",
+    feedback: "Good",
+  };
+  const grade = {
+    ...expected,
+    submissionId: "work",
+    rawScore: "70",
+    finalScore: "70",
+  };
+  verifyGrade(grade, "work", expected);
+  verifyGrade({ ...grade, graderName: "Teacher" }, "work", expected);
+  assert.throws(() =>
+    verifyGrade(
+      { ...grade, feedback: undefined, feedbackMd: "Good" },
+      "work",
+      expected,
+    ),
+  );
+});
 test("match a full burst and reject changed object locations", () => {
   const active = Array.from({ length: 48 }, (_, i) => "student" + i);
   const before = {
@@ -69,6 +107,16 @@ test("match a full burst and reject changed object locations", () => {
     })),
   };
   assert.equal(reconcile(before, after, result).submissions, 48);
+  const partial = {
+    ...result,
+    complete: false,
+    acknowledged: 47,
+    writes: writes.slice(1, 48),
+  };
+  const state = { ...after, work: after.work.slice(1), grades: [] };
+  assert.equal(inspectPartial(before, state, partial).matched, 47);
+  assert.throws(() => reconcile(before, state, partial));
+  assert.throws(() => inspectPartial(before, after, partial));
   after.files[0].bucket = "other";
   assert.throws(() => reconcile(before, after, result));
   after.files[0].bucket = "synthetic";
@@ -94,5 +142,14 @@ test("pin storage origin without session headers or redirects", async (t) => {
     signed.replace("file", "wrong"),
   ])
     await assert.rejects(transfer(origin, url, "bucket", "file"));
-  assert.equal(calls, 1);
+  const virtual = origin.replace("storage", "bucket.storage");
+  const virtualUrl = signed.replace(origin, virtual);
+  await assert.rejects(transfer(virtual, virtualUrl, "bucket", "file"));
+  await transfer(
+    virtual,
+    virtualUrl.replace("/bucket/file", "/file"),
+    "bucket",
+    "file",
+  );
+  assert.equal(calls, 2);
 });
