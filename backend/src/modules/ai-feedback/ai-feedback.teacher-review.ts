@@ -342,7 +342,7 @@ async function publishAiWritingFeedbackDraft(
       data.expectedGradeUpdatedAt &&
       Date.parse(data.expectedGradeUpdatedAt) !== previousTime
     ) {
-      throw createHttpError(409, 'The grade changed. Reload before grading.')
+      throw createHttpError(409, 'Grade changed. Review the current grade.')
     }
     const feedbackChanged = !semanticValuesEqual(grade.feedback, data.feedbackMd)
     const decidedDraft = await claimDraftDecision(tx, {
