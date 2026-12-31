@@ -303,7 +303,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       return;
     }
     if (!feedbackOnly && correction.invalid) {
-      setScoreError(`Correct the adjustment between -${assignment.maxScore} and ${assignment.maxScore} using at most two decimal places.`);
+      setScoreError('Correct the adjustment using at most two decimal places.');
       return;
     }
     if (keepScores && conventional) {
