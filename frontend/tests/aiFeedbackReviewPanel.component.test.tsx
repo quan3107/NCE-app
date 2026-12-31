@@ -96,6 +96,8 @@ const completedDraft = {
 
 beforeEach(() => {
   hasGrade = true;
+  submission.id = 'submission-1';
+  submission.version = 1;
   grade.feedback = 'Original';
   grade.updatedAt = '2026-01-01T00:00:00.000Z';
   save.mockReset();
@@ -304,6 +306,18 @@ test('queuing respects existing Teacher feedback and only explicit copying repla
   await waitFor(() => assert.equal(approve.mock.calls.length, 1));
   assert.equal(save.mock.calls[0][0].payload.feedbackMd, 'Alternative');
   assert.equal(approve.mock.calls[0][0].payload.feedbackMd, 'Alternative');
+});
+
+test.each(['submission', 'replacement', 'draft'])('discard private edits on a different %s', (change) => {
+  const view = render(<TeacherGradeFormPage submissionId={submission.id} />);
+  edit(draftEditor(), 'Only for this work');
+  if (change === 'submission') submission.id = 'submission-2';
+  if (change === 'replacement') submission.version++;
+  if (change === 'draft') draftState.current = { ...completedDraft, id: 'draft-2' };
+  view.rerender(<TeacherGradeFormPage submissionId={submission.id} />);
+  if (change === 'replacement') fireEvent.click(button('Review replacement submission'));
+  assert.equal(draftEditor().value, 'Deterministic completed draft.');
+  assert.equal(approve.mock.calls.length + finalize.mock.calls.length, 0);
 });
 
 test('a failed queued approval preserves feedback typed while the grade saves', async () => {

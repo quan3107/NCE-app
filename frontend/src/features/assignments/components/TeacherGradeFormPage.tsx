@@ -21,7 +21,7 @@ import { getWritingFeedbackPendingDecisionFeedbackError } from '@features/ai-fee
 import { useGradesQuery, useUpsertGradeMutation } from '@features/grades/api';
 import { useCourseRubricsQuery } from '@features/rubrics/api';
 import { useAuthStore } from '@store/authStore';
-import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision } from './AiFeedbackReviewPanel';
+import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision, type WritingDraftEdit } from './AiFeedbackReviewPanel';
 import { StatusCard, TeacherGradePanels } from './TeacherGradePanels';
 import {
   addPoints,
@@ -45,10 +45,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const { navigate } = useRouter();
   const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [rawScoreInput, setRawScoreInput] = useState('');
-  const [adjustmentDraft, setAdjustmentDraft] = useState<{
-    source: string;
-    edits: Record<number, string>;
-  } | null>(null);
+  const [adjustmentDraft, setAdjustmentDraft] = useState<{ source: string; edits: Record<number, string> } | null>(null);
   const [scoreDraft, setScoreDraft] = useState<{
     key: string;
     criteria: ReturnType<typeof toGradeCriteria>;
@@ -57,6 +54,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [pendingAiDecision, setPendingAiDecision] = useState<AiFeedbackPendingDecision | null>(null);
+  const [refreshingDecision, setRefreshingDecision] = useState(false);
+  const editorState = useState<WritingDraftEdit | null>(null);
   const draftSubmissionId = useRef<string | null>(null);
   const [reviewedGradeKey, setReviewedGradeKey] = useState<string>();
   const savedFeedback = useRef('');
@@ -64,10 +63,14 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   // Freeze the reviewed version with the form; background refetches must not bless old feedback.
   const [reviewedGradeUpdatedAt, setReviewedGradeUpdatedAt] = useState<string>();
   const [reviewedSubmissionVersion, setReviewedSubmissionVersion] = useState<number | null>(null);
-  const { submission, assignment, isLoading, error, refetch } = useStaffSubmission(submissionId);
+  const { submission, assignment, isLoading, isFetching, error, refetch } = useStaffSubmission(submissionId);
   const upsertGradeMutation = useUpsertGradeMutation();
-  const approveAiFeedbackMutation = useApproveWritingFeedbackMutation(submissionId);
-  const finalizeAiFeedbackMutation = useFinalizeWritingFeedbackMutation(submissionId);
+  function onConflictRefresh(active: boolean) {
+    if (active) setReviewedGradeKey(undefined);
+    setRefreshingDecision(active);
+  }
+  const approveAiFeedbackMutation = useApproveWritingFeedbackMutation(submissionId, onConflictRefresh);
+  const finalizeAiFeedbackMutation = useFinalizeWritingFeedbackMutation(submissionId, onConflictRefresh);
 
   const gradeSubmissions = useMemo(() => (submission ? [submission] : []), [submission]);
   const gradeAssignments = useMemo(() => (assignment ? [assignment] : []), [assignment]);
@@ -187,13 +190,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     submissionId,
   ]);
 
-  useEffect(() => {
-    setPendingAiDecision(null);
-  }, [submissionId]);
+  useEffect(() => setPendingAiDecision(null), [submissionId]);
 
-  if (isLoading) {
-    return <StatusCard message="Loading submission..." />;
-  }
+  if (isLoading) return <StatusCard message="Loading submission..." />;
 
   if (error) {
     return <StatusCard title="Unable to load the submission." message={error.message} destructive
@@ -432,7 +431,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         <div role="alert" className="mx-auto max-w-5xl space-y-2 p-4">
           <p>{replaced ? 'The student replaced this work. Review the new submission.' : 'The grade changed.'} Loading the current grade replaces your draft scores and adjustments. Your feedback edits will stay.</p>
           <p className="whitespace-pre-wrap">Saved feedback: {existingGrade?.feedback || 'None'}</p>
-          <Button variant="outline" disabled={gradesQuery.isFetching || upsertGradeMutation.isPending} onClick={reviewCurrentGrade}>
+          <Button variant="outline" disabled={refreshingDecision || isFetching || gradesQuery.isFetching || isPosting} onClick={reviewCurrentGrade}>
             {replaced ? 'Review replacement submission' : 'Review current grade'}
           </Button>
         </div>
@@ -469,6 +468,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         rawScoreInput={rawScoreInput}
         reviewPanel={!replaced && (
           <AiFeedbackReviewPanel
+            editorState={editorState}
+            submissionVersion={submission.version}
+            onConflictRefresh={onConflictRefresh}
             decisionBlocked={isPosting || adjustmentsChanged || gradesQuery.isFetching}
             expectedGradeUpdatedAt={reviewedGradeUpdatedAt}
             onGradeSaved={(revision, committedFeedback) => {

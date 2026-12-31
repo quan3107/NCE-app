@@ -42,11 +42,15 @@ import {
 import type { WritingFeedbackReviewResponse } from '@features/ai-feedback/types';
 
 export type AiFeedbackPendingDecision = WritingFeedbackPendingDecision;
+export type WritingDraftEdit = { key: string; text: string };
 
 type AiFeedbackReviewPanelProps = {
   assignment: Assignment;
   feedback: string;
   hasExistingGrade: boolean;
+  submissionVersion?: number;
+  editorState?: [WritingDraftEdit | null, (edit: WritingDraftEdit | null) => void];
+  onConflictRefresh?: (active: boolean) => void;
   decisionBlocked?: boolean;
   expectedGradeUpdatedAt?: string;
   onGradeSaved?: (revision: string, committedFeedback: string) => void;
@@ -57,6 +61,7 @@ type AiFeedbackReviewPanelProps = {
 };
 
 const activeStatuses = new Set(['queued', 'running']);
+const closedStatuses = new Set(['approved', 'finalized', 'rejected', 'superseded']);
 
 function isWritingPolicyEnabled(assignment: Assignment) {
   if (!isIeltsAssignmentType(assignment.type) || assignment.type !== 'writing') {
@@ -92,6 +97,9 @@ export function AiFeedbackReviewPanel({
   assignment,
   feedback,
   hasExistingGrade,
+  submissionVersion,
+  editorState,
+  onConflictRefresh,
   decisionBlocked = false,
   expectedGradeUpdatedAt,
   onGradeSaved,
@@ -105,10 +113,11 @@ export function AiFeedbackReviewPanel({
   const historyQuery = useWritingFeedbackHistoryQuery(submissionId, enabled);
   const requestMutation = useRequestWritingFeedbackMutation(submissionId);
   const regenerateMutation = useRegenerateWritingFeedbackMutation(submissionId);
-  const approveMutation = useApproveWritingFeedbackMutation(submissionId);
-  const finalizeMutation = useFinalizeWritingFeedbackMutation(submissionId);
+  const approveMutation = useApproveWritingFeedbackMutation(submissionId, onConflictRefresh);
+  const finalizeMutation = useFinalizeWritingFeedbackMutation(submissionId, onConflictRefresh);
   const rejectMutation = useRejectWritingFeedbackMutation(submissionId);
-  const [editedFeedback, setEditedFeedback] = useState('');
+  const localEditor = useState<WritingDraftEdit | null>(null);
+  const [edit, setEdit] = editorState ?? localEditor;
   const [rejectionReason, setRejectionReason] = useState('');
 
   const statusDraft = statusQuery.data as WritingFeedbackReviewResponse | null | undefined;
@@ -133,10 +142,22 @@ export function AiFeedbackReviewPanel({
     );
   }, [draft, feedback]);
 
+  // Only private edits survive a failed read. An intentionally empty edit
+  // is distinct from an untouched draft that can still receive generated text.
+  const editKey = JSON.stringify([submissionId, submissionVersion, draft?.id]);
+  const closed = draft && closedStatuses.has(draft.status);
+  const editedFeedback = !closed && edit?.key === editKey ? edit.text : generatedText;
   useEffect(() => {
-    setEditedFeedback(generatedText);
     setRejectionReason('');
-  }, [draft?.id, generatedText]);
+  }, [editKey]);
+
+  useEffect(() => {
+    // A worker retry or stale history can briefly show queued or running
+    // for the same draft. Wait for both reads before discarding a different key.
+    if (!draft || !edit) return;
+    const changed = edit.key !== editKey && !historyQuery.isFetching && !statusQuery.isFetching;
+    if (changed || (edit.key === editKey && closed)) setEdit(null);
+  }, [draft, edit, editKey, setEdit, closed, historyQuery.isFetching, statusQuery.isFetching]);
 
   useEffect(() => {
     if (!pendingDecision) return;
@@ -325,7 +346,7 @@ export function AiFeedbackReviewPanel({
               id="ai-feedback-draft"
               rows={8}
               value={editedFeedback}
-              onChange={(event) => setEditedFeedback(event.target.value)}
+              onChange={(event) => setEdit({ key: editKey, text: event.target.value })}
               disabled={!view.canDecide}
               placeholder="AI draft text will appear here when feedback is ready."
             />

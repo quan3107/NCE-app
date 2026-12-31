@@ -16,10 +16,6 @@ vi.mock('@store/authStore', () => ({ useAuthStore: () => ({ currentUser: { id: '
 vi.mock('@lib/router', () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
 vi.mock('@features/assignments/api', () => ({ markSubmissionAsGraded: vi.fn() }));
 vi.mock('@features/rubrics/api', () => ({ useCourseRubricsQuery: () => ({ data: [] }) }));
-vi.mock('@features/assignments/staff-api', () => ({
-  STAFF_SUBMISSIONS_KEY: 'staff:submissions',
-  useStaffSubmission: () => ({ assignment, submission }),
-}));
 
 const submission = { id: 'work', assignmentId: 'essay', version: 1, studentName: 'Learner' };
 const assignment = {
@@ -57,6 +53,7 @@ test.each([
   let decisions = 0;
   const reads: string[] = [];
   vi.mocked(apiClient).mockImplementation(async (path, options) => {
+    if (path.endsWith('/detail')) return { assignment, submission } as never;
     if (path.endsWith('/grade')) {
       if (options?.method === 'PUT') posts++;
       if (!posts) throw new ApiError('No grade', 404);
@@ -84,4 +81,112 @@ test.each([
   await waitFor(() => expect(button('Update Grade').disabled).toBe(false));
   expect(posts).toBe(1);
   expect(decisions).toBe(2);
+});
+
+test.each([
+  ['Approve', 'grade'],
+  ['Approve', 'submission'],
+  ['Finalize', 'grade'],
+  ['Finalize', 'submission'],
+  ['Approve', 'grade', '/detail'],
+  ['Finalize', 'grade', '/detail'],
+  ['Approve', 'submission', '/drafts'],
+  ['Finalize', 'submission', '/drafts'],
+])('%s keeps edits after failed %s refresh with %s delayed', async (action, read, delayed) => {
+  const decisions: unknown[] = [];
+  const otherWrites: string[] = [];
+  let finish!: () => void;
+  const outstanding = new Promise<void>((resolve) => { finish = resolve; });
+  const revised = !delayed && read === 'grade' ? '2026-12-31T02:00:00.000Z' : grade.updatedAt;
+  let failed = false;
+  vi.mocked(apiClient).mockImplementation(async (path, options) => {
+    if (path === writing + '/drafts/draft/' + action.toLowerCase()) {
+      decisions.push(options?.body);
+      if (decisions.length === 1) throw new ApiError('Grade changed', 409);
+      return { gradeUpdatedAt: revised } as never;
+    }
+    if (options?.method && options.method !== 'GET') otherWrites.push(path);
+    if (decisions.length === 1 && delayed && path.endsWith(delayed)) await outstanding;
+    if (path === writing) return draft as never;
+    if (path === writing + '/drafts') return { drafts: [draft] } as never;
+    if (decisions.length && !failed && path.endsWith(read === 'grade' ? '/grade' : '/detail')) {
+      failed = true;
+      throw new ApiError('Refresh interrupted', 503);
+    }
+    if (path.endsWith('/detail')) return { assignment, submission } as never;
+    if (path.endsWith('/grade')) return { ...grade, updatedAt: decisions.length ? revised : grade.updatedAt } as never;
+    throw Error('Unexpected request ' + path);
+  });
+  openForm();
+  const draftField = () => screen.getByLabelText('Teacher-edited AI feedback') as HTMLTextAreaElement;
+  const mainField = () => screen.getByLabelText('Teacher feedback') as HTMLTextAreaElement;
+  await waitFor(() => expect(button(action).disabled).toBe(false));
+  fireEvent.change(mainField(), { target: { value: 'Separate main comment' } });
+  fireEvent.change(draftField(), { target: { value: 'Unpublished draft' } });
+  fireEvent.click(button(action));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry ' + read }));
+  await waitFor(() => expect(draftField().value).toBe('Unpublished draft'));
+  expect(mainField().value).toBe('Separate main comment');
+  try {
+    expect(button('Approve').disabled).toBe(true);
+    expect(button('Finalize').disabled).toBe(true);
+    if (delayed) expect(button('Review current grade').disabled).toBe(true);
+  } finally {
+    finish();
+  }
+  await waitFor(() => expect(button('Review current grade').disabled).toBe(false));
+  expect(button('Approve').disabled).toBe(true);
+  expect(button('Finalize').disabled).toBe(true);
+  fireEvent.click(button('Review current grade'));
+  await waitFor(() => expect(button(action).disabled).toBe(false));
+  expect(draftField().value).toBe('Unpublished draft');
+  expect(mainField().value).toBe('Separate main comment');
+  expect(decisions).toHaveLength(1);
+  fireEvent.click(button(action));
+  await waitFor(() => expect(decisions).toHaveLength(2));
+  expect(decisions[1]).toEqual({ feedbackMd: 'Unpublished draft', expectedGradeUpdatedAt: revised });
+  expect(otherWrites).toEqual([]);
+});
+
+test.each(['queued', 'running'])('keeps edits while the recovered draft is temporarily %s', async (status) => {
+  let conflict = false;
+  let conflictStatusReads = 0;
+  let retry = false;
+  let finish!: () => void;
+  const delayedStatus = new Promise<void>((resolve) => { finish = resolve; });
+  vi.mocked(apiClient).mockImplementation(async (path) => {
+    if (path === writing + '/drafts/draft/approve') {
+      conflict = true;
+      throw new ApiError('Draft changed', 409);
+    }
+    if (path.endsWith('/detail')) {
+      if (conflict && !retry) {
+        retry = true;
+        throw new ApiError('Detail interrupted', 503);
+      }
+      return { assignment, submission } as never;
+    }
+    if (path.endsWith('/grade')) return grade as never;
+    if (path === writing + '/drafts') return { drafts: [{ ...draft, status }] } as never;
+    if (path === writing) {
+      if (conflict && ++conflictStatusReads === 1) return { ...draft, status } as never;
+      if (conflict) await delayedStatus;
+      return draft as never;
+    }
+    throw Error('Unexpected request ' + path);
+  });
+  openForm();
+  const editor = () => screen.getByLabelText('Teacher-edited AI feedback') as HTMLTextAreaElement;
+  await waitFor(() => expect(button('Approve').disabled).toBe(false));
+  fireEvent.change(editor(), { target: { value: 'Private revision' } });
+  fireEvent.click(button('Approve'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry submission' }));
+  try {
+    await waitFor(() => expect(editor().disabled).toBe(true));
+  } finally {
+    finish();
+  }
+  await waitFor(() => expect(editor().disabled).toBe(false));
+  expect(editor().value).toBe('Private revision');
+  expect(button('Approve').disabled).toBe(true);
 });

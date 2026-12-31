@@ -288,18 +288,31 @@ export function useRegenerateWritingFeedbackMutation(submissionId: string) {
   });
 }
 
-async function refreshDecisionOnConflict(submissionId: string, error: unknown) {
-  const grades = refreshGradesOnConflict(error);
-  if (!grades) return;
+async function refreshDecisionOnConflict(
+  submissionId: string,
+  error: unknown,
+  onConflictRefresh?: (active: boolean) => void,
+) {
+  if (!(error instanceof ApiError) || error.status !== 409) return;
+  // The panel can remount with idle mutation hooks while a read is still
+  // pending. Require review in the parent before any read can start.
+  onConflictRefresh?.(true);
   // A lost success response can make the retry conflict with our own
   // decision. This key prefix covers both draft status and draft history.
-  await Promise.all([
-    grades,
-    queryClient.invalidateQueries({ queryKey: writingFeedbackKey(submissionId) }),
-  ]);
+  try {
+    await Promise.all([
+      refreshGradesOnConflict(error),
+      queryClient.invalidateQueries({ queryKey: writingFeedbackKey(submissionId) }),
+    ]);
+  } finally {
+    onConflictRefresh?.(false);
+  }
 }
 
-export function useApproveWritingFeedbackMutation(submissionId: string) {
+export function useApproveWritingFeedbackMutation(
+  submissionId: string,
+  onConflictRefresh?: (active: boolean) => void,
+) {
   return useMutation({
     mutationFn: ({
       draftId,
@@ -308,12 +321,15 @@ export function useApproveWritingFeedbackMutation(submissionId: string) {
       draftId: string;
       payload: WritingFeedbackApprovalRequest;
     }) => approveWritingFeedback({ submissionId, draftId, payload }),
-    onError: (error) => refreshDecisionOnConflict(submissionId, error),
+    onError: (error) => refreshDecisionOnConflict(submissionId, error, onConflictRefresh),
     onSuccess: () => invalidateWritingFeedback(submissionId),
   });
 }
 
-export function useFinalizeWritingFeedbackMutation(submissionId: string) {
+export function useFinalizeWritingFeedbackMutation(
+  submissionId: string,
+  onConflictRefresh?: (active: boolean) => void,
+) {
   return useMutation({
     mutationFn: ({
       draftId,
@@ -322,7 +338,7 @@ export function useFinalizeWritingFeedbackMutation(submissionId: string) {
       draftId: string;
       payload: WritingFeedbackApprovalRequest;
     }) => finalizeWritingFeedback({ submissionId, draftId, payload }),
-    onError: (error) => refreshDecisionOnConflict(submissionId, error),
+    onError: (error) => refreshDecisionOnConflict(submissionId, error, onConflictRefresh),
     onSuccess: () => invalidateWritingFeedback(submissionId),
   });
 }

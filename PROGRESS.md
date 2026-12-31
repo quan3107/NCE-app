@@ -422,6 +422,8 @@ and
 
 ## Frontend
 
+- **2026-12-31 Writing draft recovery.** #328 keeps private edits in memory for the same submission version and draft during interrupted reads. Local tests simulated failed grade and submission reads after approval and finalization conflicts. Both editors kept their own text, and another decision required explicit grade review.
+
 - **2026-12-31 Queued writing feedback.** #327 keeps the draft editor separate. Posting and retrying a queued decision use Teacher feedback. Local component checks covered approval and finalization. A synthetic Chromium run recorded one grade save and a decision-only retry with revised feedback.
 
 - **2026-12-31 Homepage restoration.** Session restoration used to clear a pending homepage query. Public content now stays available across account changes while featured courses wait for the correct credentials. On isolated loopback all 12 combinations of role, visit and response order displayed the heading with a single CMS request per visit. Anonymous access also passed.
