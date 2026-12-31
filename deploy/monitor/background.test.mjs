@@ -81,7 +81,7 @@ test("independent watchdog verifies the receipt at the scheduled deadline", () =
   const deadline = due + 36 * 60;
   const receipt = { slot: due, receivedAt: deadline, report: sample };
   const verify = (data, when = deadline) =>
-    alerts("watchdog", data, when * 1000);
+    alerts("watchdog", data, when * 1000, due);
   assert.deepEqual(verify(receipt), []);
   assert.deepEqual(verify({ ...receipt, receivedAt: deadline - 60 }), []);
   assert.deepEqual(verify(null), ["receipt"]);
@@ -101,6 +101,21 @@ test("independent watchdog verifies the receipt at the scheduled deadline", () =
     }),
     ["missed-capture"],
   );
+});
+test("watchdog restart uses the trusted historical slot without extending its deadline", () => {
+  const restart = (due + 10800 + 40 * 60) * 1000;
+  const receipt = { slot: due, receivedAt: due + 35 * 60, report: sample };
+  const verify = (slot, record = receipt) =>
+    alerts("watchdog", record, restart, slot);
+  assert.deepEqual(verify(due), []);
+  assert.deepEqual(verify(due + 10800), ["receipt"]);
+  assert.deepEqual(verify(due, { ...receipt, receivedAt: due + 36 * 60 + 1 }), [
+    "receipt",
+  ]);
+  assert.deepEqual(verify(due, null), ["receipt"]);
+  assert.deepEqual(verify(undefined), ["configuration"]);
+  assert.deepEqual(verify(due + 1), ["configuration"]);
+  assert.deepEqual(alerts("watchdog", receipt, due * 1000, due), ["receipt"]);
 });
 test("completion time, independent observation and evaluation have different deadlines", () => {
   const observed = due + 1920;
