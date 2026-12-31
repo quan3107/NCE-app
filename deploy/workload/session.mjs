@@ -20,6 +20,16 @@ export function identity(vu, user) {
   );
 }
 
+export async function bounded(response, max = 16 * 1024 * 1024) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of response.body) {
+    length += chunk.byteLength;
+    check(length <= max, "Response too large");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
+}
 export async function request(
   vu,
   path,
@@ -33,7 +43,7 @@ export async function request(
     refresh = path === "/auth/refresh";
   const headers = {};
   if (refresh) {
-    check(vu.cookie, "Missing cookie");
+    check(vu.cookie && vu.expires > start, "Missing cookie");
     headers.cookie = vu.cookie;
   } else if (!login) headers.authorization = "Bearer " + vu.token;
   if (body) headers["content-type"] = "application/json";
@@ -53,13 +63,13 @@ export async function request(
       !response.headers.has("cf-mitigated") && expected.includes(status),
       "Unexpected API status",
     );
-    const raw = await response.arrayBuffer();
-    bytes = raw.byteLength;
     const type = response.headers.get("content-type")?.split(";")[0];
     check(
       type === (format === "csv" ? "text/csv" : "application/json"),
       "Unexpected API response",
     );
+    const raw = await bounded(response);
+    bytes = raw.byteLength;
     const text = new TextDecoder().decode(raw);
     const data = format === "csv" ? text : JSON.parse(text);
     if ((login || refresh) && status === 200) {
@@ -68,17 +78,27 @@ export async function request(
         .getSetCookie()
         .filter((c) => /^refreshToken=[^;]+;/.test(c));
       const cookie = cookies[0]?.split(";")[0];
+      const ages = cookies[0]
+        ?.split(/;\s*/)
+        .filter((a) => /^Max-Age=/i.test(a));
+      const seconds = Number(ages?.[0]?.split("=")[1]);
+      const value = decodeURIComponent(cookie ?? "");
       check(
         cookies.length === 1 &&
           /; Secure(?:;|$)/i.test(cookies[0]) &&
           /; HttpOnly(?:;|$)/i.test(cookies[0]) &&
           /; Path=\/api\/v1\/auth(?:;|$)/.test(cookies[0]) &&
           !/; Domain=/i.test(cookies[0]) &&
-          cookie !== vu.cookie &&
+          ages.length === 1 &&
+          /^Max-Age=[1-9]\d*$/i.test(ages[0]) &&
+          Number.isSafeInteger(seconds) &&
+          !vu.issued.has(value) &&
           typeof data.accessToken === "string" &&
           data.accessToken.length > 0,
         "Invalid session rotation",
       );
+      vu.issued.add(value);
+      vu.expires = start + seconds * 1000;
       vu.cookie = cookie;
       vu.token = data.accessToken;
       vu.authTime = start;
@@ -122,7 +142,12 @@ export async function isolation(actors) {
   // Prove existence with the owner before testing a classmate and an unrelated teacher.
   const path = "/submissions/70000000-0000-4000-8000-000000010000/grade";
   const grade = await request(actors[0], path);
-  check(Number(grade.finalScore) === 65, "Unexpected owner grade");
+  check(
+    grade.id === "70000000-0000-4000-8000-000000020001" &&
+      grade.submissionId === path.split("/")[2] &&
+      Number(grade.finalScore) === 65,
+    "Unexpected owner grade",
+  );
   for (const vu of [actors[1], actors[49]]) {
     const denied = await request(vu, path, "GET", null, [404]);
     check(
