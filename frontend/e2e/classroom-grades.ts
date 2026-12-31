@@ -213,7 +213,7 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   });
   expect([400, 404]).toContain(alternate.status());
   expect((await read()).status()).toBe(404);
-  await score.fill('75');
+  await score.fill('7.5e1');
   const saved = teacher.waitForResponse((response) => isWrite(response.request()));
   await post.click();
   expect((await saved).status()).toBe(200);
