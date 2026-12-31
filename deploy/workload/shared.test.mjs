@@ -12,6 +12,14 @@ for (const limit of [60, 900])
       retry: null,
     };
     assert.equal(retrySeconds(reply, limit), limit);
+    const delayed = {
+      ...reply,
+      data: {
+        details: { code: "AUTH_RATE_LIMITED", retryAfterSeconds: limit - 2 },
+      },
+    };
+    assert.equal(retrySeconds(delayed, limit, 2100), limit - 2);
+    assert.throws(() => retrySeconds(delayed, limit, 1100));
     for (const changed of [
       { status: 403 },
       { data: {} },
