@@ -15,11 +15,13 @@ environment, compiled backend, test password and no owner URL, run
 the explicit grading check. Export both CI database URLs for the
 respective runtime and job roles on `127.0.0.1:5432/nce_test` and
 use default loopback ports and no dotenv files. Without the opt-in
-the generic test omits grading.
+the generic test omits grading. Keep all storage settings unset.
+Grading mode exits before file selection. Set `PLAYWRIGHT_EVIDENCE_DIR`
+to a new private temporary directory before running.
 
 ```bash
 CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true PLAYWRIGHT_BACKEND_COMMAND='npm start' \
-  PLAYWRIGHT_CLASSROOM_GRADES=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list
+  PLAYWRIGHT_CLASSROOM_GRADES=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list --output="${PLAYWRIGHT_EVIDENCE_DIR:?}/results"
 npm run test:components -- tests/gradesBatch.component.test.tsx tests/studentOfficialGrades.component.test.tsx tests/teacherDeadlineGrading.component.test.tsx
 ```
 
@@ -29,7 +31,10 @@ With the corrected assignment mapping, Chromium showed 60/75 and 80%
 on initial load and reload. The [browser check](../../frontend/e2e/classroom-grades.ts)
 compares the post, learner reads and peer denial, including the
 feedback label, grader and time on both renders. Held and failed
-grade loads blocked posting. Negative input sent no write.
+grade loads blocked posting. The ungraded submission was absent from
+the student's batch and page. Negative input sent no write. An
+intercepted 503 left the score and feedback intact and no official
+grade. Retrying without editing posted both fields once.
 
 **GRADE-03 failed.** On a separate ungraded 75-point link submission,
 replacing 8 with an incomplete exponent (`e`) attempted a zero grade.
