@@ -6,7 +6,7 @@ import { rubricScoreLabel } from '../src/features/grades/components/StudentGrade
 import { TeacherGradeFormPage } from '../src/features/assignments/components/TeacherGradeFormPage';
 const state = vi.hoisted(() => ({
   existingGrade: null as null | {
-    id: string; submissionId: string; rawScore: number | null; finalScore: number;
+    id: string; submissionId: string; rawScore: number | null; finalScore: number; updatedAt?: string;
     scoreDisplay?: { kind: string; label?: string };
     rubricBreakdown?: { criteria: string; points: number }[];
     adjustments: number; adjustmentRows?: { reason: string; delta: number }[];
@@ -157,7 +157,7 @@ test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric point
   if (points === 40) state.assignment.assignmentConfig = { rubricId: 'missing' };
   state.assignment.maxScore = 75;
   const saved = toGrade({
-    id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70, feedback: 'Original',
+    id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70, feedback: 'Original', updatedAt: '2026-01-01T00:00:00.000Z',
     rubricBreakdown: [{ criterion: 'First', points: '40' }, { criterion: 'Second', points }],
   }, state.submission as Submission, new Map([['a', state.assignment as Assignment]]));
   state.existingGrade = saved;
@@ -172,7 +172,7 @@ test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric point
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
-    rawScore: 75, finalScore: 75, feedbackMd: 'Keep this',
+    rawScore: 75, finalScore: 75, feedbackMd: 'Keep this', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z',
     rubricBreakdown: [{ criterion: 'First', points: 40 }, { criterion: 'Second', points: 35 }],
   });
 });
