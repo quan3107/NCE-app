@@ -75,7 +75,8 @@ const webServer = [
     cwd: __dirname,
     env: { VITE_API_BASE_URL: apiBaseURL },
     url: baseURL,
-    reuseExistingServer,
+    // An existing Vite process can point login at a different API.
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 ];
