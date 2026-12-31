@@ -5,6 +5,8 @@
  */
 
 import type { Grade } from '@domain';
+import { addPoints } from './teacherGrade.points';
+export { addPoints, adjustmentCorrection, invalidSavedCriteria, parsePointInput, pointError } from './teacherGrade.points';
 
 export type GradeCriterion = {
   key: string;
@@ -245,91 +247,6 @@ export const calculateIeltsBandFromScores = (
   return roundIeltsBand(averageCriterionScores(gradeCriteria, scores));
 };
 
-// Check decimal text before conversion can round away digits or underflow to zero.
-export function parsePointInput(text: string): number {
-  if (!/^-?(?:\d+|\d*\.\d{1,2})$/.test(text)) return Number.NaN;
-  return Number(text);
-}
-
-const precise = (value: number) => Number.isFinite(value) && value === Number(value.toFixed(2));
-
-// Validate before adding hundredths so a historical adjustment cannot
-// silently round an out-of-range score back to the maximum.
-export function addPoints(left: number, right: number) {
-  if (!precise(left) || !precise(right)) return Number.NaN;
-  return (Math.round(left * 100) + Math.round(right * 100)) / 100;
-}
-
-// Keep historical reasons and valid deltas intact. Never silently round
-// a saved value or create an adjustment for an unadjusted submission.
-export function adjustmentCorrection(
-  grade: Grade | null,
-  maximum: number,
-  edits: Record<number, string>,
-  draftRaw: number,
-  raw: number,
-) {
-  const rows = grade?.adjustmentRows ?? [];
-  const corrected = rows.map(({ reason, delta }, index) => ({
-    reason,
-    delta: edits[index] === undefined ? delta : parsePointInput(edits[index]),
-  }));
-  const total = rows.length
-    ? corrected.reduce((sum, row) => addPoints(sum, row.delta), 0)
-    : grade?.adjustments ?? 0;
-  const outsideRange = [draftRaw, raw].some((score) => {
-    const adjusted = addPoints(score, total);
-    return score >= 0 && score <= maximum && (adjusted < 0 || adjusted > maximum);
-  });
-  const impossibleTotal = outsideRange || Math.abs(total) > maximum;
-  const fields = rows.flatMap(({ reason, delta }, index) => {
-    if (!impossibleTotal && edits[index] === undefined && precise(delta) && Math.abs(delta) <= maximum) return [];
-    return [{ index, reason, value: edits[index] ?? String(delta) }];
-  });
-  const invalid = corrected.some(({ delta }) => !precise(delta) || Math.abs(delta) > maximum);
-  return {
-    fields, total, invalid,
-    replacement: Object.keys(edits).length ? corrected : undefined,
-  };
-}
-
-export function pointError(
-  raw: number,
-  final: number,
-  maximum: number,
-  criteria: GradeCriterion[],
-  scores: Record<string, number>,
-) {
-  for (const criterion of criteria) {
-    const points = scores[criterion.key];
-    if (!precise(points) || points < 0 || points > criterion.max) {
-      return `Enter 0 to ${criterion.max} points for ${criterion.label} using at most two decimal places.`;
-    }
-  }
-  if (!precise(raw) || !precise(final)) return 'Use at most two decimal places for scores.';
-  if (!Number.isFinite(maximum) || maximum <= 0 || maximum > 10_000) {
-    return 'Check the assignment maximum before posting.';
-  }
-  if (raw < 0 || raw > maximum || final < 0 || final > maximum) {
-    return `Raw and final scores must be between 0 and ${maximum}.`;
-  }
-  return null;
-}
-
-// The server validates retained rows even on a feedback-only edit.
-// Expose invalid unlinked rows for correction, preserving order and labels.
-export function invalidSavedCriteria(grade: Grade | null, maximum: number): GradeCriterion[] {
-  const rows = grade?.rubricBreakdown ?? [];
-  const total = rows.reduce((sum, row) => addPoints(sum, row.points), 0);
-  if (precise(total) && total <= maximum && rows.every((row) => row.points >= 0)) return [];
-  return rows.map((row, index) => ({
-    key: 'saved-' + index,
-    label: row.criteria,
-    max: maximum,
-    savedRowIndex: index,
-  }));
-}
-
 export const calculateRawScore = (
   rubricDrivenMode: boolean,
   gradeCriteria: GradeCriterion[],
@@ -348,14 +265,27 @@ export function uniqueRubricValues<T>(
   rows: { label: string; value: T }[],
   criteria: GradeCriterion[],
 ) {
-  const labels = criteria.map((row) => normalizeLegacyGradeCriterion(row.label));
-  const values = new Map<string, T | undefined>();
-  for (const row of rows) {
-    const name = normalizeLegacyGradeCriterion(row.label);
-    if (labels.indexOf(name) !== labels.lastIndexOf(name)) continue;
-    values.set(name, values.has(name) ? undefined : row.value);
+  const matched = new Map<string, T>();
+  function match(normalize: (label: string) => string) {
+    const sources = new Map<string, T | undefined>();
+    for (const row of rows) {
+      if (matched.has(row.label)) continue;
+      const name = normalize(row.label);
+      sources.set(name, sources.has(name) ? undefined : row.value);
+    }
+    const remaining = criteria.filter((item) => !matched.has(item.label));
+    const names = remaining.map((item) => normalize(item.label));
+    for (const { label } of remaining) {
+      const name = normalize(label);
+      const value = sources.get(name);
+      if (value !== undefined && names.indexOf(name) === names.lastIndexOf(name)) {
+        matched.set(label, value);
+      }
+    }
   }
-  return (label: string) => values.get(normalizeLegacyGradeCriterion(label));
+  match((label) => label);
+  match(normalizeLegacyGradeCriterion);
+  return (label: string) => matched.get(label);
 }
 
 export type ExistingGradeFormState = {
