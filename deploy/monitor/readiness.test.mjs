@@ -1,8 +1,36 @@
 // deploy/monitor/readiness.test.mjs exercises the external contract offline.
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { probe } from "./readiness.mjs";
 const origin = "https://api.example.invalid";
+test("scheduler fallback covers killed, missing and malformed results", () => {
+  for (const [status, output, expected] of [
+    [124, "", "timeout"],
+    [137, "private", "timeout"],
+    [127, "", "probe-failed"],
+    [0, "private", "probe-failed"],
+    [1, "NCE readiness alert private", "probe-failed"],
+    [1, "NCE readiness alert access", "access"],
+  ]) {
+    // Replace only the deadline command within this subprocess.
+    const result = spawnSync(
+      "bash",
+      [
+        "-c",
+        'timeout() { echo "$OUTPUT"; return "$STATUS"; }; source deploy/monitor/readiness.sh',
+      ],
+      {
+        cwd: new URL("../../", import.meta.url),
+        encoding: "utf8",
+        env: { OUTPUT: output, STATUS: String(status) },
+      },
+    );
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr.trim(), "NCE readiness alert " + expected);
+    assert.equal(result.stdout, "");
+  }
+});
 const report = (checkedAt = new Date().toISOString()) => ({
   ok: true,
   checks: { ieltsConfig: { ready: true, checkedAt } },
