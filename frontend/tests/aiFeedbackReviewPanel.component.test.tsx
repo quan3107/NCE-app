@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import React from 'react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 
+import { TeacherGradeFormPage } from '../src/features/assignments/components/TeacherGradeFormPage';
 import { AiFeedbackReviewPanel } from '../src/features/assignments/components/AiFeedbackReviewPanel';
 import type { WritingFeedbackReviewResponse } from '../src/features/ai-feedback/types';
 import { createIeltsAssignmentConfig } from '../src/lib/ielts';
@@ -69,6 +70,22 @@ const assignment = {
   },
 } satisfies Assignment;
 
+const grade = {
+  id: 'grade', submissionId: 'submission-1', rawScore: 7, finalScore: 7, adjustments: 0, rubricBreakdown: [],
+  feedback: 'Original', updatedAt: '2026-01-01T00:00:00.000Z',
+};
+const submission = { id: 'submission-1', assignmentId: assignment.id, studentName: 'Learner', version: 1 };
+const save = vi.fn();
+vi.mock('@features/assignments/api', () => ({ markSubmissionAsGraded: vi.fn() }));
+vi.mock('@features/assignments/staff-api', () => ({ useStaffSubmission: () => ({ assignment, submission }) }));
+vi.mock('@features/grades/api', () => ({
+  useGradesQuery: () => ({ data: [{ ...grade }] }),
+  useUpsertGradeMutation: () => ({ mutateAsync: save }),
+}));
+vi.mock('@features/rubrics/api', () => ({ useCourseRubricsQuery: () => ({ data: [] }) }));
+vi.mock('@store/authStore', () => ({ useAuthStore: () => ({ currentUser: { id: 'teacher', role: 'teacher' } }) }));
+vi.mock('@lib/router', () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
+
 const completedDraft = {
   id: 'draft-1',
   status: 'accepted',
@@ -129,7 +146,7 @@ test('completed reviewable drafts support edit, use, reject, regenerate, and app
     draftId: 'draft-1',
     payload: { feedbackMd: 'Teacher edited draft.', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z' },
   });
-  assert.equal(onGradeSaved.mock.calls[0]?.[0], '2026-01-02T00:00:00.000Z');
+  assert.deepEqual(onGradeSaved.mock.calls[0], ['2026-01-02T00:00:00.000Z', 'Teacher edited draft.']);
 });
 
 test('empty teacher edits disable approval and never submit a decision', async () => {
@@ -161,8 +178,11 @@ test('completed instant-provisional drafts can be finalized with teacher edits',
     visibilityMode: 'instant_student_visible',
   };
   const onFeedbackChange = vi.fn();
+  const onGradeSaved = vi.fn();
+  finalize.mockResolvedValueOnce({ gradeUpdatedAt: '2026-01-02T00:00:00.000Z' });
   render(
     <AiFeedbackReviewPanel
+      onGradeSaved={onGradeSaved}
       assignment={{
         ...assignment,
         assignmentConfig: {
@@ -191,4 +211,25 @@ test('completed instant-provisional drafts can be finalized with teacher edits',
     payload: { feedbackMd: 'Teacher final replacement.' },
   });
   assert.deepEqual(onFeedbackChange.mock.calls.at(-1)?.[0], 'Teacher final replacement.');
+  assert.deepEqual(onGradeSaved.mock.calls[0], ['2026-01-02T00:00:00.000Z', 'Teacher final replacement.']);
+});
+
+test.each([false, true])('after approval, conflict review preserves only local feedback edits (edited %s)', async (edited) => {
+  grade.feedback = 'Original';
+  grade.updatedAt = '2026-01-01T00:00:00.000Z';
+  const revision = '2026-01-02T00:00:00.000Z';
+  approve.mockResolvedValueOnce({ gradeUpdatedAt: revision });
+  save.mockReset().mockRejectedValueOnce(Object.assign(new Error('Grade changed'), { status: 409 }));
+  const view = render(<TeacherGradeFormPage submissionId={submission.id} />);
+  const field = screen.getByPlaceholderText('Provide detailed feedback to the student...') as HTMLTextAreaElement;
+  fireEvent.click(screen.getByRole('button', { name: /^approve$/i }));
+  await waitFor(() => assert.equal(field.value, 'Deterministic completed draft.'));
+  if (edited) fireEvent.change(field, { target: { value: 'Original' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Update Grade' }));
+  await waitFor(() => assert.equal(save.mock.calls[0]?.[0].payload.expectedGradeUpdatedAt, revision));
+  grade.feedback = 'Newer feedback';
+  grade.updatedAt = '2026-01-03T00:00:00.000Z';
+  view.rerender(<TeacherGradeFormPage submissionId={submission.id} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Review current grade' }));
+  assert.equal(field.value, edited ? 'Original' : 'Newer feedback');
 });
