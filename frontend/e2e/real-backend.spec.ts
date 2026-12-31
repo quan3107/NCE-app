@@ -232,7 +232,12 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         }
         const timing = await tab.evaluate((url) => {
           const reads = performance.getEntriesByName(url, 'resource') as PerformanceResourceTiming[];
-          const finished = Math.max(...reads.map((entry) => entry.responseEnd));
+          // The first /me is the restore boundary. Later requests made
+          // by the mounted editor still need identity checks, but must
+          // never extend the loading requirement.
+          const [restore] = reads.sort((a, b) => a.startTime - b.startTime);
+          if (!restore?.responseEnd) throw new Error('Missing initial profile request timing.');
+          const finished = restore.responseEnd;
           const early = performance.getEntriesByType('mark')
             .filter((mark) => mark.name.startsWith('restore-') && mark.startTime < finished)
             .map((mark) => mark.name);
