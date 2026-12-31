@@ -33,7 +33,13 @@ export async function monitor(db, dir, { run, mode }) {
     const {
       rows: [{ clients }],
     } = await db.query(
-      "SELECT count(*)::int AS clients FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid<>pg_backend_pid()",
+      "SELECT numbackends - 1 AS clients FROM pg_stat_database WHERE datname=current_database()",
+    );
+    // The owner cannot see backend_type for other roles. PostgreSQL exposes the
+    // per-database connection count without granting statistics privileges.
+    check(
+      Number.isInteger(clients) && clients >= 0,
+      "Missing connection sample",
     );
     const mem = readFileSync("/proc/meminfo", "utf8");
     const kb = (field) =>
