@@ -428,7 +428,7 @@ and
 
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
 
-- **2026-12-31 [Classroom access](deploy/classroom/README.md).** All six foreign dashboard and API combinations were denied. Initial and restored headers matched the API identity. Seven local OAuth cases passed. For AUTH-11 each role showed its own profile while the profile request was pending, on both fresh tab and reload. For AUTH-12 all three roles stalled on direct home visits and reloads when refresh finished during the content request. Reversing the order worked on all six visits. The NCE button also worked. DG-01 showed reset confirmation and returned to login via Back to sign in. Recheck on the host and phone.
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** All six foreign dashboard and API combinations were denied. Initial and restored headers matched the API identity. Seven local OAuth cases passed. For AUTH-11 each role showed its own profile while the profile request was pending, on both fresh tab and reload. After #324 all 12 AUTH-12 home checks passed with one content request each. The NCE button also worked for every role. DG-01 showed reset confirmation and returned to login via Back to sign in. Recheck on the host and phone.
 
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
