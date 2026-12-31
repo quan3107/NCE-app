@@ -27,14 +27,26 @@ session revocation and concurrent use. No real inbox is involved.
 Keep #240 open until the gated browser and actual inbox checks succeed.
 Require the [edge gate](../edge/README.md), [mail restrictions](../environments.md)
 and #243 sender, outbound IP and budget checks before any fixtures.
-Reserve two sends plus headroom. Use only an approved, disposable active
+Reserve two intended sends plus headroom for an unexpected send.
+Use only an approved, disposable active
 password account with an operator-controlled mailbox. Disable click
 tracking and link rewriting for recovery mail. Never forward the email
 or paste the link into tools. Use disposable browser profiles without
 history sync, traces, screenshots or request logging.
 
-1. Establish a signed-in session. From a separate signed-out profile
+1. Obtain explicit approval for an additional operator-controlled
+   mailbox with no account. Confirm absence by approved read-only
+   inspection and check recipient restrictions without widening them.
+   If the control cannot run safely, mark it blocked. From a signed-out
+   profile request recovery once for that address. Require generic 200,
+   zero provider events and no mail in that inbox. Reconcile again at
+   the end of the approved observation window. Stop on an unexpected
+   send, ambiguous outcome or rate limit.
+
+   Establish the required signed-in sessions for the existing account.
+   From a separate signed-out profile
    request recovery once at `/forgot-password`. Require a generic HTTP 200
+   with the same body and browser message as the unknown-account request,
    and one delivery to the intended mailbox. Verify the approved sender.
    Compare provider and inbox evidence. A 200 alone cannot prove delivery.
 2. Require a direct link on the primary HTTPS frontend at `/reset-password`
