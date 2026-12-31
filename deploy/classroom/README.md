@@ -29,7 +29,7 @@ CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 npm run e2e -- real-backend.spec.ts 
 CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/oauth"
 ```
 
-Three Chromium password session checks, six homepage checks and
+Three Chromium password session checks, twelve independent homepage checks and
 seven local OAuth cases passed. **AUTH-11 remains a defect.** Open
 a fresh profile tab with refresh held, then release it. Hold the first profile response
 independently of navigation. Starting at that hold, watch for early
@@ -63,7 +63,8 @@ button also opened the home page. Keep hosted and device checks open.
 The demo student starts with a read message and the teacher with an
 unread message. Assignment tests can add messages. Before the role
 checks, require distinct counts from the two accounts’ notification
-lists. If equal, use a fresh disposable seed. Verify the actual
+lists. If equal, use a fresh disposable seed. Match the browser's
+notification IDs, owners and unread total to the API. Verify the actual
 sidebar and header counts after restoration and cross-role visits.
 Check transient values too, allowing the initial empty loading state.
 The administrator has no notification bell.
