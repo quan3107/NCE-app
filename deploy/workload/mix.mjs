@@ -1,5 +1,5 @@
 // DEP-16 reproduces the current (non-legacy) X-07 action sequence and fixture dates.
-import { request } from "./session.mjs";
+import { request, TransientRead } from "./session.mjs";
 import { check } from "./integrity.mjs";
 
 export async function submit(vu, assignmentId, status, content, writes) {
@@ -52,9 +52,19 @@ async function drain(vu, path) {
   } while (cursor);
   return { items, pages };
 }
+// Let all reads drain so a transient failure cannot hide a fatal sibling.
+export async function dashboardReads(tasks) {
+  const results = await Promise.allSettled(tasks);
+  const failed = results.filter((r) => r.status === "rejected");
+  if (failed.length)
+    throw (
+      failed.find((r) => !(r.reason instanceof TransientRead)) ?? failed[0]
+    ).reason;
+  return results.map((r) => r.value);
+}
 async function dashboard(vu, fixture) {
   if (vu.user.role === "teacher") {
-    const [overview] = await Promise.all([
+    const [overview] = await dashboardReads([
       request(vu, "/assignments/overview"),
       ...[
         "/me",
@@ -78,7 +88,7 @@ async function dashboard(vu, fixture) {
       submissionPages: 0,
     };
   }
-  const [a, s] = await Promise.all([
+  const [a, s] = await dashboardReads([
     drain(vu, "/assignments/accessible"),
     drain(vu, "/submissions/accessible"),
     ...[
