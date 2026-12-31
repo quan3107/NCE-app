@@ -25,6 +25,46 @@ export function reconcile(before, after, result) {
     "Historical submission or grade changed",
   );
   check(after.mailAttempts === 0, "Email delivery or retry attempted");
+  checkMode(before, after, result);
+  return matchWrites(before, after, result);
+}
+
+export function checkMode(before, after, result) {
+  if (before.mode === "burst") {
+    const first = after.work.find((row) => row.studentId === before.active[0]);
+    check(
+      after.work.length === 48 &&
+        new Set(after.work.map((row) => row.studentId)).size === 48 &&
+        after.work.every(
+          (row) =>
+            row.assignmentId === before.deadline &&
+            ["submitted", "late", "graded"].includes(row.status),
+        ) &&
+        after.grades.length === 1 &&
+        first?.status === "graded",
+      "Incomplete deadline burst",
+    );
+    check(
+      after.files.length === 4 &&
+        after.files.every((file) => !file.deletedAt) &&
+        same(
+          after.files.map((file) => file.owner).sort(),
+          before.active.slice(0, 4).sort(),
+        ) &&
+        same(result.files, after.files),
+      "Incomplete burst files",
+    );
+    return;
+  }
+  check(!after.files.length, "Unexpected files");
+  if (["session", "shared"].includes(before.mode)) {
+    check(!result.acknowledged, "Unexpected work");
+    return;
+  }
+  check(["compare", "soak"].includes(before.mode), "Unexpected mode");
+}
+
+export function matchWrites(before, after, result) {
   const submissions = new Map();
   const grades = new Map();
   for (const receipt of result.writes) {
@@ -33,7 +73,9 @@ export function reconcile(before, after, result) {
       const row = submissions.get(submissionId);
       check(
         ["submitted", "late"].includes(row?.status) &&
-          !grades.has(submissionId),
+          !grades.has(submissionId) &&
+          before.teachers[row.assignmentId] === grade.graderId &&
+          Number.isFinite(Date.parse(grade.gradedAt)),
         "Unexpected grade",
       );
       grades.set(submissionId, grade);
@@ -44,8 +86,8 @@ export function reconcile(before, after, result) {
     const { id, studentId, assignmentId, status, payload } = receipt;
     check(
       id &&
-        studentId &&
-        assignmentId &&
+        before.active.includes(studentId) &&
+        before.enrolled[assignmentId]?.includes(studentId) &&
         payload?.version === 1 &&
         ["draft", "submitted", "late"].includes(status),
       "Invalid submission",
@@ -115,6 +157,7 @@ export function reconcile(before, after, result) {
   }
   check(!submissions.size && !grades.size, "Lost work");
   return {
+    run: before.run,
     mode: before.mode,
     acknowledged: result.acknowledged,
     submissions: after.work.length,
