@@ -88,8 +88,15 @@ profiles per actor. Never run the local suite against the rehearsal.
    temporary cookies, allowed return and the original profile. Mark
    missing approvals blocked. Never bypass the edge or enable fixtures.
 4. **DG-01** — Run the approved inbox check last on a disposable
-   password account. Verify session revocation, reuse and expiry denial
-   and the replacement password. Do not interrupt another test session.
+   password account. First sign in independently in two clean profiles.
+   Require a successful refresh and matching authenticated profile in
+   both before reset. Keep each current access token only in memory in
+   its own profile. Use a third profile for the reset. Before normal
+   access expiry require 401 on `/me` with each previous access token
+   and 401 on refresh with each profile's current cookie. Disable
+   automatic retries for these observations. Missing or already expired
+   credentials cannot prove revocation. Also check reuse and expiry
+   denial and the replacement password. Keep other test accounts intact.
 
 ## Evidence for each workflow
 
