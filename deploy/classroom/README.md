@@ -147,8 +147,14 @@ login. After logout reload the protected route and require sign-in.
    the dashboard settles. Require the visible “Signed in successfully.”
    notice exactly once. Check a single successful login, matching `GET /api/v1/me`,
    correct dashboard, fresh-tab protected route and a second reload after
-   rotation. Require loading until both refresh and `/me` finish on
-   each navigation. Fail on an early profile, anonymous or foreign view.
+   rotation. For both visits on desktop and phone use the browser's
+   network inspector to distinguish the profile editor's `/me` request
+   from navigation's by its initiator. The first response alone cannot
+   prove restoration. Require continuous loading until refresh and both
+   reads finish, then verify the profile, enabled editor and original
+   route. Fail on an early profile, anonymous or foreign view. Mark
+   AUTH-11 inconclusive on any device where the editor's request or
+   its completion relative to rendering cannot be identified.
 2. **AUTH-12** — Before logout visit both other dashboards directly.
    Require return to the caller's dashboard without a private flash.
    Require the public home heading via the NCE button, a direct visit
