@@ -21,7 +21,7 @@ import { getWritingFeedbackPendingDecisionFeedbackError } from '@features/ai-fee
 import { useGradesQuery, useUpsertGradeMutation } from '@features/grades/api';
 import { useCourseRubricsQuery } from '@features/rubrics/api';
 import { useAuthStore } from '@store/authStore';
-import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision } from './AiFeedbackReviewPanel';
+import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision, type WritingDraftEdit } from './AiFeedbackReviewPanel';
 import { StatusCard, TeacherGradePanels } from './TeacherGradePanels';
 import {
   addPoints,
@@ -45,10 +45,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const { navigate } = useRouter();
   const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [rawScoreInput, setRawScoreInput] = useState('');
-  const [adjustmentDraft, setAdjustmentDraft] = useState<{
-    source: string;
-    edits: Record<number, string>;
-  } | null>(null);
+  const [adjustmentDraft, setAdjustmentDraft] = useState<{ source: string; edits: Record<number, string> } | null>(null);
   const [scoreDraft, setScoreDraft] = useState<{
     key: string;
     criteria: ReturnType<typeof toGradeCriteria>;
@@ -57,6 +54,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [pendingAiDecision, setPendingAiDecision] = useState<AiFeedbackPendingDecision | null>(null);
+  const editorState = useState<WritingDraftEdit | null>(null);
   const draftSubmissionId = useRef<string | null>(null);
   const [reviewedGradeKey, setReviewedGradeKey] = useState<string>();
   const savedFeedback = useRef('');
@@ -469,6 +467,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         rawScoreInput={rawScoreInput}
         reviewPanel={!replaced && (
           <AiFeedbackReviewPanel
+            editorState={editorState}
+            submissionVersion={submission.version}
+            onDecisionConflict={() => setReviewedGradeKey(undefined)}
             decisionBlocked={isPosting || adjustmentsChanged || gradesQuery.isFetching}
             expectedGradeUpdatedAt={reviewedGradeUpdatedAt}
             onGradeSaved={(revision, committedFeedback) => {
