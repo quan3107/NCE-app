@@ -12,6 +12,7 @@ import {
 } from '../../prisma/index.js'
 
 import { buildGradeReadWhere } from './grades.read-access.js'
+import { validateGradePoints } from './grades.points.js'
 import { prisma } from '../../prisma/client.js'
 import { createHttpError, createNotFoundError } from '../../utils/httpError.js'
 import { semanticValuesEqual } from '../../utils/semanticValue.js'
@@ -171,7 +172,10 @@ export function toStudentAiFeedback(draft: StudentAiFeedbackDraft) {
   }
 }
 
-export function toProvisionalOnlyGrade(draft: StudentAiFeedbackDraft, submissionId: string) {
+export function toProvisionalOnlyGrade(
+  draft: StudentAiFeedbackDraft,
+  submissionId: string,
+) {
   if (!draft) {
     return undefined
   }
@@ -306,11 +310,7 @@ export async function upsertGrade(
           },
         },
       },
-      student: {
-        select: {
-          id: true,
-        },
-      },
+      student: { select: { id: true } },
     },
   })
   if (!submission) {
@@ -330,13 +330,14 @@ export async function upsertGrade(
   const gradedAt = new Date()
   const { gradeBefore, grade } = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw(Prisma.sql`
-      SELECT "id"
-      FROM "submissions"
-      WHERE "id" = ${submissionId}::uuid
-      FOR UPDATE
+      SELECT s.id FROM submissions s
+      JOIN assignments a ON a.id = s.assignment_id
+      WHERE s.id = ${submissionId}::uuid
+      FOR UPDATE OF s FOR SHARE OF a
     `)
     const lockedSubmission = await tx.submission.findUnique({
       where: { id: submissionId },
+      include: { assignment: { select: { type: true, assignmentConfig: true } } },
     })
     if (
       !lockedSubmission ||
@@ -353,6 +354,10 @@ export async function upsertGrade(
     const gradeBefore = await tx.grade.findFirst({
       where: { submissionId, deletedAt: null },
     })
+    if (lockedSubmission.assignment.type !== submission.assignment.type) {
+      throw createHttpError(409, 'The assignment changed. Reload before grading.')
+    }
+    validateGradePoints(lockedSubmission.assignment, normalizedData, gradeBefore)
     const gradeContentChanged =
       !gradeBefore ||
       (rubricBreakdown !== undefined &&
