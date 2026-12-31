@@ -4,8 +4,9 @@
 set +x
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/../.."
 : "${RESTIC_PASSWORD_FILE:?}" "${RESTIC_REPOSITORY:?}"
+[[ $RESTIC_PASSWORD_FILE == /* && $RESTIC_REPOSITORY == /* ]]
+cd "$(dirname "$0")/../.."
 [[ $NCE_DB_CONTAINER =~ ^[0-9a-f]{64}$ && $NCE_CLUSTER =~ ^[1-9][0-9]{15,19}$ ]]
 [[ $NCE_REPOSITORY_ID =~ ^[0-9a-f]{64}$ ]]
 [[ $(restic --no-cache cat config | jq -er .id) == "$NCE_REPOSITORY_ID" ]]
@@ -27,12 +28,16 @@ coproc EXPORTER { sql; }
 exporter=$EXPORTER_PID
 printf '%s\n' "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
   SET LOCAL idle_in_transaction_session_timeout='15min';
-  SELECT pg_export_snapshot(), system_identifier, floor(extract(epoch FROM now()))::bigint
+  SELECT pg_export_snapshot(), system_identifier, floor(extract(epoch FROM now()))::bigint,
+         NOT EXISTS (SELECT FROM pg_roles WHERE rolconfig IS NOT NULL)
     FROM pg_control_system()
    WHERE current_setting('server_version_num')::int / 10000 = 17
      AND current_setting('nce.bootstrap') = 'rehearsal'
      AND NOT pg_is_in_recovery();" >&"${EXPORTER[1]}"
-IFS='|' read -r -t 30 snapshot cluster captured <&"${EXPORTER[0]}"
+# The supported role contract has no role settings. Refuse them before
+# exporting the role inventory, since setting values can contain secrets.
+IFS='|' read -r -t 30 snapshot cluster captured clean_roles <&"${EXPORTER[0]}"
+[[ $clean_roles == t ]]
 [[ $snapshot =~ ^[0-9A-F]+-[0-9A-F]+-[0-9]+$ && $cluster == "$NCE_CLUSTER" ]]
 [[ $captured =~ ^[0-9]{10}$ ]]
 printf '%s\n' "$cluster" > "$point/cluster"
