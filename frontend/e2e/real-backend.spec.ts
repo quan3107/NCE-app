@@ -134,6 +134,29 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
   const me = `${apiBaseURL}/me`;
   try {
     const unexpected = await watchWorkspace(tab, user);
+    // Keep a per-document clock for the whole restore, including the gap
+    // between releasing intercepted requests and receiving their bodies.
+    await tab.addInitScript(() => {
+      performance.setResourceTimingBufferSize(2000);
+      let loadingStarted = false;
+      let profileSeen = false;
+      let loadingEnded = false;
+      function observeRestore() {
+        const loading = document.querySelector('[role="status"]')?.textContent === 'Loading...';
+        if (loading) loadingStarted = true;
+        if (loadingStarted && !loading && !loadingEnded) {
+          loadingEnded = true;
+          performance.mark('restore-loading-ended');
+        }
+        if (!profileSeen && document.querySelector('#profile-email, #profile-name, h1')) {
+          profileSeen = true;
+          performance.mark('restore-profile');
+        }
+      }
+      new MutationObserver(observeRestore).observe(document, {
+        childList: true, subtree: true, characterData: true,
+      });
+    });
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
       const profileRequests: Request[] = [];
       const delays = [refresh, me].map((url) => {
@@ -165,8 +188,6 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
               return false;
             });
             if (early) {
-              test.info().annotations.push({ type: 'AUTH-11 defect', description:
-                user.role + ' profile appeared while /me was pending.' });
               await expect(tab.locator('#profile-email')).toHaveValue(user.email);
               await expect(tab.locator('#profile-role')).toHaveValue(user.role);
               await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
@@ -192,6 +213,20 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
           expect((await response!.json()).profile).toMatchObject({
             id: user.id, email: user.email, role: user.role, fullName: user.fullName,
           });
+        }
+        const timing = await tab.evaluate((url) => {
+          const reads = performance.getEntriesByName(url, 'resource') as PerformanceResourceTiming[];
+          const finished = Math.max(...reads.map((entry) => entry.responseEnd));
+          const early = performance.getEntriesByType('mark')
+            .filter((mark) => mark.name.startsWith('restore-') && mark.startTime < finished)
+            .map((mark) => mark.name);
+          return { count: reads.length, early };
+        }, me);
+        expect(timing.count).toBeGreaterThanOrEqual(profileRequests.length);
+        if (timing.early.length) {
+          test.info().annotations.push({ type: 'AUTH-11 defect', description:
+            user.role + ' before /me finished: ' + timing.early.join(', ') });
+          console.warn('AUTH-11 FAILED', user.role, timing.early);
         }
         const identity = tab.locator('header button:has([data-slot="avatar"]) > div');
         await expect(identity.getByText(user.fullName, { exact: true })).toBeVisible();
