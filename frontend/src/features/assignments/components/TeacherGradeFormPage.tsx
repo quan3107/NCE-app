@@ -58,6 +58,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [pendingAiDecision, setPendingAiDecision] = useState<AiFeedbackPendingDecision | null>(null);
   const draftKey = useRef<string | null>(null);
+  const savedFeedback = useRef('');
   const [appliedGradeStateKey, setAppliedGradeStateKey] = useState<string | null>(null);
   // Freeze the reviewed version with the form; background refetches must not bless old feedback.
   const [reviewedGradeUpdatedAt, setReviewedGradeUpdatedAt] = useState<string>();
@@ -66,7 +67,6 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const upsertGradeMutation = useUpsertGradeMutation();
   const approveAiFeedbackMutation = useApproveWritingFeedbackMutation(submissionId);
   const finalizeAiFeedbackMutation = useFinalizeWritingFeedbackMutation(submissionId);
-
 
   const gradeSubmissions = useMemo(() => (submission ? [submission] : []), [submission]);
   const gradeAssignments = useMemo(() => (assignment ? [assignment] : []), [assignment]);
@@ -161,6 +161,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     if (draftKey.current !== gradeKey) {
       draftKey.current = gradeKey;
       setAdjustmentDraft(null);
+      savedFeedback.current = nextFormState.feedback;
       setFeedback(nextFormState.feedback);
       setReviewedSubmissionVersion(submission.version);
       setReviewedGradeUpdatedAt(existingGrade?.updatedAt);
@@ -240,7 +241,17 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const keepScores = existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
   const rawScore = keepScores ? existingGrade.rawScore ?? Number.NaN : draftRaw;
   const adjustmentSource = JSON.stringify([gradeKey, existingGrade?.rawScore, existingGrade?.adjustmentRows]);
-  const adjustmentsChanged = adjustmentDraft !== null && adjustmentDraft.source !== adjustmentSource;
+  const newerGrade = existingGrade?.updatedAt && reviewedGradeUpdatedAt &&
+    Date.parse(existingGrade.updatedAt) > Date.parse(reviewedGradeUpdatedAt);
+  const adjustmentsChanged = Boolean(newerGrade || (adjustmentDraft && adjustmentDraft.source !== adjustmentSource));
+  function reviewCurrentGrade() {
+    setAdjustmentDraft(null);
+    setScoreDraft(null);
+    setAppliedGradeStateKey(null);
+    setReviewedGradeUpdatedAt(existingGrade?.updatedAt);
+    if (feedback === savedFeedback.current) setFeedback(existingGrade?.feedback ?? '');
+    savedFeedback.current = existingGrade?.feedback ?? '';
+  }
   const adjustmentEdits = adjustmentsChanged ? {} : adjustmentDraft?.edits ?? {};
   const correction = adjustmentCorrection(
     conventional ? existingGrade : null, assignment.maxScore, adjustmentEdits, draftRaw, rawScore,
@@ -280,7 +291,6 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       return;
     }
     if (reviewedSubmissionVersion === null) return;
-    if (rubricIds.length && rubricsQuery.isLoading) return;
     if (!feedbackOnly && !rubricDrivenMode && (!rawScoreInput || rawScore < 0)) {
       setScoreError('Raw score must be a valid non-negative number.');
       return;
@@ -335,7 +345,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     pending.current = true;
     const isCurrent = captureLifetime();
     try {
-      await upsertGradeMutation.mutateAsync({
+      const saved = await upsertGradeMutation.mutateAsync({
         submissionId,
         payload: {
           expectedSubmissionVersion: reviewedSubmissionVersion,
@@ -354,7 +364,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         try {
           const decisionPayload = {
             draftId: pendingAiDecision.draftId,
-            payload: { feedbackMd: pendingAiDecision.feedbackMd },
+            payload: { feedbackMd: pendingAiDecision.feedbackMd, expectedGradeUpdatedAt: saved.updatedAt },
           };
           if (pendingAiDecision.action === 'approve') {
             await approveAiFeedbackMutation.mutateAsync(decisionPayload);
@@ -402,8 +412,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       )}
       {adjustmentsChanged && (
         <div role="alert" className="mx-auto max-w-5xl space-y-2 p-4">
-          <p>The saved grade changed. Review the latest adjustments before editing them again.</p>
-          <Button variant="outline" onClick={() => setAdjustmentDraft(null)}>Review current adjustments</Button>
+          <p>The grade changed. Load the current grade to replace your draft scores and adjustments. Your feedback edits will stay.</p>
+          <p className="whitespace-pre-wrap">Saved feedback: {existingGrade?.feedback || 'None'}</p>
+          <Button variant="outline" onClick={reviewCurrentGrade}>Review current grade</Button>
         </div>
       )}
       <TeacherGradePanels
@@ -422,8 +433,6 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         hasExistingGrade={Boolean(existingGrade)}
         ieltsGradingMode={ieltsGradingMode}
         isPosting={
-          gradeQueryIsSettling ||
-          (rubricIds.length > 0 && rubricsQuery.isLoading) ||
           upsertGradeMutation.isPending ||
           approveAiFeedbackMutation.isPending ||
           finalizeAiFeedbackMutation.isPending
@@ -444,6 +453,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         rawScoreInput={rawScoreInput}
         reviewPanel={
           <AiFeedbackReviewPanel
+            expectedGradeUpdatedAt={reviewedGradeUpdatedAt}
+            onGradeSaved={setReviewedGradeUpdatedAt}
             assignment={assignment}
             feedback={feedback}
             hasExistingGrade={Boolean(existingGrade)}
