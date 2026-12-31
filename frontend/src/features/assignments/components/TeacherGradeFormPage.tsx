@@ -472,6 +472,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
             decisionBlocked={isPosting || adjustmentsChanged || gradesQuery.isFetching}
             expectedGradeUpdatedAt={reviewedGradeUpdatedAt}
             onGradeSaved={(revision, committedFeedback) => {
+              // Do not mistake submitted whitespace for a local edit on later review.
+              if (pendingAiDecision) setFeedback((current) => current === feedback ? committedFeedback : current);
               savedFeedback.current = committedFeedback;
               setReviewedGradeUpdatedAt(revision);
             }}
