@@ -405,10 +405,9 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.reload();
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
 
-    const expectedBytes = localStorageFixture ? pdf : undefined;
     const key = String(canonicalFiles[0].objectKey);
-    await checkDownload(page, fileId, key, expectedBytes);
-    await checkDownload(page, fileId, key, expectedBytes);
+    await checkDownload(page, fileId, key, pdf);
+    await checkDownload(page, fileId, key, pdf);
 
     const otherStudentAuth = await loginThroughApi(request, otherStudentEmail);
     expect(otherStudentAuth.user.role).toBe('student');
@@ -445,7 +444,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     await loginThroughBrowser(page, teacherEmail);
     await page.goto(`/teacher/grade/${fileSubmission.id}`);
     await expect(page.getByText('e2e-essay.pdf')).toBeVisible();
-    await checkDownload(page, fileId, key, expectedBytes);
+    await checkDownload(page, fileId, key, pdf);
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-06-teacher-download.png'),
     });
