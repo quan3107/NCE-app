@@ -266,11 +266,14 @@ export function adjustmentCorrection(
   grade: Grade | null,
   maximum: number,
   edits: Record<number, string>,
+  raw: number,
 ) {
   const rows = grade?.adjustmentRows ?? [];
-  const impossibleTotal = Math.abs(grade?.adjustments ?? 0) > maximum;
+  const adjusted = addPoints(raw, grade?.adjustments ?? 0);
+  const outsideRange = raw >= 0 && raw <= maximum && (adjusted < 0 || adjusted > maximum);
+  const impossibleTotal = outsideRange || Math.abs(grade?.adjustments ?? 0) > maximum;
   const fields = rows.flatMap(({ reason, delta }, index) => {
-    if (!impossibleTotal && precise(delta) && Math.abs(delta) <= maximum) return [];
+    if (!impossibleTotal && edits[index] === undefined && precise(delta) && Math.abs(delta) <= maximum) return [];
     return [{ index, reason, value: edits[index] ?? String(delta) }];
   });
   if (!fields.length) return { fields, total: grade?.adjustments ?? 0 };
@@ -374,8 +377,14 @@ export const getExistingGradeFormState = (
   const breakdownByLegacyCriterion = new Map<string, number>();
   // Single-task writing and speaking have historical aliases too.
   const legacyRows = ieltsGradingMode ? existingGrade.rubricBreakdown : [];
+  // When an assignment retains just one task, use only that task's
+  // historical scores. The other task may have very different marks.
+  const taskPrefix = gradeCriteria === IELTS_WRITING_TASK_1_GRADE_CRITERIA
+    ? /^task 1 - / : gradeCriteria === IELTS_WRITING_TASK_2_GRADE_CRITERIA ? /^task 2 - / : null;
   legacyRows.forEach((item) => {
-    getLegacyGradeCriterionAliases(item.criteria).forEach((alias) => {
+    const name = normalizeLegacyGradeCriterion(item.criteria);
+    const unscoped = taskPrefix ? name.replace(taskPrefix, '') : name;
+    getLegacyGradeCriterionAliases(unscoped).forEach((alias) => {
       if (!breakdownByLegacyCriterion.has(alias)) {
         breakdownByLegacyCriterion.set(alias, item.points);
       }
@@ -413,8 +422,7 @@ const normalizeLegacyGradeCriterion = (criterion: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const getLegacyGradeCriterionAliases = (criterion: string): string[] => {
-  const normalizedCriterion = normalizeLegacyGradeCriterion(criterion);
+const getLegacyGradeCriterionAliases = (normalizedCriterion: string): string[] => {
   if (['task achievement', 'task response', 'task achievement / task response'].includes(normalizedCriterion)) {
     return ['task achievement', 'task response'];
   }
