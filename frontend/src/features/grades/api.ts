@@ -249,6 +249,7 @@ export const toGrade = (
     rubricBreakdown,
     rawScore,
     adjustments,
+    adjustmentRows: grade.adjustments ?? [],
     finalScore,
     band: resolvedBand,
     maxScore,
