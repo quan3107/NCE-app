@@ -21,7 +21,7 @@ and delete local test artifacts after inspection.
 
 ```bash
 results=$(mktemp -d)
-CI=true npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/roles"
+CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/roles"
 CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/oauth"
 ```
 
