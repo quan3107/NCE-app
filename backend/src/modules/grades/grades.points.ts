@@ -33,9 +33,13 @@ export function validateGradePoints(
   assignment: Pick<Assignment, 'type' | 'assignmentConfig'>,
   payload: ReturnType<typeof gradePayloadSchema.parse>,
   previous: Pick<Grade, 'rawScore' | 'finalScore' | 'rubricBreakdown'> | null,
+  invalidPointTokens: boolean,
 ) {
   // Objective IELTS scores count correct answers and have a separate band scale.
   if (isIeltsAssignmentType(assignment.type)) return
+  if (invalidPointTokens) {
+    throw createHttpError(400, 'Use decimal scores with at most two decimal places.')
+  }
 
   const maximum = pointLimit(assignment.assignmentConfig)
   function check(points: number) {
