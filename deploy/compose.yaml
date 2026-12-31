@@ -1,7 +1,13 @@
 # deploy/compose.yaml — rehearse the production backend on a private local network.
 # Start postgres alone first. Only a separate owner job may initialize the database.
+x-service-logs: &service-logs
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
 services:
   postgres:
+    logging: *service-logs
     image: postgres:17
     restart: unless-stopped
     environment:
@@ -22,6 +28,7 @@ services:
       start_period: 10s
 
   api:
+    logging: *service-logs
     # Keep the host stop window longer than the server's 110s drain deadline.
     stop_grace_period: 120s
     build:
