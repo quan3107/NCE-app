@@ -14,7 +14,7 @@ The example uses a fixed test clock and deliberately expires. Never
 include account names, secrets, addresses or object identifiers.
 
 ```json
-{"checkedAt":1800000000,"storageStart":1799999000,"mailStart":1799999800,
+{"checkedAt":1800000000,"finishBy":1800000060,"storageStart":1799999000,"mailStart":1799999800,
  "dailyPeakBytes":[7000000000],"extraBytes":1000000000,
  "classA":799990,"extraA":10,"classB":7999990,"extraB":10,
  "accountUsed":200,"pending":4,"planned":10,"retries":6,"otherTraffic":10,"reserve":10}
@@ -25,6 +25,17 @@ include account names, secrets, addresses or object identifiers.
   provider boundaries and complete coverage. Validate identities,
   reporting lag, periods and terms independently. Stop on gaps, unbounded
   concurrency or changed terms. Use positive headroom for uncertainty.
+- Set `finishBy` to the latest UTC epoch second by which the current
+  step will finish, including all in-flight requests and retries. Require
+  a positive window of at most five minutes, within the 15-minute
+  freshness limit and strictly before the next R2 peak-day boundary,
+  R2 billing rollover and Brevo daily reset. For observation only, use
+  the next second. Pause work before the earliest boundary and block
+  automatic retries across it. Resume only after a fresh check with
+  new account-wide totals, remaining work and other callers in the new
+  window. Split long operations into bounded steps. If completion or
+  safe pause cannot be guaranteed, do not start. The operator must
+  enforce this deadline separately. A pass cannot authorize later work.
 - Follow the [usage inventory](../storage/usage.md). Include the current
   partial day here, one peak per consecutive day since `storageStart`.
   Budget [R2 Standard](https://developers.cloudflare.com/r2/pricing/) against
