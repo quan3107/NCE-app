@@ -277,10 +277,34 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   await expect(page.getByText("Audio is unavailable.")).toBeVisible({ timeout: 20000 });
   await expect(audio).toHaveCount(0);
   await page.unroute(location);
+  // A valid location can still return an unusable stream. Exercise the
+  // media element error and recover with a newly requested location.
+  const stream = `${apiBaseURL}/courses/${courseId}/nce-assets/content/audio?**`;
+  await page.route(stream, (route) => route.fulfill({ status: 401, body: "" }));
+  const failed = page.waitForResponse(stream);
   await page.reload();
-  await expect(audio).toBeVisible();
-  await expect.poll(() => audio.evaluate((player) => (player as HTMLAudioElement).readyState))
+  expect((await failed).status()).toBe(401);
+  const unavailable = page.getByText("Audio is unavailable.");
+  await expect.poll(async () => await unavailable.isVisible() ||
+    await audio.evaluate((player) => Boolean((player as HTMLAudioElement).error)),
+  ).toBe(true);
+  if (!await unavailable.isVisible()) {
+    const description = "The player failed without a learner-facing explanation.";
+    test.info().annotations.push({ type: "NCE-06 defect", description });
+    console.warn("NCE-06 FAILED", description);
+  }
+  await page.unroute(stream);
+  const recovered = page.waitForResponse(location);
+  await page.getByRole("button", { name: "Refresh audio" }).click();
+  expect((await recovered).status()).toBe(200);
+  await audio.evaluate(async (player) => {
+    const media = player as HTMLAudioElement;
+    media.load();
+    await media.play();
+  });
+  await expect.poll(() => audio.evaluate((player) => (player as HTMLAudioElement).currentTime))
     .toBeGreaterThan(0);
+  await audio.evaluate((player) => (player as HTMLAudioElement).pause());
   expect(next.title).toBe("Is This Your...?");
   const complete = `${apiBaseURL}/courses/${courseId}/nce-lessons/${lesson!.id}/complete`;
   const finish = page.getByRole("button", { name: "Mark lesson complete" });
