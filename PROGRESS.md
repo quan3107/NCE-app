@@ -39,6 +39,8 @@ and
 
 - **2026-12-30 private API responses** Applied `private, no-store` across `/api/v1`, including parser errors, authenticated JSON and signed audio. Local HTTP tests verified full and partial playback and denied repeats. Edge cache checks remain open.
 
+- **2026-12-31 [Classroom delivery](deploy/classroom/notifications.md).** 23 checks passed in the isolated delivery suite. The muted learner received only the announcement. The removed learner's queued messages were suppressed. Live scheduler and inbox checks remain open.
+
 - **2026-12-30 Google sign-in** Verified [explicit linking and a fresh login](deploy/auth/google.md) with a synthetic profile and disposable PostgreSQL. Provider and gate checks remain open.
 
 - **2026-12-30 release SSH** Exercised the [restricted command](deploy/release/transport.md) with local doubles. Hosted Access, key and tunnel checks remain open.
@@ -433,6 +435,8 @@ and
 - **2026-12-31 [IELTS attempts](deploy/classroom/ielts.md).** 13 component and 12 attempt checks passed. Chromium decoded both local recordings. Physical playback, real uploads and the finite replay requirement remain open.
 
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
+
+- **2026-12-31 [Classroom delivery](deploy/classroom/notifications.md).** Six component checks passed for announcement and notification behavior. Hosted browser, physical phone and inbox verification remain open.
 
 - **2026-12-30 Pages publication** Added the [manual rehearsal procedure](deploy/pages/README.md) for sibling hosts, alias restrictions and an approved static upload. Checked the local bundle layout. DEP-07 enforcement, DNS, certificates and real access checks remain open.
 

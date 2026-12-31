@@ -12,17 +12,19 @@ afterEach(() => {
 })
 
 it.runIf(enabled)(
-  'delivers one announcement and one eligible reminder only to the approved learner',
+  'delivers both channels once and respects course muting and revocation',
   async () => {
     const origin = 'https://app.example.test'
     const student = randomUUID()
     const revoked = randomUUID()
+    const muted = randomUUID()
     const teacher = randomUUID()
     const email = student + '@example.invalid'
+    const mutedEmail = muted + '@example.invalid'
     const mail: Array<{ subject: string; textContent: string; to: { email: string }[] }> =
       []
     vi.stubEnv('NCE_MAIL_ENVIRONMENT', 'rehearsal')
-    vi.stubEnv('NCE_REHEARSAL_RECIPIENTS', email)
+    vi.stubEnv('NCE_REHEARSAL_RECIPIENTS', [email, mutedEmail].join(','))
     vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
       if (url !== 'https://api.brevo.com/v3/smtp/email' || options.method !== 'POST') {
         throw new Error('Unexpected transport')
@@ -57,7 +59,7 @@ it.runIf(enabled)(
           await tx.$executeRaw`SELECT set_config('app.current_user_role', '', true)`
         }
         await prisma.user.createMany({
-          data: [student, revoked, teacher].map((id) => ({
+          data: [student, muted, revoked, teacher].map((id) => ({
             id,
             email: id + '@example.invalid',
             fullName: 'Test User',
@@ -69,9 +71,10 @@ it.runIf(enabled)(
           data: { title: 'Practice', ownerId: teacher },
         })
         await prisma.enrollment.createMany({
-          data: [student, revoked].map((userId) => ({
+          data: [student, muted, revoked].map((userId) => ({
             courseId,
             userId,
+            remindersMuted: userId === muted,
             roleInCourse: 'student' as const,
           })),
         })
@@ -96,20 +99,38 @@ it.runIf(enabled)(
           },
         })
         const reminders = () =>
-          prisma.notification.count({
-            where: {
-              type: 'due_soon',
-              channel: 'email',
-              userId: { in: [student, revoked] },
+          prisma.notification.findMany({
+            where: { payload: { path: ['assignmentId'], equals: assignment.id } },
+            select: {
+              userId: true,
+              channel: true,
+              status: true,
+              type: true,
+              payload: true,
             },
           })
         await job(handleDueSoonJob)
-        expect(await reminders()).toBe(0)
+        expect(await reminders()).toEqual([])
         const dueAt = new Date(Date.now() + 23 * hour)
         await prisma.assignment.update({ where: { id: assignment.id }, data: { dueAt } })
         await job(handleDueSoonJob)
         await job(handleDueSoonJob)
-        expect(await reminders()).toBe(2)
+        const queued = await reminders()
+        expect(queued).toHaveLength(4)
+        for (const userId of [student, revoked]) {
+          for (const channel of ['inapp', 'email']) {
+            expect(queued).toContainEqual({
+              userId,
+              channel,
+              type: 'due_soon',
+              status: 'queued',
+              payload: expect.objectContaining({
+                assignmentId: assignment.id,
+                dueAt: dueAt.toISOString(),
+              }),
+            })
+          }
+        }
         await prisma.enrollment.updateMany({
           where: { courseId, userId: revoked },
           data: { deletedAt: new Date() },
@@ -117,26 +138,50 @@ it.runIf(enabled)(
         await job(handleDeliverQueuedJob)
         await job(handleDeliverQueuedJob)
 
-        expect(mail.length).toBe(2)
-        for (const item of mail) expect(item.to.map((to) => to.email)).toEqual([email])
-        const announcement = mail.find((item) => item.subject === 'Course announcement')
-        expect(announcement?.textContent).toContain('Bring your book.')
-        expect(announcement?.textContent).toContain(
-          origin + '/student/courses/' + courseId + '/announcements',
+        expect(mail).toHaveLength(3)
+        const announcements = mail.filter(
+          (item) => item.subject === 'Course announcement',
         )
+        expect(announcements).toHaveLength(2)
+        expect(announcements.map((item) => item.to[0].email).sort()).toEqual(
+          [email, mutedEmail].sort(),
+        )
+        for (const announcement of announcements) {
+          expect(announcement.to).toHaveLength(1)
+          expect(announcement.textContent).toContain('Bring your book.')
+          expect(announcement.textContent).toContain(
+            origin + '/student/courses/' + courseId + '/announcements',
+          )
+        }
         const reminder = mail.find((item) => item.subject === 'Assignment due soon')
+        expect(reminder?.to.map((to) => to.email)).toEqual([email])
         expect(reminder?.textContent).toContain(dueAt.toISOString())
         expect(reminder?.textContent).toContain(
           origin + '/student/assignments/' + assignment.id,
         )
-        for (const userId of [student, revoked]) {
-          const rows = await prisma.notification.findMany({
-            where: { userId, channel: 'email' },
-            select: { status: true, type: true },
-          })
-          expect(rows.map((row) => row.type).sort()).toEqual(['announcement', 'due_soon'])
-          const status = userId === student ? 'sent' : 'suppressed'
-          expect(rows.map((row) => row.status)).toEqual([status, status])
+        for (const channel of ['inapp', 'email'] as const) {
+          const outcomes = (userId: string) =>
+            prisma.notification.findMany({
+              where: { userId, channel },
+              select: { type: true, status: true },
+            })
+          const published = { type: 'announcement', status: 'sent' }
+          expect(await outcomes(teacher)).toEqual([])
+          expect(await outcomes(muted)).toEqual([published])
+          const active = await outcomes(student)
+          expect(active).toEqual(
+            expect.arrayContaining([published, { type: 'due_soon', status: 'sent' }]),
+          )
+          expect(active).toHaveLength(2)
+          const suppressed = await outcomes(revoked)
+          expect(suppressed.map((row) => row.type).sort()).toEqual([
+            'announcement',
+            'due_soon',
+          ])
+          expect(suppressed.map((row) => row.status)).toEqual([
+            'suppressed',
+            'suppressed',
+          ])
         }
         throw rollback
       }),
