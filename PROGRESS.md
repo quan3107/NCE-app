@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 Paced workload.** Added [separate comparison and soak runs](deploy/workload/paced.md) with X-07 pacing, staggered renewal, per-minute participation and private Linux resource sampling. Thirty local checks passed. Record measured results separately and keep hosted acceptance open.
+
 - **2026-12-31 Workload sessions.** Checked all 50 synthetic identities over isolated HTTPS, two rotations each for a student and teacher and denials for a classmate and unrelated teacher. See [runner preflight](deploy/workload/sessions.md). Hosted address and TLS evidence remains open.
 
 - **2026-12-31 Workload fixture.** [DEP-16 host checks](deploy/workload/README.md) use a disposable X-07 fixture, independent credentials and separate host reconciliation. PostgreSQL 17 matched all 87 migrations, 4,800 historical submissions and 3,400 grades. Worker delivery stayed paused. Hosted evidence remains open.
