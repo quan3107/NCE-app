@@ -3,7 +3,8 @@
 set +x
 set -eu
 status=0
-output=$(timeout --kill-after=2s 10s node deploy/monitor/readiness.mjs 2>&1) || status=$?
+probe="$(dirname -- "${BASH_SOURCE[0]}")/readiness.mjs"
+output=$(timeout --kill-after=2s 10s node "$probe" 2>&1) || status=$?
 case "$status:$output" in
   '0:NCE ready') echo 'NCE ready'; exit 0 ;;
   124:*|137:*) label=timeout ;;
