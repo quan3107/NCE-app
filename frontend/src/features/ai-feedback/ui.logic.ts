@@ -341,6 +341,9 @@ export function selectLatestWritingFeedbackDraft(
     return statusDraft ?? null;
   }
 
+  // A completed decision cannot become editable again if a status read lags.
+  if (historyDraft.decision && historyDraft.decision !== 'accepted') return historyDraft;
+
   if (statusDraft && statusDraft.id === historyDraft.id) {
     return {
       ...historyDraft,
