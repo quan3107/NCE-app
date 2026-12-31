@@ -250,14 +250,25 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   }
   await teacher.unroute(url);
 
+  // A supplied final score cannot hide a net adjustment above the limit.
+  const overflow = await teacher.request.put(url, {
+    headers: { authorization: 'Bearer ' + grader },
+    data: {
+      expectedSubmissionVersion: 1, expectedGradeUpdatedAt: grade.updatedAt,
+      rawScore: 75, finalScore: 75, adjustments: [{ reason: 'Bonus', delta: 0.01 }],
+    },
+  });
+  expect(overflow.status()).toBe(400);
+
   // Two writers use the same grade and submission revisions. One changes
   // raw points, the other only the adjustment. Exactly one can publish.
   expect(grade.updatedAt).toEqual(expect.any(String));
+  const offsets = [{ reason: 'Credit', delta: 80 }, { reason: 'Reversal', delta: -80 }];
   const edit = (delta: number, rawScore?: number) => teacher.request.put(url, {
     headers: { authorization: 'Bearer ' + grader },
     data: {
       expectedSubmissionVersion: 1, expectedGradeUpdatedAt: grade.updatedAt,
-      rawScore, finalScore: 75, adjustments: [{ reason: 'Bonus', delta }],
+      rawScore, finalScore: 75, adjustments: [{ reason: 'Bonus', delta }, ...offsets],
     },
   });
   const edits = await Promise.all([edit(10, 65), edit(0)]);
@@ -265,6 +276,7 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   const current = await (await read()).json();
   expect(current.updatedAt).not.toBe(grade.updatedAt);
   expect(Number(current.rawScore) + current.adjustments[0].delta).toBe(Number(current.finalScore));
+  expect(current.adjustments.slice(1)).toEqual(offsets);
   expect(current.feedback).toBe(feedback);
 
   // The open form still has the earlier revision. A real rejected correction
