@@ -152,7 +152,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     // points. A deliberate zero is different from an empty number field.
     const initialScores = !existingGrade && !ieltsGradingMode ? {} : nextFormState.scores;
     setScoreInputs(Object.fromEntries(
-      Object.entries(initialScores).map(([key, value]) => [key, String(value)]),
+      Object.entries(initialScores).map(([key, value]) => [key, Number.isFinite(value) ? String(value) : '']),
     ));
     setRawScoreInput(nextFormState.rawScoreInput?.toString() ?? '');
     // A rubric retry may rebuild the score inputs. Keep the teacher's
