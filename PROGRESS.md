@@ -23,6 +23,8 @@ and
 
 - **2026-12-30 HTTPS sessions** Verified [password session rotation and logout](deploy/auth/sessions.md) with local TLS and disposable PostgreSQL. Gated browser acceptance remains open.
 
+- **2026-12-31 [Submission files](deploy/classroom/files.md).** 24 synthetic backend checks passed. The separate restore fixture was skipped. Real bucket transfers and byte comparisons remain open.
+
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
 
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
@@ -419,6 +421,8 @@ and
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
+
+- **2026-12-31 [Submission files](deploy/classroom/files.md).** Seven component checks passed. Chromium verified failed signing and a loopback upload, persisted metadata, matching owner bytes, teacher authorization and classmate denial. Live R2 and phone checks remain open.
 
 - **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
 
