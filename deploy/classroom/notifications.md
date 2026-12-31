@@ -23,38 +23,50 @@ and rendering. They cannot confirm browser delivery from a real worker.
 
 ## Hosted evidence pending
 
-1. Require separate approval for writes and real delivery. Follow the
-   [approved delivery procedure](../auth/classroom.md#approved-rehearsal)
-   with the draft checkpoint below before each publication.
-   Use Practice listening, where the peer is outside the course.
-   Keep all restrictions, schedules and outbound checks intact. Recheck
-   recipient eligibility, pending queues and budget before each case.
-2. At the publication step save one teacher draft. Before publishing,
-   check separate teacher, student and peer profiles against
-   `GET /api/v1/courses/{courseId}/announcements`. Only the teacher
-   should see the draft. Require zero deliveries. Publish this same
-   draft once, then repeat the reads. Require one visible post for
-   the teacher and student and no peer access. Complete the approved
-   reminder procedure.
-   Check both delivered links in the active student's session on a
-   physical phone. In the muted case check only the announcement.
-   Compare title, course and deadline in the UI to authorized reads
-   and scheduled UTC time. Reconcile the active case below before any
-   edit or deletion. Check edits are silent and repeat reconciliation.
-   Only then delete the announcement. Require it and its notifications
-   to disappear from active lists after reload. Sent mail stays in the inbox.
-3. For a separate muted case reserve budget for the new announcement,
-   possible retries and incidental course notices before any writes.
-   Do not change enrollment. Mute course reminders as the student,
-   reload and check `GET /api/v1/courses/{courseId}/reminders`. Publish
-   a fresh announcement after the same draft checkpoint and schedule
-   a distinct assignment as above.
-   The announcement must arrive once per channel. Across the reminder
-   window check multiple healthy polls, zero reminder deliveries and
-   no pending reminder for this learner. Verify the peer still has no
-   access. Repeat reconciliation for this muted case before deleting
-   any announcement. Restore the preference only after the assignment is no longer
-   eligible and the queue is reconciled. Do not advance the clock.
+Require separate approval for each case, including writes, read-only
+server counts and real delivery. Use Practice listening, where the
+peer is outside the course. Apply the [delivery safeguards](../auth/classroom.md#approved-rehearsal)
+throughout. Before each case check eligibility, pending queues,
+healthy minute schedules and budget for intended sends, retries
+and incidental notices. Keep enrollment fixed and clocks unchanged.
+
+### Draft checkpoint for both cases
+
+At each publication step save one new teacher draft. Compare separate
+teacher, student and peer profiles with
+`GET /api/v1/courses/{courseId}/announcements`. Only the teacher
+should see the draft. Require zero deliveries and confirm by approved
+read-only inspection that **zero** notification rows exist for this
+announcement ID across all recipients, statuses and both channels.
+Stop if the counts are unavailable or nonzero. Publish that same
+draft once, then repeat the reads. Require one visible post for the
+teacher and student, no peer access and one student announcement per
+channel. Check the delivered link in the student's physical phone
+browser and compare content and course with the published post.
+
+### Active case only
+
+Run steps 1–3 of the linked procedure with reminders unmuted and
+the draft checkpoint above. Check the delivered assignment link on
+the phone and compare title, course and deadline with authorized
+reads and scheduled UTC time. Reconcile below before any edit.
+Check edits are silent and repeat reconciliation. Only then delete
+the announcement. Require it and its notifications to disappear from
+active lists after reload. Sent mail stays in the inbox.
+
+### Separate muted case
+
+Keep the linked safeguards but do not repeat the active steps.
+As the student mute reminders, reload and verify the preference via
+`GET /api/v1/courses/{courseId}/reminders`. Run the draft checkpoint
+with a new announcement. Publish a distinct assignment due just over
+24 hours away. Record its UTC deadline and leave it unchanged.
+Observe several successful polls before the window, through the final
+24 hours and after the deadline. Require zero reminder rows and zero
+reminder deliveries throughout. Reconcile below before deleting the
+announcement and repeat the deletion checks. Restore the preference
+only after the assignment is past due and the queue is reconciled.
+Confirm restoration after reload.
 
 ## Reconcile each case before deletion
 
