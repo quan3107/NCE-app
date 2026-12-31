@@ -88,8 +88,12 @@ allows 75.12 and rejects 75.13. Feedback edits preserve absent scores
 and existing rubrics. Correct invalid retained scores or rubric totals
 before publishing an edit. When no rubric loads, the form shows
 invalid saved rows for correction and preserves their labels.
-The migration leaves historical over-limit
-grades unchanged. Review those separately. For application rollback
+Feedback-only edits of existing IELTS writing and speaking grades
+retain the recorded band and breakdown. Rescoring requires all criteria.
+When an old adjustment prevents a valid score, correct its value explicitly.
+Other adjustments and their reasons stay intact.
+
+The migration leaves historical over-limit grades unchanged. Review those separately. For application rollback
 leave the wider columns in place. Narrowing them would reject values
 above 999.99.
 
