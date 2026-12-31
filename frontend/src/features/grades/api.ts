@@ -35,6 +35,7 @@ type ApiGrade = {
   feedbackLabel?: Grade['feedbackLabel'];
   studentAiFeedback?: Grade['studentAiFeedback'];
   gradedAt?: string | null;
+  updatedAt?: string;
   graderName?: string | null;
 };
 
@@ -190,6 +191,7 @@ export class ObjectiveExplanationPollingTimeoutError extends Error {
 
 type UpsertGradeRequest = {
   expectedSubmissionVersion: number;
+  expectedGradeUpdatedAt?: string;
   rubricBreakdown?: Array<{ criterion: string; points: number }>;
   rawScore?: number;
   adjustments?: Array<{ reason: string; delta: number }>;
@@ -265,6 +267,7 @@ export const toGrade = (
     feedbackLabel: grade.feedbackLabel ?? 'teacher feedback',
     studentAiFeedback: grade.studentAiFeedback,
     gradedAt: grade.gradedAt ? new Date(grade.gradedAt) : undefined,
+    updatedAt: grade.updatedAt,
     gradedBy: grade.graderName ?? grade.graderId ?? undefined,
   };
 };
