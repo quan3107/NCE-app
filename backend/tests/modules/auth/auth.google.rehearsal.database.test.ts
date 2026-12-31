@@ -86,19 +86,38 @@ it.runIf(enabled).each(['student', 'teacher', 'admin'])(
       expect((await refresh()).status).toBe(401)
       const sessions = async () => {
         const { rows } = await owner.query(
-          'SELECT count(*)::int AS total, count(DISTINCT family_id)::int AS families FROM auth_sessions WHERE user_id=$1',
+          `SELECT id, family_id, rotated_from_id, replaced_at IS NOT NULL AS replaced,
+             (revoked_at IS NULL AND replaced_at IS NULL AND "deletedAt" IS NULL
+              AND expires_at > now()) AS active
+           FROM auth_sessions WHERE user_id=$1`,
           [id],
         )
-        return rows[0]
+        return rows
       }
-      expect(await sessions()).toEqual({ total: 0, families: 0 })
+      expect(await sessions()).toHaveLength(0)
       await authorize('success')
-      expect(await sessions()).toEqual({ total: 1, families: 1 })
+      const initial = await sessions()
+      expect(initial).toHaveLength(1)
+      const original = initial[0]
+      expect(original).toMatchObject({
+        active: true,
+        replaced: false,
+        rotated_from_id: null,
+      })
       const restored = await refresh()
       expect(restored.status).toBe(200)
       expect(restored.body.user.id).toBe(id)
       expect(restored.body.user.role).toBe(role)
-      expect(await sessions()).toEqual({ total: 2, families: 1 })
+      const rotated = await sessions()
+      expect(rotated).toHaveLength(2)
+      expect(rotated).toContainEqual({ ...original, active: false, replaced: true })
+      expect(rotated.filter((row) => row.active)).toMatchObject([
+        {
+          family_id: original.family_id,
+          rotated_from_id: original.id,
+          replaced: false,
+        },
+      ])
       const { rows } = await owner.query(
         'SELECT user_id FROM identities WHERE user_id=$1',
         [id],
