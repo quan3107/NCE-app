@@ -48,7 +48,7 @@ type AiFeedbackReviewPanelProps = {
   feedback: string;
   hasExistingGrade: boolean;
   expectedGradeUpdatedAt?: string;
-  onGradeSaved?: (revision: string) => void;
+  onGradeSaved?: (revision: string, committedFeedback: string) => void;
   onFeedbackChange: (feedback: string) => void;
   onPendingDecisionChange?: (decision: AiFeedbackPendingDecision | null) => void;
   pendingDecision?: AiFeedbackPendingDecision | null;
@@ -226,7 +226,7 @@ export function AiFeedbackReviewPanel({
         draftId: draft.id,
         payload: { feedbackMd, ...(expectedGradeUpdatedAt && { expectedGradeUpdatedAt }) },
       });
-      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt);
+      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt, feedbackMd);
       onFeedbackChange(feedbackMd);
       clearPendingDecision();
       toast.success('AI feedback approved into grade feedback.');
@@ -250,7 +250,7 @@ export function AiFeedbackReviewPanel({
         draftId: draft.id,
         payload: { feedbackMd, ...(expectedGradeUpdatedAt && { expectedGradeUpdatedAt }) },
       });
-      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt);
+      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt, feedbackMd);
       onFeedbackChange(feedbackMd);
       clearPendingDecision();
       toast.success('AI feedback finalized as teacher feedback.');
