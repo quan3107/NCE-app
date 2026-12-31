@@ -24,7 +24,17 @@ CI=true npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=l
 CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list
 ```
 
-Three Chromium password sessions and seven local OAuth cases passed.
+Three Chromium password session regressions and seven local OAuth
+cases passed. **AUTH-11 remains a defect.** Open a fresh profile tab
+with refresh and then all profile requests held. Release refresh first.
+On both the initial navigation and reload each role showed its own
+profile before `/me` settled. The catalog expects loading until both
+checks finish. Playwright annotates this separately from identity
+failures. After release the rendered email, profile and refresh identity
+agreed. No foreign view was observed. Also recheck direct public home
+reload on the host. One local navigation stayed on loading through the
+ten-second check despite HTTP 200. The signed-in NCE home button worked.
+The Google database test verifies one new family and rotation within it.
 The [role checks](../../frontend/e2e/real-backend.spec.ts) compare the
 profile, redirects and API responses for all three actors. The local
 provider cannot prove Google consent or exchange. The [session](../auth/sessions.md),
