@@ -19,7 +19,10 @@ trailing slash in `NCE_MONITOR_ORIGIN`. From the reviewed release run
 bash deploy/monitor/readiness.sh
 ```
 
-Schedule every minute as an unprivileged user on the monitor. Require
+Schedule every minute as an unprivileged user on the monitor. Pass the
+absolute wrapper path under the approved release to Bash, without a
+standalone symlink. Set a trusted PATH including Node 24 and GNU coreutils.
+The wrapper locates the probe beside itself. Require
 exit zero and the exact line `NCE ready`. The five-second deadline includes
 the body. The outer timeout bounds process shutdown. A 200 must carry fresh
 JSON with both readiness flags and the API timestamp within 30 seconds.
