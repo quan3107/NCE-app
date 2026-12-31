@@ -34,8 +34,10 @@ and rendering. They cannot confirm browser delivery from a real worker.
    draft, one publication to the eligible student and no peer access.
    Check both links in the student's session on a physical phone.
    Compare title, course and deadline in the UI to authorized reads
-   and scheduled UTC time. Verify silent edits, deletion and absence
-   after reload. Do not expect sent email to be recalled.
+   and scheduled UTC time. Reconcile the active case below before any
+   edit or deletion. Check edits are silent and repeat reconciliation.
+   Only then delete the announcement. Require it and its notifications
+   to disappear from active lists after reload. Sent mail stays in the inbox.
 3. For a separate muted case reserve budget for the new announcement,
    possible retries and incidental course notices before any writes.
    Do not change enrollment. Mute course reminders as the student,
@@ -44,13 +46,17 @@ and rendering. They cannot confirm browser delivery from a real worker.
    The announcement must arrive once per channel. Across the reminder
    window check multiple healthy polls, zero reminder deliveries and
    no pending reminder for this learner. Verify the peer still has no
-   access. Restore the preference only after the assignment is no longer
+   access. Repeat reconciliation for this muted case before deleting
+   any announcement. Restore the preference only after the assignment is no longer
    eligible and the queue is reconciled. Do not advance the clock.
-4. For every actor compare the browser list, authorized notifications
-   API, channel and status counts, provider events and actual inbox.
-   Require one copy per expected channel and zero unintended deliveries.
-   Stop on any mismatch, failed schedule or uncertain send. Never retry
-   an unknown outcome. Reconcile before proceeding.
+
+## Reconcile each case before deletion
+
+For every actor compare the browser list, authorized notifications
+API, channel and status counts, provider events and actual inbox.
+Require one copy per expected channel and zero unintended deliveries.
+Stop on any mismatch, failed schedule or uncertain send. Never retry
+an unknown outcome. Reconcile before proceeding.
 
 Record revision, UTC windows, synthetic role, device, expected and
 observed counts by channel, status, sanitized defect steps and retest
