@@ -101,38 +101,67 @@ async function watchWorkspace(page: Page, role: TestRole) {
   }, role);
 }
 
-async function checkDeepLink(page: Page, role: TestRole) {
+async function checkDeepLink(page: Page, user: AuthResponse['user']) {
   const tab = await page.context().newPage();
-  const path = `/${role}/profile`;
+  const path = `/${user.role}/profile`;
   const refresh = `${apiBaseURL}/auth/refresh`;
-  let resume!: () => void;
-  const pending = new Promise<void>((resolve) => { resume = resolve; });
+  const me = `${apiBaseURL}/me`;
   try {
-    await watchWorkspace(tab, role);
-    await tab.route(refresh, async (route) => {
-      await pending;
-      await route.continue();
-    }, { times: 1 });
-    const request = tab.waitForRequest(refresh);
-    await tab.goto(path);
-    await request;
-    await expect(tab.getByRole('status').filter({ hasText: 'Loading...' })).toBeVisible();
-    await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
-    const rotated = tab.waitForResponse(refresh);
-    resume();
-    expect((await rotated).status()).toBe(200);
-    const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
-    await expect(heading).toBeVisible();
-    await expect(tab).toHaveURL(path);
-    expect(await tab.locator('html').getAttribute('data-unexpected-view')).toBeNull();
-    const restored = tab.waitForResponse(refresh);
-    await tab.reload();
-    expect((await restored).status()).toBe(200);
-    await expect(heading).toBeVisible();
-    await expect(tab).toHaveURL(path);
-    expect(await tab.locator('html').getAttribute('data-unexpected-view')).toBeNull();
+    await watchWorkspace(tab, user.role);
+    for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
+      const delays = [refresh, me].map((url) => {
+        let resume!: () => void;
+        const pending = new Promise<void>((resolve) => { resume = resolve; });
+        return { url, resume, pending };
+      });
+      try {
+        for (const { url, pending } of delays) {
+          await tab.route(url, async (route) => {
+            await pending;
+            await route.continue();
+          }, { times: url === refresh ? 1 : undefined });
+        }
+        const requests = delays.map(({ url }) => tab.waitForRequest(url));
+        await navigate();
+        for (const [index, delay] of delays.entries()) {
+          await requests[index];
+          const loading = tab.getByRole('status').filter({ hasText: 'Loading...' });
+          if (delay.url === refresh) {
+            await expect(loading).toBeVisible();
+            await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
+          } else {
+            // AUTH-11 tracks early rendering separately from wrong-user exposure.
+            const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
+            const early = await heading.waitFor({ timeout: 500 }).then(() => true, (error) => {
+              if (error.name !== 'TimeoutError') throw error;
+              return false;
+            });
+            if (early) {
+              test.info().annotations.push({ type: 'AUTH-11 defect', description:
+                user.role + ' profile appeared while /me was pending.' });
+              await expect(tab.locator('#profile-email')).toHaveValue(user.email);
+            } else {
+              await expect(loading).toBeVisible();
+            }
+          }
+          const response = tab.waitForResponse(delay.url);
+          delay.resume();
+          const result = await response;
+          expect(result.status()).toBe(200);
+          const body = await result.json();
+          expect(delay.url === me ? body.profile : body.user).toMatchObject({
+            id: user.id, email: user.email, role: user.role,
+          });
+        }
+        await expect(tab.locator('#profile-email')).toHaveValue(user.email);
+        await expect(tab).toHaveURL(path);
+        expect(await tab.locator('html').getAttribute('data-unexpected-view')).toBeNull();
+      } finally {
+        for (const delay of delays) delay.resume();
+        await tab.unroute(me);
+      }
+    }
   } finally {
-    resume();
     await tab.close();
   }
 }
@@ -161,6 +190,7 @@ for (const account of accounts) {
       ).toBeTruthy();
       auth = (await loginResponse.json()) as AuthResponse;
       expect(auth.user).toMatchObject({ email: account.email, role: account.role });
+      await expect(page.getByText('Signed in successfully.', { exact: true })).toHaveCount(1);
       const authenticatedProfile = await page.request.get(`${apiBaseURL}/me`, {
         headers: { authorization: `Bearer ${auth.accessToken}` },
       });
@@ -193,8 +223,8 @@ for (const account of accounts) {
         expect(await page.locator('html').getAttribute('data-unexpected-view')).toBeNull();
       }
 
-      await checkDeepLink(page, account.role);
-      await page.goto('/');
+      await checkDeepLink(page, auth.user);
+      await page.getByRole('button', { name: 'NCE', exact: true }).click();
       await expect(page).toHaveURL('/');
       await expect(page.locator('section:has(picture) h1')).toBeVisible();
       await page.goto(account.landingPath);
