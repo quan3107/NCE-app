@@ -331,6 +331,7 @@ test('generic assignments enforce real submission and storage contracts', async 
       } finally {
         await teacher.close();
       }
+      return; // Never enter storage or select a file in grading mode.
     }
 
     // STU-05: the real sign/complete APIs back a browser upload; canonical metadata is submitted.
