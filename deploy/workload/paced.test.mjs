@@ -2,6 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { summarize, renewal } from "./paced.mjs";
+import { dashboardReads } from "./mix.mjs";
+import { TransientRead, request } from "./session.mjs";
+import { reconcile } from "./integrity.mjs";
 import { resources } from "./resources.mjs";
 
 test("the ordinary denominator excludes warmup, rotation and drain starts", () => {
@@ -26,6 +29,67 @@ test("the ordinary denominator excludes warmup, rotation and drain starts", () =
   assert.deepEqual(r.perMinute, [3, 2]);
   assert.equal(r.activeEveryMinute, 1);
 });
+test("count failed reads without masking fatal responses or crediting activity", async (t) => {
+  const rows = [],
+    vu = {
+      record: (r) => rows.push(r),
+      index: 0,
+      origin: "https://example.test",
+    };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({}, { status: 503 }),
+  );
+  await assert.rejects(request(vu, "/me"), TransientRead);
+  await assert.rejects(
+    dashboardReads([request(vu, "/me"), request(vu, "/work", "POST", {})]),
+    /Unexpected API status/,
+  );
+  const report = summarize(
+    rows,
+    [{ start: 1, ms: 1, index: 0, failed: true }],
+    0,
+    1,
+  );
+  assert.equal(report.activityErrors, 1);
+  assert.equal(report.activeEveryMinute, 0);
+  assert.equal(report.errors, 3);
+});
+for (const mode of ["compare", "soak"])
+  test(mode + " ties all drafts to the host run", () => {
+    const active = Array.from({ length: 48 }, (_, i) => "s" + i);
+    const before = {
+      mode,
+      run: "uuid",
+      active,
+      enrolled: { a: active },
+      draftAssignments: ["a"],
+      target: "db",
+      roster: "r",
+      history: "h",
+    };
+    const work = active.map((studentId) => ({
+      id: studentId,
+      assignmentId: "a",
+      studentId,
+      status: "draft",
+      submittedAt: null,
+      payload: { version: 1, content: "draft" },
+      previous: [],
+    }));
+    const report = reconcile(
+      before,
+      { ...before, work, grades: [], files: [], mailAttempts: 0 },
+      {
+        mode,
+        run: "uuid",
+        complete: true,
+        isolation: true,
+        acknowledged: 48,
+        writes: work.map((row) => ({ ...row, kind: "submission" })),
+      },
+    );
+    assert.equal(report.run, before.run);
+  });
 test("each actor rotates four times in an hour with headroom for pacing", () => {
   const times = [];
   for (let i = 0; i < 50; i++) {
