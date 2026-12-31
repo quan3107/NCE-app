@@ -191,7 +191,10 @@ export async function burst({
   check(wait > 0 && wait < 300000, "Missed deadline setup");
   await sleep(wait);
   timing.launchOffsetMs = Date.now() - due;
-  check(Math.abs(timing.launchOffsetMs) <= 5000, "Missed launch");
+  check(
+    timing.launchOffsetMs >= -5000 && timing.launchOffsetMs < 0,
+    "Missed launch",
+  );
   const rows = await wave("submission", actors.slice(0, 48), (vu) =>
     submit(
       vu,
