@@ -41,14 +41,21 @@ checks finish. Playwright annotates this separately from identity
 failures. After release the rendered email, profile and refresh identity
 agreed. No foreign view was observed.
 
-**AUTH-12 remains open.** Direct home navigation as a teacher stalled
-on “Loading homepage content...” for ten seconds despite HTTP 200.
-On a repeat run, direct visits in a new tab, reloads and the NCE
-button each showed the home heading for all three roles. Playwright
-reports only the teacher's direct loading stall separately after
-verifying the session and content responses. This fails acceptance
-even if the remaining checks complete. Any other stall fails the
-browser test immediately. Retest on the host.
+**AUTH-12 failed intermittently for every role.** A direct teacher
+visit stalled locally. The student and admin visits also timed out
+in the [browser job](https://github.com/quan3107/NCE-app/actions/runs/52914635402).
+On a local repeat, direct visits in a new tab, reloads and the NCE
+button each showed the home heading for all three roles.
+
+To reproduce on isolated loopback, open `/` in a fresh tab sharing
+only the signed-in browser cookies. Hold the refresh and homepage
+content requests until both have started. Release refresh first.
+Wait for the account menu, then release `GET /api/v1/cms/homepage-content`.
+Both requests returned 200 but all three roles still saw “Loading
+homepage content...” ten seconds after the content finished. In a
+fresh session reverse the order, waiting for the heading before
+releasing refresh. All three roles kept the heading. Retest both
+orders after a fix. Keep the hosted and device checks open.
 
 The Google database test verifies one new family and rotation within it
 for each role. In the isolated CI database environment, with both sets
