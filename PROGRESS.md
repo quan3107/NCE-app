@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 Shared address.** Added [bounded refresh and login recovery checks](deploy/workload/shared.md) using a dedicated synthetic address, normal limits and real waits. The local suite passed 37 checks. Hosted verification remains open.
+
 - **2026-12-31 Paced workload.** Added [separate comparison and soak runs](deploy/workload/paced.md) with X-07 pacing, staggered renewal, per-minute participation and private Linux resource sampling. Thirty local checks passed. Record measured results separately and keep hosted acceptance open.
 
 - **2026-12-31 Workload sessions.** Checked all 50 synthetic identities over isolated HTTPS, two rotations each for a student and teacher and denials for a classmate and unrelated teacher. See [runner preflight](deploy/workload/sessions.md). Hosted address and TLS evidence remains open.
