@@ -15,6 +15,17 @@ const origin = 'http://127.0.0.1:3010'
 const api = 'http://127.0.0.1:4000/api/v1'
 
 test('recover a disposable account with the intercepted link', { timeout: 60000 }, async (t) => {
+  // Browser and request errors can include URLs, headers and form values.
+  // Report only a fixed stage name, never the original exception or cause.
+  let stage = 'isolated setup'
+  try {
+    await runRecovery(t, (name) => { stage = name })
+  } catch {
+    throw new Error('Recovery check failed during ' + stage + '.')
+  }
+})
+
+async function runRecovery(t, setStage) {
   assert.equal(process.env.NODE_ENV, 'test')
   for (const name of ['DATABASE_URL', 'DIRECT_URL', 'JOB_DATABASE_URL']) {
     const url = new URL(process.env[name])
@@ -80,6 +91,7 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
     assert.ok(cookie.httpOnly && cookie.value && cookie.expires > Date.now() / 1000)
     return hashValue(decodeURIComponent(cookie.value))
   }
+  setStage('session rotation')
   const session = await previous.request.post(api + '/auth/login', { data: { email, password } })
   assert.equal(session.status(), 200)
   const original = await refreshDigest()
@@ -96,14 +108,16 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   async function request(address) {
     await page.goto(origin + '/forgot-password')
     await page.getByLabel('Email address').fill(address)
-    const reply = page.waitForResponse(api + '/auth/forgot-password')
-    await page.getByRole('button', { name: 'Send reset link' }).click()
-    const response = await reply
+    const [response] = await Promise.all([
+      page.waitForResponse(api + '/auth/forgot-password'),
+      page.getByRole('button', { name: 'Send reset link' }).click(),
+    ])
     assert.equal(response.status(), 200)
     const { message } = await response.json()
     await page.getByText(message, { exact: true }).waitFor()
     return message
   }
+  setStage('intercepted mail')
   const unknown = await request(randomUUID() + '@example.invalid')
   assert.equal(inbox.length, 0)
   assert.equal(await request(email), unknown)
@@ -112,15 +126,11 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   const link = inbox[0].textContent.match(/^http:\/\/127\.0\.0\.1:3010\/reset-password#token=[a-f0-9]{64}$/m)
   assert.ok(link)
   const replacement = randomUUID()
-  // Playwright includes the navigation URL and fill values in errors.
-  // Never attach the original exception to the public test failure.
-  try {
-    await page.goto(link[0])
-    await page.locator('#recovery-password').fill(replacement)
-    await page.locator('#recovery-confirm').fill(replacement)
-  } catch {
-    throw new Error('Could not open or fill the recovery form.')
-  }
+  setStage('recovery form')
+  await page.goto(link[0])
+  await page.locator('#recovery-password').fill(replacement)
+  await page.locator('#recovery-confirm').fill(replacement)
+  setStage('active session verification')
   const active = await owner.query(
     `SELECT 1 FROM auth_sessions s JOIN auth_sessions prior ON prior.id=s.rotated_from_id
      WHERE s.user_id=$1 AND prior.user_id=$1 AND prior.family_id=s.family_id
@@ -129,16 +139,14 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
     [id, original, rotated],
   )
   assert.equal(active.rowCount, 1)
-  try {
-    const [reset] = await Promise.all([
-      page.waitForResponse(api + '/auth/reset-password'),
-      page.getByRole('button', { name: 'Reset password' }).click(),
-    ])
-    assert.equal(reset.status(), 200)
-    await page.waitForFunction(() => !location.hash)
-  } catch {
-    throw new Error('Recovery submission or link cleanup failed.')
-  }
+  setStage('reset and link cleanup')
+  const [reset] = await Promise.all([
+    page.waitForResponse(api + '/auth/reset-password'),
+    page.getByRole('button', { name: 'Reset password' }).click(),
+  ])
+  assert.equal(reset.status(), 200)
+  await page.waitForFunction(() => !location.hash)
+  setStage('session and old credential rejection')
   assert.ok(await refreshDigest() === rotated)
   assert.equal((await readProfile()).status(), 401)
   const revoked = await previous.request.post(api + '/auth/refresh', { data: {} })
@@ -149,11 +157,14 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   assert.equal(reused.status(), 400)
   const rejected = await page.request.post(api + '/auth/login', { data: { email, password } })
   assert.equal(rejected.status(), 401)
+  setStage('replacement login')
   await page.goto(origin + '/login')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(replacement)
-  const me = page.waitForResponse(api + '/me')
-  await page.getByRole('button', { name: 'Sign In' }).click()
+  const [me] = await Promise.all([
+    page.waitForResponse(api + '/me'),
+    page.getByRole('button', { name: 'Sign In' }).click(),
+  ])
   await page.waitForURL(origin + '/student/dashboard')
-  assert.equal((await (await me).json()).profile.id, id)
-})
+  assert.equal((await me.json()).profile.id, id)
+}
