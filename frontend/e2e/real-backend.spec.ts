@@ -9,7 +9,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { checkDashboard, checkDestinations, checkWorkspaceLinks, type WorkspaceItem } from './classroom-dashboard';
 import { checkHome } from './classroom-home';
 import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
-import { checkDistinctInboxes, checkUnread, trackInboxes, unreadCount, watchUnread } from './classroom-unread';
+import { checkDistinctInboxes, checkUnread, type Inbox, readInbox, trackInboxes, watchUnread } from './classroom-unread';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -71,7 +71,7 @@ test.beforeAll(async ({ request, baseURL }) => {
 // Remember a transient render even if a later redirect replaces the DOM.
 async function watchWorkspace(
   page: Page, { id, email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
-  unread: number,
+  inbox: Inbox,
   verifyInbox = trackInboxes(page),
 ) {
   // Keep the evidence outside the document across full-page redirects.
@@ -79,7 +79,7 @@ async function watchWorkspace(
   await page.exposeFunction('reportForeignView', (view: string) => {
     unexpected.push(view);
   });
-  await watchUnread(page, role, unread);
+  await watchUnread(page, role, inbox.unread);
   await page.addInitScript((expected) => {
     const report = (window as Window & { reportForeignView?: (name: string) => void }).reportForeignView;
     if (!report) throw new Error('Missing workspace observer binding.');
@@ -136,29 +136,36 @@ async function watchWorkspace(
       performance.getEntriesByName('workspace-observer-ready', 'mark').length);
     expect(ready, 'Workspace monitoring must start in this document').toBe(1);
     await checkWorkspaceLinks(page, items);
-    await verifyInbox(id, unread);
-    await checkUnread(page, role, unread);
+    await verifyInbox(id, inbox);
+    await checkUnread(page, role, inbox.unread);
     expect(await page.evaluate(() => performance.getEntriesByName('unread-observer-ready').length)).toBe(1);
     expect(unexpected).toEqual([]);
   };
 }
 
-async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[], unread: number) {
+async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[], inbox: Inbox) {
   const tab = await page.context().newPage();
   const path = `/${user.role}/profile`;
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
-    const checkWorkspace = await watchWorkspace(tab, user, items, unread);
+    const checkWorkspace = await watchWorkspace(tab, user, items, inbox);
     // Navigation and the profile module both fetch /me. In the Vite
     // browser suite identify the profile caller explicitly and hold only
     // its first real response. Fail closed if the source cannot be identified.
-    await tab.addInitScript((url) => {
+    await tab.addInitScript(({ me, refresh }) => {
       const fetch = window.fetch.bind(window);
       let held = false;
       window.fetch = async (input, init) => {
         const target = input instanceof window.Request ? input.url : String(input);
-        if (held || new URL(target, location.href).href !== url ||
+        const url = new URL(target, location.href).href;
+        if (url === refresh) {
+          const response = await fetch(input, init);
+          await response.clone().arrayBuffer();
+          if (response.ok) performance.mark('refresh-complete');
+          return response;
+        }
+        if (held || url !== me ||
             !new Error().stack?.includes('/src/features/profile/api.ts')) {
           return fetch(input, init);
         }
@@ -189,13 +196,14 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         }
         if (!profileSeen && showingProfile) {
           profileSeen = true;
-          performance.mark('restore-profile');
+          const refreshed = performance.getEntriesByName('refresh-complete').length > 0;
+          performance.mark(refreshed ? 'restore-profile' : 'restore-before-refresh');
         }
       }
       new MutationObserver(observeRestore).observe(document, {
         childList: true, subtree: true, characterData: true, attributes: true,
       });
-    }, me);
+    }, { me, refresh });
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
       const profileRequests: Request[] = [];
       const collect = (request: Request) => {
@@ -255,15 +263,16 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
           });
         }
         const early = await tab.evaluate(() => {
-          const [release] = performance.getEntriesByName('identity-released');
-          if (!release) throw new Error('Profile response was not released.');
-          return performance.getEntriesByType('mark')
-            .filter((mark) => mark.name.startsWith('restore-') && mark.startTime < release.startTime)
-            .map((mark) => mark.name);
+          const marks = performance.getEntriesByType('mark').map((mark) => mark.name);
+          const released = marks.indexOf('identity-released');
+          const refreshed = marks.indexOf('refresh-complete');
+          if (refreshed < 0 || released <= refreshed) throw new Error('Invalid restore sequence.');
+          return marks.slice(0, released).filter((name) => name.startsWith('restore-'));
         });
         // Only the known early profile is a recorded defect. A blank
         // interval is a separate regression, even if loading returns.
         expect(early).not.toContain('restore-gap');
+        expect(early).not.toContain('restore-before-refresh');
         if (early.includes('restore-profile')) {
           test.info().annotations.push({ type: 'AUTH-11 defect', description:
             user.role + ' before profile response: ' + early.join(', ') });
@@ -320,24 +329,24 @@ async function observeSignIn(page: Page) {
 for (const account of accounts) {
   // Both request orders must pass independently of rotation and logout.
   const orders = ['content-first', 'refresh-first'] as const;
-  for (const order of orders) {
-    test('AUTH-12 ' + account.role + ' public home ' + order, async ({ page }) => {
-      // Use the context's cookie without first loading the application.
-      const login = await page.request.post(apiBaseURL + '/auth/login', {
-        data: { email: account.email, password: testPassword(account.passwordEnvironment) },
-      });
-      expect(login.status()).toBe(200);
-      try {
-        const { user } = await login.json() as AuthResponse;
-        expect(user).toMatchObject({ role: account.role, email: account.email });
-        for (const visit of ['direct', 'reload'] as const) {
-          await test.step(visit, () => checkHome(page, apiBaseURL, user, order, visit));
+  for (const visit of ['direct', 'reload'] as const) {
+    for (const order of orders) {
+      test('AUTH-12 ' + account.role + ' public home ' + order + ' ' + visit, async ({ page }) => {
+        // Use the context's cookie without first loading the application.
+        const login = await page.request.post(apiBaseURL + '/auth/login', {
+          data: { email: account.email, password: testPassword(account.passwordEnvironment) },
+        });
+        expect(login.status()).toBe(200);
+        try {
+          const { user } = await login.json() as AuthResponse;
+          expect(user).toMatchObject({ role: account.role, email: account.email });
+          await checkHome(page, apiBaseURL, user, order, visit);
+        } finally {
+          const logout = await page.request.post(apiBaseURL + '/auth/logout', { data: {} });
+          expect(logout.status()).toBe(204);
         }
-      } finally {
-        const logout = await page.request.post(apiBaseURL + '/auth/logout', { data: {} });
-        expect(logout.status()).toBe(204);
-      }
-    });
+      });
+    }
   }
 
   test(`${account.role} test account reaches its live session`, async ({ page }) => {
@@ -351,8 +360,8 @@ for (const account of accounts) {
           response.url() === `${apiBaseURL}/auth/login`,
       );
 
-      await page.goto('/login');
       const verifyInbox = trackInboxes(page);
+      await page.goto('/login');
       await page.getByLabel('Email').fill(account.email);
       await page.getByLabel('Password').fill(testPassword(account.passwordEnvironment));
       const notices = await observeSignIn(page);
@@ -389,10 +398,10 @@ for (const account of accounts) {
       await checkWorkspaceLinks(page, items);
       expect(await notices.evaluate((stop) => stop())).toBe(1);
       await notices.dispose();
-      const unread = await unreadCount(page.request, auth.accessToken, auth.user.id);
-      await verifyInbox(auth.user.id, unread);
-      await checkUnread(page, account.role, unread);
-      const checkWorkspace = await watchWorkspace(page, auth.user, items, unread, verifyInbox);
+      const inbox = await readInbox(page.request, auth.accessToken, auth.user.id);
+      await verifyInbox(auth.user.id, inbox);
+      await checkUnread(page, account.role, inbox.unread);
+      const checkWorkspace = await watchWorkspace(page, auth.user, items, inbox, verifyInbox);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
@@ -418,7 +427,7 @@ for (const account of accounts) {
         await checkWorkspace();
       }
 
-      await checkDeepLink(page, auth.user, items, unread);
+      await checkDeepLink(page, auth.user, items, inbox);
       await page.getByRole('button', { name: 'NCE', exact: true }).click();
       await expect(page).toHaveURL('/');
       await expect(page.locator('section:has(picture) h1')).toBeVisible();
