@@ -77,6 +77,19 @@ offline() {
 }
 [[ $(docker_local context inspect default -f '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock ]]
 offline
+# Restoring into a precreated database skips its CREATE DATABASE statement.
+# Compare the definition rendered by the same PG17 tools, without executing it.
+database_definition() {
+  database pg_restore --create --schema-only -f - | awk '
+    /^CREATE DATABASE nce WITH / { capture = 1; starts++ }
+    capture { print }
+    capture && /^ALTER DATABASE nce OWNER TO postgres;$/ { capture = 0; ends++ }
+    END { if (starts != 1 || ends != 1) exit 1 }
+  '
+}
+database_definition < "$point/db.dump" > "$point/definition"
+database pg_dump -U postgres -d nce -Fc --schema-only | database_definition |
+  cmp -s "$point/definition" -
 create_rehearsal_roles
 rehearsal_sql < deploy/rollback/request-roles.sql
 rehearsal_sql < deploy/rollback/role-evidence.sql | cmp -s "$point/roles" -
@@ -98,6 +111,8 @@ grants() {
 grants < "$point/db.dump" > "$point/expected-acl"
 test -s "$point/expected-acl"
 database pg_dump -U postgres -d nce -Fc --schema-only | grants | cmp -s "$point/expected-acl" -
+database pg_dump -U postgres -d nce -Fc --schema-only | database_definition |
+  cmp -s "$point/definition" -
 for probe in backend/tests/prisma/runtimeRoleBoundary.probe.sql \
              backend/tests/prisma/schemaGovernance.probe.sql deploy/database/selfHosted.probe.sql; do
   rehearsal_sql < "$probe" > /dev/null
