@@ -218,7 +218,7 @@ export async function checkEmptyGrades(learner: Page) {
 
 // Keep edge cases independent of the posted score and bounds probes.
 export async function checkExamples(
-  page: Page, base: string, owner: string, grader: string,
+  page: Page, base: string, courseId: string, owner: string, grader: string,
   create: (kind: string) => Promise<{ id: string; title: string }>,
 ) {
   const batchURL = base + '/submissions/grades';
@@ -232,8 +232,26 @@ export async function checkExamples(
   ];
   const checks = [];
   const rubric = [{ criterion: 'Evidence', points: 8 }, { criterion: 'Organization', points: 7 }];
+  // The generic authoring schema no longer permits rubricId. Verify the
+  // historical link and awarded levels against the course before posting.
+  const course = base + '/courses/' + courseId;
+  const staff = { headers: { authorization: 'Bearer ' + grader } };
+  const assignments = await page.request.get(course + '/assignments', staff);
+  expect(assignments.status()).toBe(200);
+  const linked = (await assignments.json()).filter((item: { title: string }) =>
+    item.title === 'Classroom rubric example');
+  expect(linked).toHaveLength(1);
+  const { rubricId, maxScore } = linked[0].assignmentConfig;
+  expect(maxScore).toBe(20);
+  expect(rubricId).toEqual(expect.any(String));
+  const rubrics = await page.request.get(course + '/rubrics', staff);
+  expect(rubrics.status()).toBe(200);
+  expect(await rubrics.json()).toContainEqual(expect.objectContaining({
+    id: rubricId, courseId, criteria: rubric.map(({ criterion, points }) =>
+      expect.objectContaining({ criterion, levels: [{ label: 'Good', points }, { label: 'Full', points: 10 }] })),
+  }));
   for (const example of examples) {
-    const assignment = await create(example.kind);
+    const assignment = example.kind === 'Rubric' ? linked[0] : await create(example.kind);
     const submitted = await page.request.post(base + '/assignments/' + assignment.id + '/submissions', {
       headers: { authorization: 'Bearer ' + owner },
       data: { status: 'submitted', payload: { content: 'Example paragraph for feedback.' } },
