@@ -1,0 +1,10 @@
+# deploy/recovery/nce-backup-alert.service emits only a constant alert for forwarding.
+[Unit]
+Description=Report a failed NCE recovery point
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/echo NCE database backup failed. Check the private recovery ledger.
+StandardOutput=journal
+SyslogLevel=alert
+SyslogIdentifier=nce-backup
