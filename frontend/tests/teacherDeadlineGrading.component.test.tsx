@@ -75,8 +75,7 @@ test('late work retains its earned score when the teacher posts a grade', async 
   render(<TeacherGradeFormPage submissionId="s" />);
   enter('Raw Score', '80');
   post();
-  await waitFor(() => expect(state.save).toHaveBeenCalled());
-  expect(state.save.mock.calls[0][0].payload.finalScore).toBe(80);
+  await waitFor(() => expect(state.save.mock.calls[0]?.[0].payload.finalScore).toBe(80));
 });
 
 test.each([false, true])('a replacement requires review and keeps feedback (graded %s)', async (graded) => {
@@ -145,9 +144,7 @@ test.each(['rawScore', 'finalScore'])('checks retained %s before a feedback upda
   enter('Raw Score', '75');
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
-  expect(state.save.mock.calls[0][0].payload).toMatchObject({
-    rawScore: 75, finalScore: 75, feedbackMd: 'Retain this',
-  });
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({ rawScore: 75, finalScore: 75, feedbackMd: 'Retain this' });
 });
 
 test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric points (%s) without a loaded rubric', async (points) => {
@@ -166,11 +163,17 @@ test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric point
   post();
   expect(state.save).not.toHaveBeenCalled();
   expect(screen.getByRole('alert').textContent).toContain('75');
+  enter('Second', '35.01');
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  if (points === 40) enter('Raw Score', '61');
   enter('Second', '35');
+  expect(screen.getByText(points === 40 ? '61/75' : '70/75')).toBeTruthy();
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
-  expect(state.save.mock.calls[0][0].payload).toMatchObject({
-    rawScore: 75, finalScore: 75, feedbackMd: 'Keep this', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z',
+  expect(state.save.mock.calls[0][0].payload).toEqual({
+    ...(points === 40 && { rawScore: 61, finalScore: 61 }),
+    expectedSubmissionVersion: 1, feedbackMd: 'Keep this', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z',
     rubricBreakdown: [{ criterion: 'First', points: 40 }, { criterion: 'Second', points: 35 }],
   });
 });
