@@ -81,7 +81,13 @@ test.beforeAll(async ({ request }) => {
 
 // Remember a transient render even if a later redirect replaces the DOM.
 async function watchWorkspace(page: Page, role: TestRole) {
+  // Keep the evidence outside the document across full-page redirects.
+  const unexpected: string[] = [];
+  await page.exposeFunction('reportForeignView', (view: string) => {
+    unexpected.push(view);
+  });
   await page.addInitScript((expected) => {
+    const report = (window as Window & { reportForeignView: (name: string) => void }).reportForeignView;
     const markers = {
       admin: 'Admin Dashboard',
       teacher: "Welcome back! Here's your overview.",
@@ -91,14 +97,15 @@ async function watchWorkspace(page: Page, role: TestRole) {
       const text = document.body?.textContent ?? '';
       for (const [name, marker] of Object.entries(markers)) {
         if (name !== expected && text.includes(marker)) {
-          document.documentElement.dataset.unexpectedView = name;
+          report(name);
         }
       }
       if (document.querySelector('input[type="password"]')) {
-        document.documentElement.dataset.unexpectedView = 'login';
+        report('login');
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
   }, role);
+  return unexpected;
 }
 
 async function checkDeepLink(page: Page, user: AuthResponse['user']) {
@@ -107,7 +114,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
-    await watchWorkspace(tab, user.role);
+    const unexpected = await watchWorkspace(tab, user.role);
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
       const delays = [refresh, me].map((url) => {
         let resume!: () => void;
@@ -155,7 +162,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
         }
         await expect(tab.locator('#profile-email')).toHaveValue(user.email);
         await expect(tab).toHaveURL(path);
-        expect(await tab.locator('html').getAttribute('data-unexpected-view')).toBeNull();
+        expect(unexpected).toEqual([]);
       } finally {
         for (const delay of delays) delay.resume();
         await tab.unroute(me);
@@ -205,7 +212,7 @@ for (const account of accounts) {
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
 
       // A dashboard redirect alone cannot prove that the API protects its data.
-      await watchWorkspace(page, account.role);
+      const unexpected = await watchWorkspace(page, account.role);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
@@ -220,7 +227,7 @@ for (const account of accounts) {
         await page.goto(target.landingPath);
         await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
         await expect(page.getByRole('heading', { name: /^(Admin )?Dashboard$/ })).toBeVisible();
-        expect(await page.locator('html').getAttribute('data-unexpected-view')).toBeNull();
+        expect(unexpected).toEqual([]);
       }
 
       await checkDeepLink(page, auth.user);
