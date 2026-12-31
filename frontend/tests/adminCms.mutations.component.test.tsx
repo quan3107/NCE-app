@@ -11,9 +11,11 @@ import { afterEach, test, vi } from 'vitest';
 
 import {
   usePublishCmsDraftMutation,
+  useRefreshHomepageStatsMutation,
   useRollbackCmsRevisionMutation,
   useSaveCmsDraftMutation,
 } from '../src/features/admin/cmsApi';
+import * as marketing from '../src/features/marketing/api';
 import { queryClient } from '../src/lib/queryClient';
 
 const originalFetch = globalThis.fetch;
@@ -21,6 +23,7 @@ const originalFetch = globalThis.fetch;
 afterEach(() => {
   cleanup();
   queryClient.clear();
+  marketing.homepageClient.clear();
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
 });
@@ -90,7 +93,7 @@ test('save caches the returned version and stays pending through invalidation', 
   await waitFor(() => assert.equal(result.current.isPending, false));
 });
 
-test.each([
+const mutations = [
   {
     name: 'save',
     useMutation: useSaveCmsDraftMutation,
@@ -130,7 +133,6 @@ test.each([
       ['admin', 'cms', 'homepage', 'draft'],
       ['admin', 'cms', 'pages'],
       ['admin', 'cms', 'homepage', 'revisions'],
-      ['cms', 'homepage'],
     ],
   },
   {
@@ -145,10 +147,12 @@ test.each([
       ['admin', 'cms', 'homepage', 'draft'],
       ['admin', 'cms', 'pages'],
       ['admin', 'cms', 'homepage', 'revisions'],
-      ['cms', 'homepage'],
     ],
   },
-])('$name refreshes affected CMS state after a 409', async ({
+];
+
+test.each(mutations)('$name refreshes affected CMS state after a 409', async ({
+  name,
   useMutation,
   variables,
   expectedKeys,
@@ -158,13 +162,34 @@ test.each([
     { status: 409, headers: { 'content-type': 'application/json' } },
   ));
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
+  const invalidateHome = vi.spyOn(marketing, 'invalidateHomepageContent').mockResolvedValue();
   const { result } = renderHook(() => useMutation(), { wrapper });
 
   act(() => result.current.mutate(variables as never));
 
   await waitFor(() => assert.equal(result.current.isError, true));
+  assert.equal(invalidateHome.mock.calls.length, name === 'save' ? 0 : 1);
   assert.deepEqual(
     invalidate.mock.calls.map(([filters]) => filters.queryKey),
     expectedKeys,
   );
+});
+
+test.each([
+  ...mutations.filter(({ name }) => name !== 'save'),
+  { name: 'stats refresh', useMutation: useRefreshHomepageStatsMutation, variables: undefined },
+])('$name updates the mounted public homepage', async ({ useMutation, variables }) => {
+  let published = false;
+  globalThis.fetch = vi.fn(async (input) => {
+    if (String(input).endsWith('/cms/homepage-content')) {
+      return Response.json({ hero: { title: published ? 'New heading' : 'Original' } });
+    }
+    published = true;
+    return Response.json({ pageKey: 'homepage' });
+  });
+  const home = renderHook(() => marketing.useHomepageContentQuery(), { wrapper });
+  await waitFor(() => assert.equal(home.result.current.data?.hero.title, 'Original'));
+  const mutation = renderHook(() => useMutation(), { wrapper });
+  await act(async () => { await mutation.result.current.mutateAsync(variables as never); });
+  await waitFor(() => assert.equal(home.result.current.data?.hero.title, 'New heading'));
 });
