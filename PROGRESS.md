@@ -15,6 +15,8 @@ and
 
 - **2026-12-31 Encrypted capture.** The [PostgreSQL 17 drill](deploy/recovery/capture.md) uses a shared snapshot for the dump, cluster role evidence and row fingerprints. Restic restored the synthetic bundle locally. Hosted custody remains open.
 
+- **2026-12-31 External readiness.** The [offline probe tests](deploy/monitor/readiness.md) cover challenges, stale readiness, timeout and denial. External IP and alert delivery remain open.
+
 - **2026-12-31 termination signals** Both SIGINT and SIGTERM passed [shutdown sequencing](backend/tests/server.test.ts) with HTTP, job drain and Prisma completion held separately. The existing pg-boss drain checks also passed. Hosted checks remain open.
 
 - **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
