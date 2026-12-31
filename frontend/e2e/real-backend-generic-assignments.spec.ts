@@ -5,6 +5,7 @@
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { checkGrade } from './classroom-grades';
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
@@ -141,7 +142,7 @@ async function openStudentAssignment(page: Page, title: string): Promise<void> {
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 
-test('generic assignments enforce real submission and storage contracts', async ({ page, request }) => {
+test('generic assignments enforce real submission and storage contracts', async ({ browser, page, request }) => {
   test.setTimeout(120_000);
   await mkdir(evidenceDir, { recursive: true });
   const createdAssignments: AssignmentResponse[] = [];
@@ -279,6 +280,20 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-03-text-submission.png'),
     });
+
+    // Grade only the disposable local demo assignment. Use separate sessions.
+    if (apiBaseURL === 'http://127.0.0.1:4000/api/v1') {
+      const teacher = await browser.newPage();
+      try {
+        const grader = await loginThroughBrowser(teacher, teacherEmail);
+        const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
+        await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
+          studentAuth.accessToken, peer.accessToken, grader.user.id);
+        await logoutThroughBrowser(teacher);
+      } finally {
+        await teacher.close();
+      }
+    }
 
     // STU-04: malformed links fail server validation; safe http links persist and render inertly.
     await openStudentAssignment(page, linkAssignment.title);
