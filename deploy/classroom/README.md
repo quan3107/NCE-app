@@ -29,10 +29,9 @@ CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 npm run e2e -- real-backend.spec.ts 
 CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/oauth"
 ```
 
-Three Chromium password session checks, three content-first homepage
-checks and seven local OAuth cases passed. **AUTH-11 remains a defect.**
-Open a fresh profile tab
-with refresh held, then release it. Hold the first profile response
+Three Chromium password session checks, six homepage checks and
+seven local OAuth cases passed. **AUTH-11 remains a defect.** Open
+a fresh profile tab with refresh held, then release it. Hold the first profile response
 independently of navigation. Starting at that hold, watch for early
 rendering for up to three seconds. Continuous loading is expected
 until release. Then require navigation, the correct profile and an
@@ -46,36 +45,20 @@ checks finish. Playwright annotates this separately from identity
 failures. After release the rendered email, profile and refresh identity
 agreed. No foreign view was observed.
 
-**AUTH-12 failed intermittently for every role.** A direct teacher
-visit stalled locally. The student and admin visits also timed out
-in the [browser job](https://github.com/quan3107/NCE-app/actions/runs/52914635402).
-On a local repeat, direct visits in a new tab, reloads and the NCE
-button each showed the home heading for all three roles.
+**AUTH-12 passed locally after [the homepage fix](https://github.com/quan3107/NCE-app/pull/324).**
+Before the fix, fresh tabs and reloads stayed on “Loading homepage
+content...” for all three roles when session refresh finished during
+the content request. Both requests returned 200. Reversing the order
+worked. The [browser job](https://github.com/quan3107/NCE-app/actions/runs/52914635402)
+also caught the intermittent stall.
 
-To reproduce on isolated loopback, open `/` in a fresh tab sharing
-only the signed-in browser cookies. Hold the refresh and homepage
-content requests until both have started. Release refresh first.
-Wait for the account menu, then release `GET /api/v1/cms/homepage-content`.
-Both requests returned 200 but all three roles still saw “Loading
-homepage content...” ten seconds after the content finished. In a
-fresh session reverse the order, waiting for the heading before
-releasing refresh. All three roles kept the heading. Retest both
-orders after a fix. Keep the hosted and device checks open.
-
-The default home tests release content first, independently of
-session rotation and logout. With the same isolated browser setup
-and temporary output directory, run both orders explicitly from
-`frontend/`. This command fails on a missing heading in either order.
-Each case checks direct navigation and reload, even after a missing
-heading on the first visit. Locally all three refresh-first cases
-failed on both direct visits and reloads. All three content-first
-cases passed both visits. Do not treat the default suite alone as
-AUTH-12 acceptance.
-
-```bash
-CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 PLAYWRIGHT_CLASSROOM_HOME=true \
-  npm run e2e -- real-backend.spec.ts --grep AUTH-12 --workers=1 --retries=0 --reporter=list --output="$results/home"
-```
+The default [home checks](../../frontend/e2e/classroom-home.ts) hold
+both requests on isolated loopback. In one order wait for the account
+menu before releasing content. In the other wait for the heading
+before releasing refresh. Require a matching identity, one successful
+content request and the visible heading after restoration. All 12
+combinations of role, visit and order passed. Each role's in-app NCE
+button also opened the home page. Keep hosted and device checks open.
 
 The Google database test verifies one new family and rotation within it
 for each role. In the isolated CI database environment, with both sets
