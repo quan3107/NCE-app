@@ -2,86 +2,87 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alerts } from "./background.mjs";
-test("one worker fault suffices even when the other signals pass", () => {
-  const healthy = {
-    schedule: false,
-    failed: false,
-    stalled: false,
-    notification: false,
-    ai: false,
-  };
-  assert.deepEqual(alerts("jobs", healthy), []);
-  for (const key of Object.keys(healthy))
-    assert.deepEqual(alerts("jobs", { ...healthy, [key]: true }), [key]);
-  assert.deepEqual(alerts("jobs", { ...healthy, failed: null }), ["evidence"]);
+
+test("fixed labels keep retained failures and new stalls separate", () => {
+  const key = "a".repeat(64);
+  function inspect(faults, schedule = false) {
+    return alerts("jobs", { schedule, faults });
+  }
+  assert.deepEqual(inspect({}), []);
+  assert.deepEqual(inspect({}, true), ["schedule"]);
+  for (const kind of [
+    "failed",
+    "stalled",
+    "notification-failed",
+    "notification-stalled",
+    "ai-failed",
+    "ai-stalled",
+  ])
+    assert.deepEqual(inspect({ [kind]: key }), [kind]);
+  assert.deepEqual(
+    inspect({ "notification-failed": key, "notification-stalled": key }),
+    ["notification-failed", "notification-stalled"],
+  );
+  for (const bad of [{ private: key }, { failed: true }, null, []])
+    assert.deepEqual(inspect(bad), ["evidence"]);
   assert.deepEqual(alerts("jobs", {}), ["evidence"]);
 });
-test("UTC timer boundaries and age of the verified recovery point are independent", () => {
-  const due = Date.parse("2026-12-31T00:00:00Z") / 1000;
-  const now = due + 1800;
-  const captures = Array.from({ length: 9 }, (_, i) => due - i * 10800);
-  const check = (values = {}, at = now) =>
-    alerts(
-      "backup",
-      {
-        checkedAt: at,
-        verifiedPointAt: due,
-        ...values,
-        captures: Array.isArray(values.captures ?? captures)
-          ? (values.captures ?? captures).map((time) =>
-              typeof time === "number"
-                ? { startedAt: time, confirmedAt: time }
-                : time,
-            )
-          : values.captures,
-      },
-      at * 1000,
-    );
+
+const due = Date.parse("2026-12-31T00:00:00Z") / 1000;
+const scheduled = (slot) => ({
+  slot,
+  startedAt: slot,
+  completedAt: slot + 120,
+});
+const history = Array.from({ length: 8 }, (_, i) =>
+  scheduled(due - (i + 1) * 10800),
+);
+const sample = {
+  checkedAt: due + 1800,
+  captures: [...history, scheduled(due)],
+  verifiedPointAt: due,
+};
+function check(values = {}, now = values.checkedAt ?? sample.checkedAt) {
+  return alerts("backup", { ...sample, ...values }, now * 1000);
+}
+test("manual points and later scheduled successes cannot cover a missing timer slot", () => {
   assert.deepEqual(check(), []);
-  const prior = { captures: captures.slice(1), verifiedPointAt: due - 10800 };
-  assert.deepEqual(check(prior, now - 1), []);
+  const prior = { captures: history, verifiedPointAt: due - 10800 };
+  assert.deepEqual(check({ ...prior, checkedAt: due + 1799 }), []);
   assert.deepEqual(check(prior), ["missed-capture"]);
+  const manual = { ...scheduled(due), slot: null };
+  assert.deepEqual(check({ captures: [...history, manual] }), [
+    "missed-capture",
+  ]);
+  const next = due + 10800;
   assert.deepEqual(
     check({
-      verifiedPointAt: now - 18000,
-      captures: [...captures, now - 18000],
-    }),
-    ["recovery-age"],
-  );
-  const later = due + 10800 + 120;
-  assert.deepEqual(
-    check(
-      {
-        captures: [
-          ...prior.captures,
-          { startedAt: due, confirmedAt: due + 1801 },
-        ],
-      },
-      now + 1,
-    ),
-    ["missed-capture"],
-  );
-  assert.deepEqual(
-    check(
-      { captures: [...prior.captures, later], verifiedPointAt: later },
-      due + 10800 + 1860,
-    ),
-    ["missed-capture"],
-  );
-  assert.deepEqual(
-    check({
-      captures: [...prior.captures, due + 1800],
-      verifiedPointAt: due + 1800,
+      captures: [...history, scheduled(next)],
+      verifiedPointAt: next,
+      checkedAt: next + 1860,
     }),
     ["missed-capture"],
   );
+  assert.deepEqual(check({ verifiedPointAt: due - 21600 }), ["recovery-age"]);
+});
+test("completion time, independent observation and evaluation have different deadlines", () => {
+  const observed = due + 1920;
+  const probe = (completedAt) =>
+    check({
+      captures: [...history, { ...scheduled(due), completedAt }],
+      checkedAt: observed,
+    });
+  assert.deepEqual(probe(due + 1740), []);
+  assert.deepEqual(probe(due + 1800), []);
+  assert.deepEqual(probe(due + 1801), ["missed-capture"]);
+  assert.deepEqual(check({}, sample.checkedAt + 301), ["evidence"]);
   for (const value of [
-    { checkedAt: now - 601 },
-    { checkedAt: now + 1 },
-    { captures: [now + 1] },
+    { checkedAt: due + 1801 },
+    { captures: [] },
     { verifiedPointAt: due + 1 },
     { verifiedPointAt: null },
-    { captures: "invalid" },
+    { captures: [{ ...scheduled(due), slot: undefined }] },
+    { captures: [{ ...scheduled(due), completedAt: due + 1900 }] },
   ])
-    assert.deepEqual(check(value), ["evidence"]);
+    assert.deepEqual(check(value, due + 1800), ["evidence"]);
 });
