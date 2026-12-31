@@ -45,8 +45,25 @@ test "$(rehearsal_sql -c "SELECT count(*) FROM notifications
 4. Reconcile later inserts and replayed events before polling. Inspect
    pg-boss active, pending and retry work, reminder schedules and external
    mail (including password resets) separately. Reapply the hold after any
-   replay and repeat the zero-count check. Block release if a pending job
+   replay and repeat the zero-count check. Block release if any job
    could regenerate a duplicate or the evidence is incomplete.
+
+   An empty queue does not stop a fresh deadline poll. Each minute in
+   the 24 hours before a deadline, the scheduler checks for missing keys.
+   Before polling, match **every accepted or uncertain reminder** in the
+   independent history, including sends after the point, to a retained
+   non-retryable email row for that student and occurrence. Check the
+   exact unique `reminder_key` produced by `handleDueSoonJob` using
+   `assignmentId:dueAt.toISOString():userId:email`. Include students who
+   may become eligible again. Reconcile later deadline and enrollment
+   edits first. A changed deadline can generate a different key.
+   If a key is missing, keep polling disabled. Recover the authenticated
+   original row from trusted history into the isolated target under
+   review, repeat the hold and verify the key and unique index. If that
+   is impossible, keep the sender and scheduler stopped until all affected
+   deadlines have passed and verify no matching occurrence can be queued.
+   Simulate another poll under isolation and require zero duplicate
+   inserts before authorizing the handoff.
 5. Require a release enforcing the `restore_delivery_unverified` admin
    resend guard. Check a held grade returns 409 and remains unchanged in
    isolation. On an older release disable the resend route for all clients
@@ -72,3 +89,9 @@ Its fixed synthetic notification and provider IDs exercise accepted,
 rejected, missing, conflicting, reused and mismatched evidence. Require
 success, zero queued or sending emails and no external sends. This test
 uses no real identity or provider data and cannot release a message.
+
+Run [the reminder replay check](reminder-replay.test.sql) with
+`rehearsal_sql -f - < deploy/recovery/reminder-replay.test.sql` on the
+same disposable database. It copies the real indexes into a temporary
+table. With no queued rows, two missing keys permit two duplicate inserts.
+After restoring the sent and held rows the identical poll must insert none.
