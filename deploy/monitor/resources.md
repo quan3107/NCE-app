@@ -18,15 +18,17 @@ host and quotas independently. From the reviewed checkout run in Bash
 ```bash
 set -euo pipefail
 [[ ${db_id:?} =~ ^[0-9a-f]{64}$ && ${cluster:?} =~ ^[1-9][0-9]{15,19}$ ]]
-timeout 10s docker --context default exec -i "$db_id" \
+sample=$(timeout 10s docker --context default exec -i "$db_id" \
   psql -XqAt -U postgres -d nce -v ON_ERROR_STOP=1 -v cluster="$cluster" -f - \
-  < deploy/monitor/resources.sql |
-  timeout 15s node deploy/monitor/resources.mjs / "${docker_root:?}" \
-    "${pg_volume:?}" "${assets:?}" "${logs:?}" "${staging:?}"
+  < deploy/monitor/resources.sql) || exit 1
+timeout 15s node deploy/monitor/resources.mjs / "${docker_root:?}" \
+  "${pg_volume:?}" "${assets:?}" "${logs:?}" "${staging:?}" <<< "$sample"
 ```
 
 Sample every minute. Record UTC time and numeric fields privately in
-argument order. Exit 2 flags pressure. Any other nonzero result or missing
+argument order. Discard the entire sample on database command failure,
+including a disconnect after JSON output. Only accept exit 2 as pressure
+with a complete report containing a nonempty alert list. Any other nonzero result or missing
 sample means unknown health. Alert the on-call operator independently on
 failure or two minutes of silence. Send only environment and alert labels.
 Keep raw errors private. No thresholds have been approved for production.
