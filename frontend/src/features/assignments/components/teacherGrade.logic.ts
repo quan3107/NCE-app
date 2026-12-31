@@ -250,10 +250,14 @@ export function parsePointInput(text: string): number {
   return Number(text);
 }
 
-// Add decimal points in hundredths. Validate each input separately so
-// the preview cannot turn an invalid fractional score into a valid post.
-export const addPoints = (left: number, right: number) =>
-  (Math.round(left * 100) + Math.round(right * 100)) / 100;
+const precise = (value: number) => Number.isFinite(value) && value === Number(value.toFixed(2));
+
+// Validate before adding hundredths so a historical adjustment cannot
+// silently round an out-of-range score back to the maximum.
+export function addPoints(left: number, right: number) {
+  if (!precise(left) || !precise(right)) return Number.NaN;
+  return (Math.round(left * 100) + Math.round(right * 100)) / 100;
+}
 
 export function pointError(
   raw: number,
@@ -262,7 +266,6 @@ export function pointError(
   criteria: GradeCriterion[],
   scores: Record<string, number>,
 ) {
-  const precise = (value: number) => Number.isFinite(value) && value === Number(value.toFixed(2));
   for (const criterion of criteria) {
     const points = scores[criterion.key];
     if (!precise(points) || points < 0 || points > criterion.max) {
@@ -302,6 +305,7 @@ export const getExistingGradeFormState = (
   existingGrade: Grade | null,
   gradeCriteria: GradeCriterion[],
   rubricDrivenMode: boolean,
+  ieltsGradingMode = existingGrade?.scoreDisplay?.kind === 'ielts_band',
 ): ExistingGradeFormState => {
   const defaultScores = rubricDrivenMode
     ? Object.fromEntries(gradeCriteria.map((criterion) => [criterion.key, 0]))
@@ -327,9 +331,8 @@ export const getExistingGradeFormState = (
     existingGrade.rubricBreakdown.map((item) => [item.criteria, item.points]),
   );
   const breakdownByLegacyCriterion = new Map<string, number>();
-  // Only IELTS criteria carry a payload name and historical aliases.
-  const legacyRows = gradeCriteria.some((criterion) => criterion.payloadCriterion)
-    ? existingGrade.rubricBreakdown : [];
+  // Single-task writing and speaking have historical aliases too.
+  const legacyRows = ieltsGradingMode ? existingGrade.rubricBreakdown : [];
   legacyRows.forEach((item) => {
     getLegacyGradeCriterionAliases(item.criteria).forEach((alias) => {
       if (!breakdownByLegacyCriterion.has(alias)) {
