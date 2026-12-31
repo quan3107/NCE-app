@@ -54,6 +54,9 @@ const storage = createServer(async (req, res) => {
   }
   if (req.method !== 'GET' || !objects.has(key)) return res.writeHead(404).end()
   const bytes = objects.get(key)
+  if (key.startsWith('/classroom-test/uploads/')) {
+    res.setHeader('Content-Disposition', 'attachment')
+  }
   res.writeHead(200, {
     'Content-Type': 'application/pdf',
     'Content-Length': bytes.length,
