@@ -47,6 +47,8 @@ and
 
 - **2026-12-30 recovery mail** Verified [intercepted reset mail](deploy/auth/reset.md), token lifetime, single use and expiry against disposable PostgreSQL. Real inbox checks remain open.
 
+- **2026-12-31 Restored credentials.** The [isolated account drill](deploy/recovery/accounts.md) suspended four accounts and cleared all live sessions, reset credentials and Google challenges. With unchanged signing keys, old bearer and refresh requests returned 401 and reset replay returned 400, even after one synthetic readmission. Hosted identity reconciliation and signed URL expiry or rotation remain open.
+
 - **2026-12-31 Interrupted email recovery.** The [database test](backend/tests/jobs/sendingRecovery.database.test.ts) holds the first send through lease expiry and verifies repeated passes and a late response leave the message for [manual reconciliation](deploy/auth/brevo.md#interrupted-notification-delivery). No provider contacted. Hosted verification remains open.
 
 - **2026-12-30 release sequencing** Simulated [host operations](deploy/release/host.md) and interruptions at every stage. Provider hooks and live recovery remain open.
