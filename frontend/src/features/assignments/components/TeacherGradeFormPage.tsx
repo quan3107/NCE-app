@@ -42,6 +42,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const { navigate } = useRouter();
   const [scores, setScores] = useState<Record<string, number>>({});
   const [rawScoreInput, setRawScoreInput] = useState('');
+  const [scoresEdited, setScoresEdited] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [pendingAiDecision, setPendingAiDecision] = useState<AiFeedbackPendingDecision | null>(null);
@@ -121,8 +122,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     // Leave new conventional criteria unanswered until the teacher enters
     // points. A deliberate zero is different from an empty number field.
     setScores(!existingGrade && rubricDrivenMode && !ieltsGradingMode ? {} : nextFormState.scores);
-    const hasPoints = existingGrade && existingGrade.scoreDisplay?.kind !== 'unavailable';
-    setRawScoreInput(hasPoints ? String(nextFormState.rawScoreInput) : '');
+    setRawScoreInput(nextFormState.rawScoreInput?.toString() ?? '');
+    setScoresEdited(false);
     setScoreError(null);
     setFeedback(nextFormState.feedback);
     setReviewedSubmissionVersion(submission.version);
@@ -191,6 +192,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       ? existingGrade.adjustments
       : 0;
   const conventional = !isIeltsAssignmentType(assignment.type);
+  // A feedback edit must not invent missing scores or recalculate an
+  // existing final score from a partial or historical rubric.
+  const feedbackOnly = conventional && existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
   const finalScore = conventional ? addPoints(rawScore, adjustments) : rawScore + adjustments;
   const pointsError = conventional
     ? pointError(rawScore, finalScore, assignment.maxScore, gradeCriteria, scores)
@@ -213,11 +217,11 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     }
     if (reviewedSubmissionVersion === null) return;
     if (rubricIds.length && rubricsQuery.isLoading) return;
-    if (!rubricDrivenMode && (!Number.isFinite(rawScore) || rawScore < 0)) {
+    if (!feedbackOnly && !rubricDrivenMode && (!Number.isFinite(rawScore) || rawScore < 0)) {
       setScoreError('Raw score must be a valid non-negative number.');
       return;
     }
-    if (pointsError) {
+    if (!feedbackOnly && pointsError) {
       setScoreError(pointsError);
       return;
     }
@@ -253,9 +257,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         submissionId,
         payload: {
           expectedSubmissionVersion: reviewedSubmissionVersion,
-          rubricBreakdown,
-          rawScore,
-          finalScore,
+          ...(!feedbackOnly && { rubricBreakdown, rawScore, finalScore }),
           band: ieltsGradingMode ? finalScore : undefined,
           feedbackMd: feedbackMdForGrade,
         },
@@ -312,7 +314,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         adjustments={adjustments}
         assignment={assignment}
         feedback={feedback}
-        finalScore={pointsError ? Number.NaN : finalScore}
+        finalScore={feedbackOnly && existingGrade.scoreDisplay?.kind === 'points'
+          ? existingGrade.scoreDisplay.value : pointsError ? Number.NaN : finalScore}
         gradeCriteria={gradeCriteria}
         hasExistingGrade={Boolean(existingGrade)}
         ieltsGradingMode={ieltsGradingMode}
@@ -326,10 +329,12 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         onFeedbackChange={setFeedback}
         onPostGrade={handleSubmit}
         onRawScoreChange={(value) => {
+          setScoresEdited(true);
           setScoreError(null);
           setRawScoreInput(value);
         }}
         onScoreChange={(criterionKey, score) => {
+          setScoresEdited(true);
           setScoreError(null);
           setScores((current) => ({ ...current, [criterionKey]: score }));
         }}
