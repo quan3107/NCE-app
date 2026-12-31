@@ -1,7 +1,14 @@
 // DEP-16 standalone external runner. Copy only private synthetic inputs.
 import { lstatSync, realpathSync, readFileSync, writeFileSync } from "node:fs";
 import { check } from "./integrity.mjs";
-import { originFor, login, rotate, isolation } from "./session.mjs";
+import {
+  originFor,
+  login,
+  rotate,
+  isolation,
+  identity,
+  request,
+} from "./session.mjs";
 
 async function main() {
   const env = process.env,
@@ -63,6 +70,7 @@ async function main() {
   await isolation(actors);
   for (const vu of [actors[0], actors[48]]) {
     await rotate(vu);
+    identity(vu, (await request(vu, "/me")).profile);
     await rotate(vu);
   }
   await isolation(actors);
