@@ -15,7 +15,9 @@ BEGIN
     ('grade-5','learner-b',1,'hold'),
     ('grade-6','learner-b',1,'hold'),
     ('grade-7','learner-b',1,'hold'),
-    ('grade-8','learner-b',1,'hold')
+    ('grade-8','learner-b',1,'hold'),
+    ('grade-9','learner-b',1,'hold'),
+    ('grade-10','learner-b',1,'hold')
   ), receipts(id, provider_id, recipient, attempt, outcome) AS (VALUES
     ('announcement-1','receipt-a','learner-a',2,'rejected'),
     ('grade-1','receipt-b','learner-a',1,'accepted'),
@@ -28,10 +30,15 @@ BEGIN
     ('grade-5','receipt-g','learner-b',1,'rejected'),
     ('grade-6','receipt-g','learner-b',1,'rejected'),
     ('grade-7',NULL,'learner-b',1,'rejected'),
-    ('grade-8','   ','learner-b',1,'rejected')
+    ('grade-8','   ','learner-b',1,'rejected'),
+    ('grade-9','receipt-h','learner-b',1,'rejected'),
+    ('grade-10',E'\treceipt-h','learner-b',1,'rejected')
   ), evidence AS (
     SELECT *, count(*) OVER (PARTITION BY id) AS matches,
-           count(*) OVER (PARTITION BY btrim(provider_id)) AS uses FROM receipts
+           -- Reject whitespace in the join and hold the clean counterpart too.
+           count(*) OVER (
+             PARTITION BY regexp_replace(provider_id, '[[:space:]]', '', 'g')
+           ) AS uses FROM receipts
   ), decisions AS (
     SELECT h.id, h.expected,
       CASE e.outcome WHEN 'accepted' THEN 'do not send'
