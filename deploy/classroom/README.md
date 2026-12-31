@@ -54,8 +54,10 @@ database after testing. No real provider participates.
 With the separate disposable database from the CI database job, run
 `NODE_ENV=test RUN_DATABASE_TESTS=true npm exec --offline -- vitest run tests/modules/auth/auth.recovery.database.test.ts`
 from `backend/`. All 11 cases passed, including rejection of an expired
-link. After reset, both existing sessions returned 401 on protected
-reads and refresh. This complements the browser's single refresh check.
+link. Two sessions refreshed successfully and one remained unrotated.
+All three read the profile before reset and returned 401 on both
+protected reads and refresh afterwards. This complements the
+browser's single refresh check.
 
 The [role checks](../../frontend/e2e/real-backend.spec.ts) compare the
 profile, redirects and API responses for all three actors. The local
