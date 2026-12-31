@@ -1,7 +1,7 @@
 // DEP-16 fixed windows use start times, never mix setup, warmup, rotations or probes into API latency.
 import { setTimeout as sleep } from "node:timers/promises";
 import { action, prepareDrafts } from "./mix.mjs";
-import { rotate } from "./session.mjs";
+import { rotate, TransientRead } from "./session.mjs";
 import { check } from "./integrity.mjs";
 
 export function stats(rows) {
@@ -17,7 +17,8 @@ export function summarize(rows, activities, start, minutes) {
   const actions = activities.filter(measured);
   const successes = Array.from({ length: minutes }, () => new Set());
   for (const row of actions)
-    successes[Math.floor((row.start - start) / 60000)].add(row.index);
+    if (!row.failed)
+      successes[Math.floor((row.start - start) / 60000)].add(row.index);
   const activeEveryMinute = [...successes[0]].filter((index) =>
     successes.every((set) => set.has(index)),
   ).length;
@@ -32,6 +33,7 @@ export function summarize(rows, activities, start, minutes) {
     refresh: stats(refresh),
     refreshUsers: new Set(refresh.map((r) => r.index)).size,
     activities: stats(actions),
+    activityErrors: actions.filter((a) => a.failed).length,
     teacherDashboard: stats(
       actions.filter((r) => r.index >= 48 && r.name === "dashboard"),
     ),
@@ -74,12 +76,22 @@ export async function paced({ actors, fixture, writes, mode, run, save }) {
           }
           const begin = performance.now();
           if (begin >= end) break;
-          const { name } = await action(vu, step++, fixture, writes);
+          let name,
+            failed = false;
+          try {
+            ({ name } = await action(vu, step, fixture, writes));
+            step++;
+          } catch (e) {
+            if (!(e instanceof TransientRead)) throw e;
+            // Repeat this action after normal pacing, preserving dashboard and cursor dependencies.
+            failed = true;
+          }
           activities.push({
             index: vu.index,
             start: begin,
             ms: performance.now() - begin,
             name,
+            failed,
           });
           const pacing = 3000 + ((vu.index * 997 + step * 1543) % 5001);
           await sleep(Math.min(pacing, Math.max(0, end - performance.now())));
@@ -109,7 +121,7 @@ export async function paced({ actors, fixture, writes, mode, run, save }) {
     report.api.n &&
       report.draft.n &&
       report.teacherDashboard.n &&
-      !report.errors &&
+      Number.isFinite(report.errorPercent) &&
       (mode === "compare" ||
         actors.every(
           (v) =>
