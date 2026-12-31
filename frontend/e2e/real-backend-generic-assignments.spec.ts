@@ -329,7 +329,7 @@ test('generic assignments enforce real submission and storage contracts', async 
         const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
         await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
           studentAuth.accessToken, peer.accessToken, grader.user, linkSubmission.id);
-        await checkExamples(page, apiBaseURL, studentAuth.accessToken, grader.accessToken, async (kind) => {
+        await checkExamples(page, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind) => {
           const example = await createGenericAssignment(teacher, {
             type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore: 20, publish: true,
           });
