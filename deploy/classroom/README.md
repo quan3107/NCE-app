@@ -47,8 +47,11 @@ NODE_ENV=test node --test ../frontend/e2e/classroom-recovery.mjs
 ```
 
 The browser compares existing and unknown account messages, uses an
-intercepted link, verifies refresh, reuse and old password rejection
-and matches the replacement login to the original profile. Discard the
+intercepted link and verifies reuse and old password rejection.
+Before reset, the original session rotates to a new unexpired cookie
+matching its active replacement row. After reset both the same cookie
+and its access token fail. The replacement login matches the original
+profile. Discard the
 database after testing. No real provider participates.
 
 With the separate disposable database from the CI database job, run
