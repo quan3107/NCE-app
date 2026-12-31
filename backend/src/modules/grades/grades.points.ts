@@ -82,13 +82,14 @@ export function validateGradePoints(
     // Individual bonuses and deductions may offset one another.
     let cents = 0
     for (const { delta } of rows.data) {
-      const amount = Math.round(delta * 100)
-      cents += amount
-      if (
-        delta !== Number(delta.toFixed(2)) ||
-        !Number.isSafeInteger(amount) ||
-        !Number.isSafeInteger(cents)
-      ) {
+      // At 2^46 adjacent doubles are 0.015625 apart, so distinct
+      // hundredths can parse identically. Avoid a second rounding on * 100.
+      if (Math.abs(delta) >= 2 ** 46) {
+        throw createHttpError(400, 'Adjustment too large to preserve hundredths.')
+      }
+      const decimal = delta.toFixed(2)
+      cents += Number(decimal.replace('.', ''))
+      if (delta !== Number(decimal) || !Number.isSafeInteger(cents)) {
         throw createHttpError(400, 'Use adjustments with at most two decimal places.')
       }
     }
