@@ -31,6 +31,7 @@ import {
   getExistingGradeFormState,
   getIeltsManualGradeCriteria,
   isValidIeltsBandScore,
+  parsePointInput,
   pointError,
   toGradeCriteria,
 } from './teacherGrade.logic';
@@ -40,7 +41,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const pending = useRef(false);
   const { currentUser } = useAuthStore();
   const { navigate } = useRouter();
-  const [scores, setScores] = useState<Record<string, number>>({});
+  const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [rawScoreInput, setRawScoreInput] = useState('');
   const [scoresEdited, setScoresEdited] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -121,7 +122,10 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     );
     // Leave new conventional criteria unanswered until the teacher enters
     // points. A deliberate zero is different from an empty number field.
-    setScores(!existingGrade && rubricDrivenMode && !ieltsGradingMode ? {} : nextFormState.scores);
+    const initialScores = !existingGrade && !ieltsGradingMode ? {} : nextFormState.scores;
+    setScoreInputs(Object.fromEntries(
+      Object.entries(initialScores).map(([key, value]) => [key, String(value)]),
+    ));
     setRawScoreInput(nextFormState.rawScoreInput?.toString() ?? '');
     setScoresEdited(false);
     setScoreError(null);
@@ -179,11 +183,19 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     );
   }
 
+  const conventional = !isIeltsAssignmentType(assignment.type);
+  function parseScore(value: string) {
+    if (value === '') return Number.NaN;
+    return conventional ? parsePointInput(value) : Number(value);
+  }
+  const scores = Object.fromEntries(
+    Object.entries(scoreInputs).map(([key, value]) => [key, parseScore(value)]),
+  );
   const rawScore = calculateRawScore(
     rubricDrivenMode,
     gradeCriteria,
     scores,
-    rawScoreInput === '' ? Number.NaN : Number(rawScoreInput),
+    parseScore(rawScoreInput),
     ieltsGradingMode ? 'ieltsBand' : 'sum',
   );
   const adjustments = ieltsGradingMode
@@ -191,7 +203,6 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     : existingGrade
       ? existingGrade.adjustments
       : 0;
-  const conventional = !isIeltsAssignmentType(assignment.type);
   // A feedback edit must not invent missing scores or recalculate an
   // existing final score from a partial or historical rubric.
   const feedbackOnly = conventional && existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
@@ -217,7 +228,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     }
     if (reviewedSubmissionVersion === null) return;
     if (rubricIds.length && rubricsQuery.isLoading) return;
-    if (!feedbackOnly && !rubricDrivenMode && (!Number.isFinite(rawScore) || rawScore < 0)) {
+    if (!feedbackOnly && !rubricDrivenMode && (!rawScoreInput || rawScore < 0)) {
       setScoreError('Raw score must be a valid non-negative number.');
       return;
     }
@@ -336,7 +347,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         onScoreChange={(criterionKey, score) => {
           setScoresEdited(true);
           setScoreError(null);
-          setScores((current) => ({ ...current, [criterionKey]: score }));
+          setScoreInputs((current) => ({ ...current, [criterionKey]: score }));
         }}
         rawScore={pointsError ? Number.NaN : rawScore}
         rawScoreInput={rawScoreInput}
@@ -354,7 +365,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         rubricDrivenMode={rubricDrivenMode}
         rubricIds={rubricIds}
         rubricIsLoading={rubricsQuery.isLoading}
-        scores={scores}
+        scores={scoreInputs}
         submission={submission}
       />
     </div>
