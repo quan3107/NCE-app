@@ -51,7 +51,7 @@ and
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
-- **2026-12-31 Crash and reboot rehearsal.** The [isolated Ubuntu run](deploy/README.md#crash-and-reboot-with-committed-coursework) recovered automatically after an API crash and one guest reboot. New jobs completed and committed rows and protected audio matched. Hosted Tunnel and object checks remain open.
+- **2026-12-31 Crash and reboot rehearsal.** The [isolated Ubuntu run](deploy/README.md#crash-and-reboot-with-committed-coursework) recovered automatically after an API crash and one guest reboot. New jobs completed. Protected audio and hashes of `submissions`, `grades`, `nce_lessons` and `nce_exercises` matched. The expanded snapshot detected a changed draft on disposable PostgreSQL. Comparing `courses`, `enrollments`, `assignments` and `nce_course_lesson_assignments` across an approved reboot remains open, along with hosted Tunnel and object checks.
 
 - **2026-12-30 classroom mail** Verified [announcement and reminder delivery](deploy/auth/classroom.md) through the local queue with intercepted mail, including suppression after removal. Live scheduling and delivery remain open.
 
