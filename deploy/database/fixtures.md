@@ -114,19 +114,43 @@ grades after failure. Remove only the test constraint before the positive run.
 
 ## Check protected playback
 
-After the class and coursework checks, start the private API. Sign in as
-`student`. Open the **Practice listening** course. Verify both published
-lessons in its NCE path. For each assigned exercise:
+Use the running private API after the class and coursework checks. During
+recovery observe automatic startup. Keep ports closed throughout. Get
+the **Practice listening** course ID privately in the rehearsal shell.
+
+```bash
+course=$(rehearsal_sql -c "SELECT DISTINCT course_id FROM assignments WHERE type='listening'")
+[[ $course =~ ^[0-9a-f-]{36}$ ]] || exit 1
+```
+
+Run the requests with Node's `fetch` inside
+`rehearsal_compose exec -T api node --input-type=module -e`. Pass the
+course ID as the first argument after the script. Use only the container's
+`http://127.0.0.1:4000` origin with redirects disabled. Supply the two
+approved synthetic logins from private storage over stdin, never in the
+script, command arguments or logs. Keep credentials available privately
+until the last checkpoint. No frontend or public route is required.
+
+For each of `student` and `peer`, POST its JSON `{email, password}` to
+`/api/v1/auth/login` with `Content-Type: application/json`. Require 200
+and keep each `accessToken` in memory. Set `Authorization: Bearer <accessToken>`
+on that account's authenticated requests. As `student`, fetch
+`GET /api/v1/courses/{courseId}/nce-path` and verify both published lessons.
+For each assigned exercise:
 
 1. Use the authenticated
    `GET /api/v1/courses/{courseId}/nce-assets/content?key={encodedAudioKey}`
-   request for the assigned key. Expect HTTP 200 and `audio/ogg`. The keys
-   under `nce/rehearsal/` end in `dialogue.ogg` and `dictation.ogg`.
-2. Fetch the returned short-lived audio URL privately. Expect HTTP 200 and
-   the original SHA-256. Request `Range: bytes=0-31` and verify HTTP 206 and
+   request for the assigned key. Expect HTTP 200 with a JSON object
+   containing `url`, `mime` and `size`. Require `mime` to be `audio/ogg`.
+   The keys under `nce/rehearsal/` end in `dialogue.ogg` and `dictation.ogg`.
+2. Append the returned relative `url` to the same loopback origin. Fetch
+   it without the bearer header while the signature is fresh. Expect HTTP 200,
+   `Content-Type: audio/ogg` and the original SHA-256. Request
+   `Range: bytes=0-31` and verify HTTP 206 and
    the matching first 32 bytes. Decode the Ogg streams and confirm both play.
 3. Repeat the location request as `peer` and anonymously. Expect 403 and
-   401 respectively. Never share signed URLs, tokens or raw request logs.
+   401 respectively. Also remove the `token` parameter from the audio URL
+   and require 401. Never share signed URLs, tokens or raw request logs.
 
 Record only the release, environment, status codes, digest comparisons and
 playback results. Browser behavior through the hosted gate remains a separate

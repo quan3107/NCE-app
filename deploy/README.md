@@ -292,3 +292,143 @@ any start command. Restore shell variables and functions only. Repeat the
 readiness, private networking and comparison checks without `up` or `start`.
 Require a completed job newer than the boot time. Record elapsed recovery
 time, redacted results and any outstanding gates.
+
+## Crash and reboot with committed coursework
+
+Run this separate DEP-12 drill only in an approved, isolated disposable
+Ubuntu guest. Keep the original VM powered off. Use the private stack
+above with the [synthetic class](database/fixtures.md) initialized **before**
+API startup. Leave workers enabled and exclude all other writers. Use
+the same release, project, settings, PostgreSQL volume and audio bind
+throughout. Save the guest identity, revision, image IDs, container IDs,
+cluster identifier, boot ID and timestamps privately. Use a stopwatch
+outside the guest. Stop on a mismatch, a timeout or an extra restart.
+
+### Establish the baseline
+
+1. Check Docker is active and enabled. Require exactly the healthy API and
+   PostgreSQL on the internal bridge, no published ports and both restart
+   policies set to `unless-stopped`. Record the API restart count and
+   `.State.StartedAt` with `rehearsal_docker inspect`. Allow at least ten
+   seconds of stable operation.
+2. Run the HTTP and SQL checks above. Require HTTP 200 with both readiness
+   flags true, the expected PostgreSQL 17 cluster and a fresh completed
+   notification job. Use the following query at every checkpoint. Set
+   `started` from the **current** API container each time. A completion
+   timestamp alone can include work claimed before the interruption.
+
+```bash
+set -euo pipefail
+started=$(rehearsal_docker inspect -f '{{.State.StartedAt}}' "$(rehearsal_compose ps -q api)")
+[[ $started =~ ^[0-9T.:Z-]+$ ]]
+rehearsal_sql -c "SELECT count(*) FROM pgboss.job
+  WHERE name LIKE 'notifications.%' AND state='completed'
+    AND started_on > '$started' AND completed_on >= started_on"
+```
+
+3. Require a positive count within three minutes. Reuse the committed
+   [marker](#prove-persistence) or create it once with that section's SQL
+   in a fresh project. Run the following in the private shell with
+   `umask 077`. Save the first successful output to a new private baseline
+   file. Repeat to separate files and compare with `cmp` after each event.
+   Keep the baseline immutable. Require identical nonempty results.
+
+```bash
+coursework_snapshot() (
+  set -euo pipefail
+  rehearsal_sql -f - < deploy/database/coursework.sql
+  for table in courses enrollments assignments submissions grades \
+    nce_lessons nce_exercises nce_course_lesson_assignments; do
+    expected=2
+    if [[ $table == enrollments ]]; then expected=5; fi
+    test "$(rehearsal_sql -c "SELECT count(*) FROM public.$table")" = "$expected"
+    # Sort full rows so the same check covers composite keys too.
+    rehearsal_sql -c "SELECT to_jsonb(t) FROM public.$table t ORDER BY 1" | sha256sum
+  done
+  test "$(rehearsal_sql -c 'SELECT count(*) FROM rehearsal.marker')" = 1
+  rehearsal_sql -c 'SELECT val FROM rehearsal.marker'
+)
+```
+
+4. From the non-root API verify the two Ogg files are read-only. Use
+   [protected playback](database/fixtures.md#check-protected-playback)
+   to request fresh signed links as the enrolled student. Require HTTP 200
+   with JSON from each lookup, then HTTP 200 with `audio/ogg` from each
+   signed URL. Compare both downloads with the mounted files and original
+   SHA-256 digests. Require denial for the unenrolled peer and 401 for
+   unsigned audio. Keep tokens, addresses, URLs and responses private.
+
+### Interrupt only the API
+
+Inside the approved guest, identify the saved API container by full ID,
+project, service and image. Check it still owns the same guest PID via
+`.State.Pid`. On Ubuntu with systemd cgroups, open a PID file descriptor
+with `os.pidfd_open` in a privileged guest process. Require PID greater
+than one, `/proc/<pid>/exe` pointing to `/usr/local/bin/node` and the exact
+`0::/system.slice/docker-<full-id>.scope` cgroup. Abort on any difference.
+Use `signal.pidfd_send_signal` on that descriptor to send SIGKILL once.
+This pins the target through the checks. Do not stop the container or
+signal a host PID from the workstation.
+
+Within 90 seconds require the same API container, one restart increment,
+a later start time and restored readiness. Repeat all baseline checks,
+including a job started after the new API start. Keep the boot ID unchanged.
+
+### Observe one supervised reboot
+
+The prerequisites in #159 apply to clean-host acceptance. This offline
+drill uses the private baseline above and leaves that acceptance open.
+
+1. Confirm the guest name and save its `/proc/sys/kernel/random/boot_id`.
+   Obtain fresh approval for one reboot of that guest. Start the timer
+   and reboot only the disposable guest. Leave the workstation running.
+2. Reconnect to the same guest and require a changed boot ID. Restore
+   only shell variables and functions. Observe Docker and the two saved
+   container IDs without issuing `up`, `start` or `restart` commands.
+   Docker may reset restart counts across a daemon restart.
+3. Compare the API's new `.State.StartedAt` with the guest boot time
+   (`btime` in `/proc/stat`, in Unix seconds). Require a start after boot.
+   Repeat every baseline check, including the job query with the new
+   start time. Record elapsed times and redacted results.
+
+If recovery fails, preserve private evidence and stop. Manual recovery
+or a second reboot cannot count as a pass.
+
+### Local evidence and outstanding checks
+
+On 2026-12-31 UTC, the offline x86-64 Ubuntu copy `nce-restart-rehearsal`
+ran API and owner images built from `b72e3c5c` with PostgreSQL 17.
+After SIGKILL the API restarted once, passed readiness in 7 seconds and
+completed two fresh notification jobs within 68 seconds. After the single
+guest reboot both services were healthy within 15 seconds, HTTP readiness
+passed within 16 seconds and two fresh jobs were verified within 49 seconds.
+No manual starts were needed. Both interruptions preserved the cluster,
+marker, two submissions, two grades, two lessons, two exercises and both
+read-only audio files. Signed downloads matched and peer and unsigned
+access remained denied. These timings describe one local run. The run
+used full-row hashes for submissions, grades, lessons and exercises.
+
+On 2026-12-31 UTC a second isolated Ubuntu guest, `nce-restart-verification`,
+ran the expanded check on `c610b108` with PostgreSQL 17.12. The API
+restarted once after SIGKILL. HTTP readiness returned in 7 seconds and
+both notification jobs completed within 69 seconds. After one approved
+guest reboot, the boot ID changed and both original containers and HTTP
+were healthy within 16 seconds. No manual start was needed. Both
+`notifications.due-soon` and `notifications.deliver-queued` started after
+the new API start and completed within 47 seconds of the reboot request.
+
+Full-row SHA-256 hashes matched the baseline after **both** interruptions
+for all eight tables. The two courses, five enrollments, two assignments
+(including the unpublished listening draft and its instructions), two
+submissions, two grades, two lessons, two exercises and two course-to-lesson
+links were unchanged. The cluster and committed marker matched. At all
+three checkpoints both read-only Ogg files matched byte for byte on signed
+downloads and returned the correct first 32 bytes on range requests.
+Peer lookups returned 403. Anonymous lookups and unsigned audio returned 401.
+
+Neither guest had public ingress, a connector or external storage access.
+Keep [hosted Tunnel recovery](https://github.com/quan3107/NCE-app/issues/215)
+open. On a separately approved host repeat the
+[Tunnel recovery checks](tunnel/README.md#verify-isolation-privacy-and-recovery),
+including automatic reconnection, external health, direct-port isolation,
+access controls and privacy. Verify private object access separately.
