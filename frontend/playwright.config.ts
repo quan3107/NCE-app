@@ -5,6 +5,7 @@
  */
 
 import { existsSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 
 import { defineConfig, devices } from '@playwright/test';
@@ -22,6 +23,13 @@ const apiBaseURL =
 function checkGradeTargets(apiBase: string) {
   if (process.env.PLAYWRIGHT_CLASSROOM_GRADES !== 'true') return;
   const env = process.env;
+  // npm start binds all interfaces. A local URL alone does not restrict
+  // incoming connections to the temporary server.
+  const addresses = Object.values(networkInterfaces()).flat();
+  if (!addresses.some((item) => item?.address === '127.0.0.1') ||
+      addresses.some((item) => !item?.internal)) {
+    throw new Error('Grading requires a network namespace with loopback only.');
+  }
   if (env.PLAYWRIGHT_R2_ENABLED === 'true' || Object.keys(env).some((key) => key.startsWith('R2_')) ||
       existsSync(path.resolve(__dirname, '../backend/.env')) || existsSync(path.resolve(__dirname, '.env'))) {
     throw new Error('Grading requires a clean CI environment without storage credentials or dotenv.');
