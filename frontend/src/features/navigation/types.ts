@@ -43,6 +43,7 @@ export type NavigationContextValue = {
   isLoading: boolean;
   error: Error | null;
   badgeCounts: BadgeCounts;
+  notificationsLoading: boolean;
   hasPermission: (requiredPermission: string | null | undefined) => boolean;
   hasAnyPermission: (requiredPermissions: string[]) => boolean;
   hasAllPermissions: (requiredPermissions: string[]) => boolean;
