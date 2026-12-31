@@ -280,7 +280,13 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   // A valid location can still return an unusable stream. Exercise the
   // media element error and recover with a newly requested location.
   const stream = `${apiBaseURL}/courses/${courseId}/nce-assets/content/audio?**`;
-  await page.route(stream, (route) => route.fulfill({ status: 401, body: "" }));
+  let failedURL: string | undefined;
+  await page.route(stream, (route) => {
+    const url = route.request().url();
+    failedURL ??= url;
+    if (url === failedURL) return route.fulfill({ status: 401, body: "" });
+    return route.continue();
+  });
   const failed = page.waitForResponse(stream);
   await page.reload();
   expect((await failed).status()).toBe(401);
@@ -293,10 +299,16 @@ test("seeded NCE audio plays and remains course-scoped", async ({
     test.info().annotations.push({ type: "NCE-06 defect", description });
     console.warn("NCE-06 FAILED", description);
   }
-  await page.unroute(stream);
   const recovered = page.waitForResponse(location);
   await page.getByRole("button", { name: "Refresh audio" }).click();
-  expect((await recovered).status()).toBe(200);
+  const response = await recovered;
+  expect(response.status()).toBe(200);
+  const freshURL = new URL((await response.json()).url, apiOrigin).href;
+  // Compare booleans so an assertion failure cannot print signed URLs.
+  expect(Boolean(failedURL) && failedURL !== freshURL).toBe(true);
+  await expect.poll(() => audio.evaluate(
+    (player, url) => (player as HTMLAudioElement).src === url, freshURL,
+  )).toBe(true);
   await audio.evaluate(async (player) => {
     const media = player as HTMLAudioElement;
     media.load();
@@ -305,6 +317,7 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   await expect.poll(() => audio.evaluate((player) => (player as HTMLAudioElement).currentTime))
     .toBeGreaterThan(0);
   await audio.evaluate((player) => (player as HTMLAudioElement).pause());
+  await page.unroute(stream);
   expect(next.title).toBe("Is This Your...?");
   const complete = `${apiBaseURL}/courses/${courseId}/nce-lessons/${lesson!.id}/complete`;
   const finish = page.getByRole("button", { name: "Mark lesson complete" });
