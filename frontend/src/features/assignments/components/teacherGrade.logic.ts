@@ -266,11 +266,14 @@ export function adjustmentCorrection(
   grade: Grade | null,
   maximum: number,
   edits: Record<number, string>,
+  draftRaw: number,
   raw: number,
 ) {
   const rows = grade?.adjustmentRows ?? [];
-  const adjusted = addPoints(raw, grade?.adjustments ?? 0);
-  const outsideRange = raw >= 0 && raw <= maximum && (adjusted < 0 || adjusted > maximum);
+  const outsideRange = [draftRaw, raw].some((score) => {
+    const adjusted = addPoints(score, grade?.adjustments ?? 0);
+    return score >= 0 && score <= maximum && (adjusted < 0 || adjusted > maximum);
+  });
   const impossibleTotal = outsideRange || Math.abs(grade?.adjustments ?? 0) > maximum;
   const fields = rows.flatMap(({ reason, delta }, index) => {
     if (!impossibleTotal && edits[index] === undefined && precise(delta) && Math.abs(delta) <= maximum) return [];
@@ -374,6 +377,17 @@ export const getExistingGradeFormState = (
   const breakdownByExactCriterion = new Map(
     existingGrade.rubricBreakdown.map((item) => [item.criteria, item.points]),
   );
+  // Conventional labels can change punctuation or case. Keep task
+  // prefixes and require a unique match on each side of the rename.
+  const normalizedPoints = new Map<string, number | undefined>();
+  if (!ieltsGradingMode) {
+    const labels = gradeCriteria.map((row) => normalizeLegacyGradeCriterion(row.label));
+    for (const row of existingGrade.rubricBreakdown) {
+      const name = normalizeLegacyGradeCriterion(row.criteria);
+      if (labels.indexOf(name) !== labels.lastIndexOf(name)) continue;
+      normalizedPoints.set(name, normalizedPoints.has(name) ? undefined : row.points);
+    }
+  }
   const breakdownByLegacyCriterion = new Map<string, number>();
   // Single-task writing and speaking have historical aliases too.
   const legacyRows = ieltsGradingMode ? existingGrade.rubricBreakdown : [];
@@ -399,6 +413,7 @@ export const getExistingGradeFormState = (
       const persistedScore =
         breakdownByExactCriterion.get(criterionName) ??
         breakdownByExactCriterion.get(criterion.label) ??
+        normalizedPoints.get(normalizeLegacyGradeCriterion(criterion.label)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterion.label)) ??
         // A four-row writing grade applies to both tasks. A task-scoped
