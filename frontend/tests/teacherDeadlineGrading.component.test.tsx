@@ -25,19 +25,11 @@ const state = vi.hoisted(() => ({
     maxScore: 100,
   },
   submission: {
-    id: 's',
-    assignmentId: 'a',
-    studentName: 'Student',
-    status: 'late',
-    submittedAt: new Date('2026-01-01T00:00:00Z'),
-    version: 1,
+    id: 's', assignmentId: 'a', studentName: 'Student', status: 'late',
+    submittedAt: new Date('2026-01-01T00:00:00Z'), version: 1,
   },
 }));
 vi.mock('@features/assignments/api', () => ({
-  useAssignmentResources: () => ({
-    assignments: [state.assignment],
-    submissions: [state.submission],
-  }),
   markSubmissionAsGraded: vi.fn(),
 }));
 vi.mock('@features/assignments/staff-api', () => ({
@@ -467,11 +459,18 @@ test('retains feedback, raw points and stored rows during an adjustment-only edi
   view.rerender(<TeacherGradeFormPage submissionId="s" />);
   enter('Correct adjustment (Late)', '-5');
   expect(screen.getByText('25/75')).toBeTruthy();
+  state.existingGrade = { ...state.existingGrade, adjustmentRows: [{ reason: 'Bonus', delta: -25 }] };
+  view.rerender(<TeacherGradeFormPage submissionId="s" />);
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Review current adjustments' }));
+  expect((screen.getByLabelText('Correct adjustment (Bonus)') as HTMLInputElement).value).toBe('-25');
+  enter('Correct adjustment (Bonus)', '-5');
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toEqual({
     expectedSubmissionVersion: 1, finalScore: 25, feedbackMd: 'Retain',
-    adjustments: [{ reason: 'Late', delta: -5 }],
+    adjustments: [{ reason: 'Bonus', delta: -5 }],
   });
 });
 
