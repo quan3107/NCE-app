@@ -5,7 +5,7 @@
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { checkGrade, restrictGradingContext } from './classroom-grades';
+import { checkEmptyGrades, checkExamples, checkGrade, restrictGradingContext } from './classroom-grades';
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
@@ -329,6 +329,16 @@ test('generic assignments enforce real submission and storage contracts', async 
         const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
         await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
           studentAuth.accessToken, peer.accessToken, grader.user, linkSubmission.id);
+        await checkExamples(page, apiBaseURL, studentAuth.accessToken, grader.accessToken, async (kind) => {
+          const example = await createGenericAssignment(teacher, {
+            type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore: 20, publish: true,
+          });
+          createdAssignments.push(example);
+          return example;
+        });
+        await logoutThroughBrowser(teacher);
+        await loginThroughBrowser(teacher, 'sofia.mendes@ielts.local');
+        await checkEmptyGrades(teacher);
         await logoutThroughBrowser(teacher);
       } finally {
         await teacher.close();
