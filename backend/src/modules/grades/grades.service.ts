@@ -96,9 +96,7 @@ function normalizeGradePayload(
   data: GradePayload,
   existing: boolean,
 ): GradePayload {
-  if (!isIeltsManualAssignment(assignmentType)) {
-    return data
-  }
+  if (!isIeltsManualAssignment(assignmentType)) return data
 
   // Historical bands can have incomplete criteria. Never recompute one for a comment.
   if (
@@ -126,12 +124,7 @@ function normalizeGradePayload(
   }
 
   const band = calculateIeltsManualBand(data.rubricBreakdown)
-  return {
-    ...data,
-    rawScore: band,
-    finalScore: band,
-    band,
-  }
+  return { ...data, rawScore: band, finalScore: band, band }
 }
 
 function numericGradeValueMatches(
@@ -276,7 +269,7 @@ export async function upsertGrade(
   invalidPointTokens = false,
 ) {
   const { submissionId } = submissionScopedParamsSchema.parse(params)
-  const data = gradePayloadSchema.parse(payload)
+  const { expectedGradeUpdatedAt, ...data } = gradePayloadSchema.parse(payload)
   const submission = await prisma.submission.findFirst({
     where: {
       id: submissionId,
@@ -352,6 +345,10 @@ export async function upsertGrade(
     const gradeBefore = await tx.grade.findFirst({
       where: { submissionId, deletedAt: null },
     })
+    const previousTime = gradeBefore?.updatedAt?.getTime()
+    if (expectedGradeUpdatedAt && Date.parse(expectedGradeUpdatedAt) !== previousTime) {
+      throw createHttpError(409, 'The grade changed. Reload before grading.')
+    }
     const { assignment } = lockedSubmission
     if (assignment.type !== submission.assignment.type) {
       throw createHttpError(409, 'The assignment changed. Reload before grading.')
@@ -384,6 +381,8 @@ export async function upsertGrade(
       },
       update: {
         deletedAt: null,
+        // Ensure even consecutive writes in the same millisecond have different revisions.
+        updatedAt: new Date(Math.max(Date.now(), (previousTime ?? 0) + 1)),
         ...(gradeContentChanged ? { graderId: actor.id, gradedAt } : {}),
         rubricBreakdown: rubricBreakdown ?? (!gradeBefore ? Prisma.DbNull : undefined),
         rawScore: normalizedData.rawScore ?? (!gradeBefore ? null : undefined),
