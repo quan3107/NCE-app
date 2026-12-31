@@ -61,13 +61,36 @@ lesson file and one accepted object. Require the inventory check to fail
 or its digest to differ. Restore independently using the full snapshot ID
 and digest from the protected ledger.
 
+After verifying the isolated database restore, keep the target exclusive.
+Independently confirm the full target container ID `NCE_TARGET_CONTAINER`
+and its new system identifier `NCE_TARGET_CLUSTER` against the private
+restore record. Set `NCE_SOURCE_CLUSTER` from the original backup ledger.
+Retain those pins through all exports. Use a separate target helper which
+checks the identity in the same read-only transaction as the inventory.
+
 ```bash
 set -euo pipefail
 umask 077
 restic restore "${media:?}" --target "${recovered:?}" --verify
 actual=$(node deploy/recovery/media.mjs "$recovered" "${bucket:?}")
 test "$actual" = "${digest:?}"
-rehearsal_sql -f - < deploy/recovery/media.sql | cmp -s - "$recovered/files.json"
+restored_media_rows() {
+  local id=${NCE_TARGET_CONTAINER:?} target=${NCE_TARGET_CLUSTER:?}
+  [[ $id =~ ^[0-9a-f]{64}$ && $target =~ ^[1-9][0-9]{15,19}$ ]] || return 1
+  [[ ${NCE_SOURCE_CLUSTER:?} =~ ^[1-9][0-9]{15,19}$ ]] || return 1
+  [[ $target != "$NCE_SOURCE_CLUSTER" ]] || return 1
+  [[ $(docker --context default inspect -f '{{.HostConfig.NetworkMode}}' "$id") == none ]] || return 1
+  {
+    printf '%s\n' 'BEGIN READ ONLY;' \
+      "SELECT system_identifier::text = :'target' AS verified FROM pg_control_system() \\gset" \
+      '\if :verified'
+    cat deploy/recovery/media.sql || return 1
+    printf '%s\n' '\else' "DO \$\$ BEGIN RAISE EXCEPTION 'Wrong restore target'; END \$\$;" \
+      '\endif' 'COMMIT;'
+  } | docker --context default exec -i "$id" psql -XqAt -U postgres -d nce \
+        -v ON_ERROR_STOP=1 -v target="$target" -f -
+}
+restored_media_rows | cmp -s - "$recovered/files.json"
 ```
 
 Compare the new cluster's original file inventory **before** remapping.
@@ -90,14 +113,36 @@ a separate copy of the readback tree. Require the same digest with the
 new approved bucket. The comparator validates the bucket separately and
 excludes only its name from the digest. Never edit the backup.
 
+With independently read back objects and assets in a new private directory
+and the same pinned target, run the following before issuing URLs.
+
+```bash
+restored_media_rows > "${readback:?}/files.json"
+actual=$(node deploy/recovery/media.mjs "$readback" "${replacement_bucket:?}")
+test "$actual" = "$digest"
+```
+
+For attachments and speaking, compare references locally even when the
+database container changes. Before remapping, record the restored
+submission ID, file position or speaking part, `files[].id` or
+`recordings[].fileId` and its unique active inventory row. Require the
+original database row comparison to have passed. Repeat from the same
+pinned target after remapping. Compare sorted tuples for exact equality
+of reference count, submission, slot, file UUID, owner, key, MIME, size
+and checksum. Verify embedded bucket fields separately against each
+approved bucket. Require every reference to resolve, and compare each
+authorized download to the recovered `objects/<id>` by SHA-256 and
+length. Stop on missing, ambiguous or changed references. The separate
+[API replacement check](../storage/continuity.md) requires the same
+database container and bucket and cannot validate this transition.
+
 Before reopening, use fresh synthetic sessions on a fenced test copy.
 [Verify protected lesson playback](../database/fixtures.md#check-protected-playback).
 Request `GET /api/v1/files/{id}/content` as the enrolled student for the
 published listening recording. Require a successful signed GET, exact
 bytes, correct MIME and successful audio decoding. Require 403 for the
 unenrolled peer and 401 for anonymous metadata requests on both routes.
-Check attachment and speaking references using the
-[continuity procedure](../storage/continuity.md) when present. Discard
+Require peer denial on any submitted recordings or attachments. Discard
 test sessions, keep credentials quarantined and observe the signed-link
 expiry gate. Account for reads, writes, storage and retention before
 approving any provider check.
@@ -153,8 +198,8 @@ Repeat the GET and compare SHA-256 and bytes against the recovered object.
    back and confirm exact original rows. Now follow the bucket procedure
    above with `restored-offline` and the unchanged original key.
 2. Inside the offline test environment place a read-only copy of
-   `assets/`, `objects/` and the target `files.json` in `/media`. Export
-   the target rows again, compare them to this JSON, and require the
+   `assets/`, `objects/` and the target `files.json` in `/media`. Run
+   `restored_media_rows` again, compare its output to this JSON, and require the
    original digest with `node deploy/recovery/media.mjs /media restored-offline`.
    Stop before requesting any URL on mismatch. Keep writers excluded.
 3. Supply `/media/course` with the listening course UUID and a private
