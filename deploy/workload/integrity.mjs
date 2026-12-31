@@ -29,6 +29,32 @@ export function reconcile(before, after, result) {
   return matchWrites(before, after, result);
 }
 
+// Diagnostic only. Never issue a successful run report from incomplete evidence.
+export function inspectPartial(before, after, result) {
+  check(
+    before.mode === "burst" &&
+      result.mode === before.mode &&
+      result.run === before.run &&
+      before.target === after.target &&
+      result.complete === false &&
+      result.writes.length === result.acknowledged,
+    "Wrong partial run",
+  );
+  check(
+    before.history === after.history &&
+      before.roster === after.roster &&
+      !after.mailAttempts &&
+      same(result.files, after.files),
+    "Unexpected partial state",
+  );
+  matchWrites(before, after, result);
+  return {
+    run: before.run,
+    complete: false,
+    matched: result.acknowledged,
+    files: after.files.length,
+  };
+}
 export function checkMode(before, after, result) {
   if (before.mode === "burst") {
     const first = after.work.find((row) => row.studentId === before.active[0]);

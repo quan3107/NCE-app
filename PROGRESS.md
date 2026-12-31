@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 Burst checks.** Added [isolated file, CSV and deadline waves](deploy/workload/burst.md) with dedicated storage approval, grade checks and file reconciliation. All 39 local tests passed. Keep live R2 and external measurements open.
+
 - **2026-12-31 Shared address.** Added [bounded refresh and login recovery checks](deploy/workload/shared.md) using a dedicated synthetic address, normal limits and real waits. The local suite passed 37 checks. Hosted verification remains open.
 
 - **2026-12-31 Paced workload.** Added [separate comparison and soak runs](deploy/workload/paced.md) with X-07 pacing, staggered renewal, per-minute participation and private Linux resource sampling. Thirty local checks passed. Record measured results separately and keep hosted acceptance open.

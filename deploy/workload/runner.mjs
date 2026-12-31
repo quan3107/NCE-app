@@ -39,12 +39,12 @@ async function main() {
       mode: 0o600,
       flag: "wx",
     });
-  const { run, mode } = read("run"),
+  const { run, mode, deadline } = read("run"),
     fixture = read("fixture"),
     users = read("actors");
   check(
     run &&
-      ["session", "compare", "soak", "shared"].includes(mode) &&
+      ["session", "compare", "soak", "shared", "burst"].includes(mode) &&
       (mode !== "shared" || env.X07_SHARED === "isolated-synthetic-address") &&
       users.length === 50 &&
       new Set(users.map((u) => u.id)).size === 50 &&
@@ -65,26 +65,67 @@ async function main() {
     );
     return { index, user, origin, issued };
   });
+  let files, storage;
+  if (mode === "burst") {
+    check(
+      env.X07_BURST === "isolated-transfer-window" &&
+        env.X07_STORAGE_BUCKET &&
+        Date.parse(deadline) > Date.now() &&
+        Date.parse(deadline) < Date.now() + 300000,
+      "Missing transfer window",
+    );
+    storage = originFor(env.X07_STORAGE_ORIGIN, env.X07_STORAGE_ORIGIN);
+    check(storage !== origin, "Separate storage origin required");
+  }
   save("started", { run, mode });
   const writes = [];
   for (const vu of actors) await login(vu);
   await isolation(actors);
-  if (mode === "shared") {
-    const { shared } = await import("./shared.mjs");
-    await shared({ actors, run, save });
-  } else if (mode !== "session") {
-    const { paced } = await import("./paced.mjs");
-    await paced({ actors, fixture, writes, mode, run, save });
-  } else
-    for (const vu of [actors[0], actors[48]]) {
-      await rotate(vu);
-      identity(vu, (await request(vu, "/me")).profile);
-      await rotate(vu);
-    }
-  await isolation(actors);
+  const fileReceipts = [];
+  try {
+    if (mode === "burst") {
+      const { burst } = await import("./burst.mjs");
+      files = await burst({
+        fileReceipts,
+        actors,
+        writes,
+        run,
+        save,
+        origin: storage,
+        fixture,
+        bucket: env.X07_STORAGE_BUCKET,
+        deadline,
+      });
+    } else if (mode === "shared") {
+      const { shared } = await import("./shared.mjs");
+      await shared({ actors, run, save });
+    } else if (mode !== "session") {
+      const { paced } = await import("./paced.mjs");
+      await paced({ actors, fixture, writes, mode, run, save });
+    } else
+      for (const vu of [actors[0], actors[48]]) {
+        await rotate(vu);
+        identity(vu, (await request(vu, "/me")).profile);
+        await rotate(vu);
+      }
+    await isolation(actors);
+  } catch (e) {
+    if (mode === "burst")
+      save("partial", {
+        run,
+        mode,
+        complete: false,
+        isolation: false,
+        acknowledged: writes.length,
+        writes,
+        files: fileReceipts.sort((a, b) => a.id.localeCompare(b.id)),
+      });
+    throw e;
+  }
   save("receipts", {
     run,
     mode,
+    files,
     complete: true,
     isolation: true,
     acknowledged: writes.length,
