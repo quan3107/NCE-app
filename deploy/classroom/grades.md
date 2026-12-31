@@ -82,8 +82,12 @@ Apply [the precision migration](../../backend/src/prisma/migrations/202612310950
 before enabling larger scores. It widens both point columns to
 `DECIMAL(7,2)`. In the local PostgreSQL 17 upgrade check all 13
 pre-existing rows matched in both directions with `EXCEPT ALL`.
-The migration leaves historical scores unchanged, including any
-over-limit grades. Review those separately. For application rollback
+New generic assignment maxima must use at most two decimal places.
+Keep historical limits unchanged. For example, a limit of 75.125
+allows 75.12 and rejects 75.13. Feedback edits preserve absent scores
+and existing rubrics. Correct invalid retained scores or rubric totals
+before publishing an edit. The migration leaves historical over-limit
+grades unchanged. Review those separately. For application rollback
 leave the wider columns in place. Narrowing them would reject values
 above 999.99.
 
