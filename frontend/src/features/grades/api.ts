@@ -12,6 +12,8 @@ import { useAuth } from '@lib/auth';
 import type { Assignment, Grade, Submission } from '@domain';
 import { queryClient } from '@lib/queryClient';
 import { isIeltsAssignmentType } from '@lib/ielts';
+import { STAFF_SUBMISSIONS_KEY } from '../assignments/staff-api';
+import { adjustmentTotal, parsePointInput } from '../assignments/components/teacherGrade.points';
 
 const GRADES_KEY = 'grades:list';
 
@@ -34,6 +36,7 @@ type ApiGrade = {
   feedbackLabel?: Grade['feedbackLabel'];
   studentAiFeedback?: Grade['studentAiFeedback'];
   gradedAt?: string | null;
+  updatedAt?: string;
   graderName?: string | null;
 };
 
@@ -189,6 +192,7 @@ export class ObjectiveExplanationPollingTimeoutError extends Error {
 
 type UpsertGradeRequest = {
   expectedSubmissionVersion: number;
+  expectedGradeUpdatedAt?: string;
   rubricBreakdown?: Array<{ criterion: string; points: number }>;
   rawScore?: number;
   adjustments?: Array<{ reason: string; delta: number }>;
@@ -207,13 +211,19 @@ export const toGrade = (
   const resolvedBand = resolveGradeBand(grade, assignment);
   const maxScore = isIeltsBand ? IELTS_BAND_MAX : (assignment?.maxScore ?? 100);
   const rawScoreValue = toFiniteNumber(grade.rawScore);
-  const rawScore = rawScoreValue ?? 0;
+  const rawScore = rawScoreValue ?? null;
   const finalScoreValue = toFiniteNumber(grade.finalScore);
   const finalScore =
     finalScoreValue ??
     (isIeltsBand ? (resolvedBand ?? 0) : (rawScoreValue ?? 0));
   const rubricBreakdown = (grade.rubricBreakdown ?? []).map((item) => {
-    const points = toFiniteNumber(item.points) ?? 0;
+    // Keep visible excess precision for review just like numeric rows.
+    // Only recheck the original text when conversion could disguise an
+    // invalid mark as valid hundredths (for example, 1e-400 becoming 0).
+    let points = toFiniteNumber(item.points) ?? Number.NaN;
+    if (!isIeltsBand && typeof item.points === 'string' && points === Number(points.toFixed(2))) {
+      points = parsePointInput(item.points.trim());
+    }
 
     return {
       criteria: item.criterion,
@@ -223,10 +233,13 @@ export const toGrade = (
       scale: isIeltsBand ? ('ielts_band' as const) : ('points' as const),
     };
   });
-  const adjustments = (grade.adjustments ?? []).reduce(
-    (total, item) => total + (item.delta ?? 0),
-    0,
-  );
+  // Sum ordinary deltas in hundredths, but keep any historical higher
+  // precision visible to validation instead of rounding it away.
+  const deltas = (grade.adjustments ?? []).map((item) => item.delta ?? 0);
+  const net = adjustmentTotal(deltas);
+  const adjustments = Number.isFinite(net)
+    ? net
+    : deltas.reduce((sum, delta) => sum + delta, 0);
   const scoreDisplay: Grade['scoreDisplay'] = isIeltsBand
     ? resolvedBand === undefined
       ? { kind: 'unavailable', label: 'Score unavailable' }
@@ -247,6 +260,7 @@ export const toGrade = (
     rubricBreakdown,
     rawScore,
     adjustments,
+    adjustmentRows: grade.adjustments ?? [],
     finalScore,
     band: resolvedBand,
     maxScore,
@@ -256,6 +270,7 @@ export const toGrade = (
     feedbackLabel: grade.feedbackLabel ?? 'teacher feedback',
     studentAiFeedback: grade.studentAiFeedback,
     gradedAt: grade.gradedAt ? new Date(grade.gradedAt) : undefined,
+    updatedAt: grade.updatedAt,
     gradedBy: grade.graderName ?? grade.graderId ?? undefined,
   };
 };
@@ -449,6 +464,19 @@ export function useGradesQuery(
   });
 }
 
+// Wait for the latest grade before allowing a retry. The form keeps its
+// reviewed revision and feedback draft until the teacher reviews the change.
+export function refreshGradesOnConflict(error: unknown) {
+  if (error instanceof ApiError && error.status === 409) {
+    // A replacement can also remove the active grade. Refresh both views
+    // before allowing review of the newly submitted work.
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: [GRADES_KEY] }),
+      queryClient.invalidateQueries({ queryKey: [STAFF_SUBMISSIONS_KEY, 'detail'] }),
+    ]);
+  }
+}
+
 export function useUpsertGradeMutation() {
   return useMutation({
     mutationFn: ({
@@ -458,6 +486,13 @@ export function useUpsertGradeMutation() {
       submissionId: string;
       payload: UpsertGradeRequest;
     }) => upsertGrade(submissionId, payload),
+    onError: (error) => {
+      // A lower assignment limit can invalidate previously valid saved rows.
+      if (error instanceof ApiError && error.status === 400) {
+        return queryClient.invalidateQueries({ queryKey: [STAFF_SUBMISSIONS_KEY, 'detail'] });
+      }
+      return refreshGradesOnConflict(error);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [GRADES_KEY] });
     },

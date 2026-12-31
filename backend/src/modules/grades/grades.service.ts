@@ -12,6 +12,7 @@ import {
 } from '../../prisma/index.js'
 
 import { buildGradeReadWhere } from './grades.read-access.js'
+import { validateGradePoints } from './grades.points.js'
 import { prisma } from '../../prisma/client.js'
 import { createHttpError, createNotFoundError } from '../../utils/httpError.js'
 import { semanticValuesEqual } from '../../utils/semanticValue.js'
@@ -22,7 +23,6 @@ import {
   calculateIeltsManualBand,
   isIeltsManualAssignment,
   validateIeltsCriterionBreakdown,
-  type IeltsCriterionScore,
 } from '../scoring/ieltsManualGrading.js'
 import { gradePayloadSchema, submissionScopedParamsSchema } from './grades.schema.js'
 
@@ -33,7 +33,6 @@ type GradingActor = {
 
 type SubmissionForGrading = {
   assignment: {
-    type: AssignmentType
     course: {
       ownerId: string
       enrollments: Array<{
@@ -95,11 +94,20 @@ type GradePayload = ReturnType<typeof gradePayloadSchema.parse>
 function normalizeGradePayload(
   assignmentType: AssignmentType,
   data: GradePayload,
+  existing: boolean,
 ): GradePayload {
-  if (!isIeltsManualAssignment(assignmentType)) {
+  if (!isIeltsManualAssignment(assignmentType)) return data
+
+  // Historical bands can have incomplete criteria. Never recompute one for a comment.
+  if (
+    existing &&
+    data.feedbackMd !== undefined &&
+    Object.keys(data).every(
+      (key) => key === 'feedbackMd' || key === 'expectedSubmissionVersion',
+    )
+  ) {
     return data
   }
-
   if (!data.rubricBreakdown || data.rubricBreakdown.length === 0) {
     throw createHttpError(
       400,
@@ -108,23 +116,15 @@ function normalizeGradePayload(
   }
 
   try {
-    validateIeltsCriterionBreakdown(
-      assignmentType,
-      data.rubricBreakdown as IeltsCriterionScore[],
-    )
+    validateIeltsCriterionBreakdown(assignmentType, data.rubricBreakdown)
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Invalid IELTS grade breakdown.'
     throw createHttpError(400, message)
   }
 
-  const band = calculateIeltsManualBand(data.rubricBreakdown as IeltsCriterionScore[])
-  return {
-    ...data,
-    rawScore: band,
-    finalScore: band,
-    band,
-  }
+  const band = calculateIeltsManualBand(data.rubricBreakdown)
+  return { ...data, rawScore: band, finalScore: band, band }
 }
 
 function numericGradeValueMatches(
@@ -171,7 +171,10 @@ export function toStudentAiFeedback(draft: StudentAiFeedbackDraft) {
   }
 }
 
-export function toProvisionalOnlyGrade(draft: StudentAiFeedbackDraft, submissionId: string) {
+export function toProvisionalOnlyGrade(
+  draft: StudentAiFeedbackDraft,
+  submissionId: string,
+) {
   if (!draft) {
     return undefined
   }
@@ -263,18 +266,17 @@ export async function upsertGrade(
   payload: unknown,
   actor?: GradingActor,
   expectedSubmissionPayload?: unknown,
+  invalidPointTokens = false,
 ) {
   const { submissionId } = submissionScopedParamsSchema.parse(params)
-  const data = gradePayloadSchema.parse(payload)
+  const { expectedGradeUpdatedAt, ...data } = gradePayloadSchema.parse(payload)
   const submission = await prisma.submission.findFirst({
     where: {
       id: submissionId,
       deletedAt: null,
       assignment: {
         deletedAt: null,
-        course: {
-          deletedAt: null,
-        },
+        course: { deletedAt: null },
       },
     },
     include: {
@@ -306,37 +308,27 @@ export async function upsertGrade(
           },
         },
       },
-      student: {
-        select: {
-          id: true,
-        },
-      },
+      student: { select: { id: true } },
     },
   })
   if (!submission) {
     throw createNotFoundError('Submission', submissionId)
   }
   assertCanGradeSubmission(submission, actor)
-  const normalizedData = normalizeGradePayload(submission.assignment.type, data)
-
-  // Cast arrays to Prisma JSON inputs because Zod cannot enforce JsonValue types.
-  const rubricBreakdown = normalizedData.rubricBreakdown
-    ? (normalizedData.rubricBreakdown as Prisma.InputJsonArray)
-    : undefined
-  const adjustments = normalizedData.adjustments
-    ? (normalizedData.adjustments as Prisma.InputJsonArray)
-    : undefined
+  const rubricBreakdown = data.rubricBreakdown as Prisma.InputJsonArray | undefined
+  const adjustments = data.adjustments as Prisma.InputJsonArray | undefined
 
   const gradedAt = new Date()
   const { gradeBefore, grade } = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw(Prisma.sql`
-      SELECT "id"
-      FROM "submissions"
-      WHERE "id" = ${submissionId}::uuid
-      FOR UPDATE
+      SELECT s.id FROM submissions s
+      JOIN assignments a ON a.id = s.assignment_id
+      WHERE s.id = ${submissionId}::uuid
+      FOR UPDATE OF s FOR SHARE OF a
     `)
     const lockedSubmission = await tx.submission.findUnique({
       where: { id: submissionId },
+      include: { assignment: { select: { type: true, assignmentConfig: true } } },
     })
     if (
       !lockedSubmission ||
@@ -348,11 +340,21 @@ export async function upsertGrade(
         expectedSubmissionPayload ?? submission.payload,
       )
     ) {
-      throw createHttpError(409, 'The student replaced this work. Reload before grading.')
+      throw createHttpError(409, 'Work replaced. Review the new submission.')
     }
     const gradeBefore = await tx.grade.findFirst({
       where: { submissionId, deletedAt: null },
     })
+    const previousTime = gradeBefore?.updatedAt?.getTime()
+    if (expectedGradeUpdatedAt && Date.parse(expectedGradeUpdatedAt) !== previousTime) {
+      throw createHttpError(409, 'Grade changed. Review the current grade.')
+    }
+    const { assignment } = lockedSubmission
+    if (assignment.type !== submission.assignment.type) {
+      throw createHttpError(409, 'The assignment changed. Reload before grading.')
+    }
+    const normalizedData = normalizeGradePayload(assignment.type, data, !!gradeBefore)
+    validateGradePoints(assignment, normalizedData, gradeBefore, invalidPointTokens)
     const gradeContentChanged =
       !gradeBefore ||
       (rubricBreakdown !== undefined &&
@@ -379,6 +381,8 @@ export async function upsertGrade(
       },
       update: {
         deletedAt: null,
+        // Ensure even consecutive writes in the same millisecond have different revisions.
+        updatedAt: new Date(Math.max(Date.now(), (previousTime ?? 0) + 1)),
         ...(gradeContentChanged ? { graderId: actor.id, gradedAt } : {}),
         rubricBreakdown: rubricBreakdown ?? (!gradeBefore ? Prisma.DbNull : undefined),
         rawScore: normalizedData.rawScore ?? (!gradeBefore ? null : undefined),

@@ -11,6 +11,7 @@ import { config } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { trackedBodyParser } from "./middleware/requestDrain.js";
+import { pointJson } from "./modules/grades/grades.json.js";
 import { rlsContext } from "./middleware/rlsContext.js";
 import { getIeltsConfigReadinessReport } from "./modules/ielts-config/ielts-config.readiness.js";
 import { apiRouter } from "./modules/router.js";
@@ -34,6 +35,14 @@ app.use(
     credentials: true,
   }),
 );
+// Mirror the API router mounts so the parser covers every accepted
+// trailing slash variant before the general JSON parser consumes it.
+const pointRoutes = express.Router();
+pointRoutes.use(
+  ["/submissions/:submissionId/grade", "/courses/:courseId/assignments"],
+  trackedBodyParser(pointJson),
+);
+app.use("/api/v1", pointRoutes);
 app.use(trackedBodyParser(express.json({ limit: "1mb" })));
 app.use(trackedBodyParser(express.urlencoded({ extended: true })));
 

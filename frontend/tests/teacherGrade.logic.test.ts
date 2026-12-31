@@ -1,12 +1,66 @@
+/** Teacher grade logic tests preserve criterion identity across rubric changes. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { adjustmentCents, adjustmentTotal } from '../src/features/assignments/components/teacherGrade.points';
 
 import {
   calculateIeltsBandFromScores,
   getExistingGradeFormState,
   getIeltsManualGradeCriteria,
   isValidIeltsBandScore,
+  uniqueRubricValues,
+  repairCriteria,
+  parsePointInput,
 } from '../src/features/assignments/components/teacherGrade.logic';
+
+test('transfers only unambiguous rubric marks including explicit zero', () => {
+  const row = { label: 'Evidence', value: '6' };
+  const criterion = { label: 'Evidence', key: 'a', max: 10 };
+  const repeated = [criterion, { ...criterion, key: 'b' }];
+  assert.equal(uniqueRubricValues([row], repeated)('Evidence'), undefined);
+  assert.equal(uniqueRubricValues([row, row], [criterion])('Evidence'), undefined);
+  assert.equal(uniqueRubricValues([{ ...row, value: '0' }], [criterion])('Evidence'), '0');
+});
+
+test('repairs keep saved labels and use linked limits only for matching rows', () => {
+  const saved = [
+    { key: 'saved-0', savedRowIndex: 0, label: 'Evidence', max: 75 },
+    { key: 'saved-1', savedRowIndex: 1, label: 'Earlier criterion', max: 75 },
+  ];
+  const linked = [{ key: '0', label: 'Evidence', max: 10 }];
+  assert.deepEqual(repairCriteria(saved, linked), [{ ...saved[0], max: 10 }, saved[1]]);
+});
+
+test('exact criteria win before normalized matches are considered', () => {
+  const labels = ['Clarity & Style', 'Clarity and Style'];
+  const rows = labels.map((label, index) => ({ label, value: index + 3 }));
+  const current = labels.map((label) => ({ label, key: label, max: 10 }));
+  const values = uniqueRubricValues(rows, current);
+  assert.deepEqual(labels.map(values), [3, 4]);
+  assert.equal(uniqueRubricValues(rows.slice(0, 1), current)(labels[1]), undefined);
+});
+
+test('offsetting adjustments retain cents independently of row order', () => {
+  const amount = 50_000_000_000_000;
+  assert.equal(adjustmentTotal([amount, amount, 0.01, -amount, -amount]), 0.01);
+  assert.equal(adjustmentTotal([amount, -amount, 0.01, amount, -amount]), 0.01);
+});
+
+test('adjustments retain exact cents until adjacent hundredths become indistinguishable', () => {
+  assert.equal(adjustmentCents(35184372088832.02), 3518437208883202);
+  assert.equal(adjustmentCents(-35184372088832.01), -3518437208883201);
+  assert.ok(Number.isNaN(adjustmentCents(Number('70368744177664.02'))));
+  assert.ok(Number.isNaN(adjustmentCents(Number('-70368744177664.01'))));
+});
+
+test('accepts only complete decimal exponents representable in hundredths', () => {
+  assert.equal(parsePointInput('7.5e1'), 75);
+  assert.equal(parsePointInput('1e+4'), 10000);
+  assert.equal(parsePointInput('100E-4'), 0.01);
+  for (const value of ['1e', '1e-', '1e-3', '1e-400', '75000000000000001e-15']) {
+    assert.ok(Number.isNaN(parsePointInput(value)));
+  }
+});
 
 test('full IELTS writing assignments use task-scoped grading criteria', () => {
   const criteria = getIeltsManualGradeCriteria('writing', {
@@ -141,7 +195,7 @@ test('existing IELTS writing grades hydrate rubric scores and feedback', () => {
       rubricBreakdown: [
         { criteria: 'Task 1 - Task Achievement', points: 6.5, maxPoints: 9, scale: 'ielts_band' },
         { criteria: 'Task 1 - Coherence and Cohesion', points: 7, maxPoints: 9, scale: 'ielts_band' },
-        { criteria: 'Task 1 - Lexical Resource', points: 7, maxPoints: 9, scale: 'ielts_band' },
+        { criteria: 'Task 1- Lexical Resource', points: 7, maxPoints: 9, scale: 'ielts_band' },
         {
           criteria: 'Task 1 - Grammatical Range and Accuracy',
           points: 6.5,
@@ -150,7 +204,7 @@ test('existing IELTS writing grades hydrate rubric scores and feedback', () => {
         },
         { criteria: 'Task 2 - Task Response', points: 7.5, maxPoints: 9, scale: 'ielts_band' },
         { criteria: 'Task 2 - Coherence and Cohesion', points: 7, maxPoints: 9, scale: 'ielts_band' },
-        { criteria: 'Task 2 - Lexical Resource', points: 7.5, maxPoints: 9, scale: 'ielts_band' },
+        { criteria: 'Task 2 -Lexical Resource', points: 7.5, maxPoints: 9, scale: 'ielts_band' },
         {
           criteria: 'Task 2 - Grammatical Range and Accuracy',
           points: 7,

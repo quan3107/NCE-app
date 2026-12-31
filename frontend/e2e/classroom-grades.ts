@@ -1,7 +1,8 @@
 // frontend/e2e/classroom-grades.ts compares a teacher post with official
 // student reads before the disposable generic assignment is removed.
 import path from 'node:path';
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { checkLinkedRepair, checkLoweredLimit } from './classroom-grade-limit';
+import { expect, type Page } from '@playwright/test';
 
 export async function restrictGradingContext(page: Page) {
   await page.context().route('**/*', (route) => {
@@ -17,13 +18,6 @@ export async function restrictGradingContext(page: Page) {
   });
 }
 
-// This is a verification ticket. Make observed failures visible in the
-// list reporter as well as structured results, without approving them.
-function recordDefect(description: string) {
-  test.info().annotations.push({ type: 'GRADE-03 defect', description });
-  console.warn('GRADE-03 FAILED: ' + description);
-}
-
 export async function checkGrade(
   learner: Page,
   teacher: Page,
@@ -32,10 +26,10 @@ export async function checkGrade(
   assignment: { id: string; title: string },
   studentToken: string,
   peerToken: string,
-  grader: { id: string; fullName: string },
+  grader: { user: { id: string; fullName: string }; accessToken: string },
   boundsSubmissionId: string,
 ) {
-  const graderId = grader.id;
+  const graderId = grader.user.id;
   const gradeURL = `${apiBase}/submissions/${submissionId}/grade`;
   const feedback = 'Your opening sentence establishes the main point clearly.';
   const student = { headers: { authorization: `Bearer ${studentToken}` } };
@@ -142,70 +136,224 @@ export async function checkGrade(
     await expect(card.getByText('80%', { exact: true })).toBeVisible();
     await expect(card.getByText(feedback, { exact: true })).toBeVisible();
     await expect(card.getByText('Teacher Feedback', { exact: true })).toBeVisible();
-    await expect(card.getByText('Graded by ' + grader.fullName, { exact: true })).toBeVisible();
+    await expect(card.getByText('Graded by ' + grader.user.fullName, { exact: true })).toBeVisible();
     await expect(card.getByText(time, { exact: true })).toBeVisible();
   }
   if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
     await card.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'STU-14-grade.png') });
   }
   expect(writes).toBe(2);
-  await checkBounds(teacher, apiBase, boundsSubmissionId, studentToken);
+  // Simulate a historical row that current validation would reject. Repair
+  // its precision without publishing the row total as the official grade.
+  await teacher.route(gradeURL, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: {
+      ...saved, rubricBreakdown: [{ criterion: 'Evidence', points: '8.123' }],
+    } })
+    : route.continue());
+  await teacher.goto('/teacher/grade/' + submissionId);
+  const evidence = teacher.getByLabel('Evidence', { exact: true });
+  await expect(evidence).toHaveValue('8.123');
+  await evidence.fill('8.12');
+  await expect(teacher.getByText('60/75', { exact: true })).toBeVisible();
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-repair.png'), fullPage: true });
+  }
+  const repair = teacher.waitForResponse((result) =>
+    result.url() === gradeURL && result.request().method() === 'PUT');
+  await teacher.getByRole('button', { name: 'Update Grade' }).click();
+  const repaired = await repair;
+  expect(repaired.status()).toBe(200);
+  expect(repaired.request().postDataJSON()).not.toHaveProperty('rawScore');
+  expect(repaired.request().postDataJSON()).not.toHaveProperty('finalScore');
+  await teacher.unroute(gradeURL);
+  await expect(teacher).toHaveURL(/\/teacher\/submissions$/);
+  const afterRepair = await learner.request.get(gradeURL, student);
+  expect(afterRepair.status()).toBe(200);
+  expect(await afterRepair.json()).toMatchObject({
+    rawScore: saved.rawScore, finalScore: saved.finalScore, feedback,
+    rubricBreakdown: [{ criterion: 'Evidence', points: 8.12 }],
+  });
+  await checkLoweredLimit(teacher, apiBase, submissionId);
+  await checkBounds(teacher, apiBase, boundsSubmissionId, studentToken, grader.accessToken);
 }
 
 // A distinct disposable submission keeps the valid result available for comparison.
-async function checkBounds(teacher: Page, apiBase: string, id: string, token: string) {
+async function checkBounds(teacher: Page, apiBase: string, id: string, student: string, grader: string) {
   const url = apiBase + '/submissions/' + id + '/grade';
-  const read = () => teacher.request.get(url, { headers: { authorization: 'Bearer ' + token } });
+  const read = () => teacher.request.get(url, { headers: { authorization: 'Bearer ' + student } });
+  const reject = async (scores: { rawScore?: number; finalScore?: number }) => {
+    const response = await teacher.request.put(url, {
+      headers: { authorization: 'Bearer ' + grader },
+      data: { expectedSubmissionVersion: 1, feedbackMd: 'Must not be saved', ...scores },
+    });
+    expect(response.status()).toBe(400);
+  };
   expect((await read()).status()).toBe(404);
   await teacher.goto('/teacher/grade/' + id);
   const score = teacher.getByLabel('Raw Score', { exact: true });
+  const comment = teacher.getByPlaceholder('Provide detailed feedback to the student...');
   const post = teacher.getByRole('button', { name: 'Post Grade' });
+  const error = teacher.locator('#grade-score-error');
+  const feedback = 'Keep this during correction.';
   await expect(score).toHaveAttribute('max', '75');
-  // Intercept any attempted write after incomplete numeric input. Keep the
-  // real submission ungraded for the separate over-limit check.
-  const invalidScores: number[] = [];
-  await teacher.route(url, (route) => {
-    if (route.request().method() !== 'PUT') return route.continue();
-    invalidScores.push(route.request().postDataJSON().rawScore);
-    return route.fulfill({ status: 400, json: { message: 'Invalid score' } });
+  const isWrite = (request: { url(): string; method(): string }) =>
+    request.url() === url && request.method() === 'PUT';
+  let writes = 0;
+  teacher.on('request', (request) => {
+    if (isWrite(request)) writes++;
   });
-  await score.fill('8');
-  await score.selectText();
-  await score.press('e');
+  await comment.fill(feedback);
+  for (const value of ['e', '', '76', '1e-400', '75.000000000000001', '0.001']) {
+    await score.fill('8');
+    await expect(error).toHaveCount(0);
+    if (value === 'e') {
+      await score.selectText();
+      await score.press('e');
+    } else {
+      await score.fill(value);
+    }
+    await post.click();
+    await expect(error).toBeVisible();
+    await expect(score).toHaveAttribute('aria-invalid', 'true');
+    await expect(teacher.getByText(/^\d+(\.\d+)?\/75$/)).toHaveCount(0);
+    await expect(comment).toHaveValue(feedback);
+    expect((await read()).status()).toBe(404);
+    expect(writes).toBe(0);
+  }
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-error.png'), fullPage: true });
+  }
+  // These requests bypass the UI. A client-side block alone cannot protect publication.
+  for (const scores of [{ rawScore: 76 }, { finalScore: 76 }, { rawScore: 0.001 }]) {
+    await reject(scores);
+    expect((await read()).status()).toBe(404);
+  }
+  // Send literal JSON so the test client cannot pre-round the values.
+  for (const member of ['"rawScore":1e-400', '"finalScore":75.000000000000001',
+    '"rawScore":75,"finalScore":75,"adjustments":[' +
+      '{"reason":"Credit","delta":70368744177664.02},{"reason":"Reversal","delta":-70368744177664.01}]',
+    '"rubricBreakdown":[{"criterion":"Evidence","points":1e-400}]']) {
+    const response = await teacher.request.put(url, {
+      headers: { authorization: 'Bearer ' + grader, 'content-type': 'application/json' },
+      data: '{"expectedSubmissionVersion":1,' + member + '}',
+    });
+    expect(response.status()).toBe(400);
+    expect((await read()).status()).toBe(404);
+  }
+  // The nested grade router may accept a second trailing slash.
+  const alternate = await teacher.request.put(url + '//', {
+    headers: { authorization: 'Bearer ' + grader, 'content-type': 'application/json' },
+    data: '{"expectedSubmissionVersion":1,"rawScore":75.000000000000001}',
+  });
+  expect([400, 404]).toContain(alternate.status());
+  expect((await read()).status()).toBe(404);
+  await score.fill('7.5e1');
+  const saved = teacher.waitForResponse((response) => isWrite(response.request()));
   await post.click();
-  await expect.poll(async () => invalidScores.length > 0 || await teacher.locator('#grade-score-error').isVisible()).toBe(true);
-  if (invalidScores.length) {
-    expect(invalidScores).toEqual([0]);
-    recordDefect('Incomplete input attempted a zero grade.');
+  expect((await saved).status()).toBe(200);
+  expect(writes).toBe(1);
+  const published = await read();
+  expect(published.status()).toBe(200);
+  const grade = await published.json();
+  expect(grade.feedback).toBe(feedback);
+  expect(Number(grade.rawScore)).toBe(75);
+  expect(Number(grade.finalScore)).toBe(75);
+  await reject({ rawScore: 75, finalScore: 75.01 });
+  const retained = await read();
+  expect(retained.status()).toBe(200);
+  expect(await retained.json()).toEqual(grade);
+  expect(writes).toBe(1);
+
+  // Only the historical read is synthetic. Current writes cannot create
+  // this adjustment. Check the correction preview without changing the grade.
+  await teacher.route(url, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { ...grade, adjustments: [{ reason: 'Bonus', delta: 0.004 }] } })
+    : route.continue());
+  await teacher.goto('/teacher/grade/' + id);
+  const adjustment = teacher.getByLabel('Correct adjustment (Bonus)');
+  await expect(adjustment).toHaveValue('0.004');
+  await score.fill('74');
+  await teacher.getByRole('button', { name: 'Update Grade' }).click();
+  await expect(error).toContainText('Correct the adjustment');
+  expect(writes).toBe(1);
+  await adjustment.fill('-0.01');
+  await expect(teacher.getByText('73.99/75', { exact: true })).toBeVisible();
+  await expect(comment).toHaveValue(feedback);
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-adjustment.png'), fullPage: true });
   }
   await teacher.unroute(url);
-  expect((await read()).status()).toBe(404);
-  await teacher.reload();
-  await score.fill('76');
-  const attempts: Request[] = [];
-  teacher.on('request', (request) => {
-    if (request.url() === url && request.method() === 'PUT') attempts.push(request);
+
+  // A supplied final score cannot hide a net adjustment above the limit.
+  const overflow = await teacher.request.put(url, {
+    headers: { authorization: 'Bearer ' + grader },
+    data: {
+      expectedSubmissionVersion: 1, expectedGradeUpdatedAt: grade.updatedAt,
+      rawScore: 75, finalScore: 75, adjustments: [{ reason: 'Bonus', delta: 0.01 }],
+    },
   });
-  await post.click();
-  await expect.poll(async () => attempts.length > 0 || await teacher.locator('#grade-score-error').isVisible()).toBe(true);
-  if (!attempts.length) {
-    expect((await read()).status()).toBe(404);
-    expect(attempts).toHaveLength(0);
-    return;
+  expect(overflow.status()).toBe(400);
+
+  // Two writers use the same grade and submission revisions. One changes
+  // raw points, the other only the adjustment. Exactly one can publish.
+  expect(grade.updatedAt).toEqual(expect.any(String));
+  const offsets = [80, -80, 5e13, 5e13, -5e13, -5e13].map((delta) => ({ reason: 'Offset', delta }));
+  const edit = (delta: number, rawScore?: number) => teacher.request.put(url, {
+    headers: { authorization: 'Bearer ' + grader },
+    data: {
+      expectedSubmissionVersion: 1, expectedGradeUpdatedAt: grade.updatedAt,
+      rawScore, finalScore: (rawScore ?? 75) + delta, adjustments: [{ reason: 'Bonus', delta }, ...offsets],
+    },
+  });
+  const edits = await Promise.all([edit(10, 65), edit(-5)]);
+  expect(edits.map((response) => response.status()).sort()).toEqual([200, 409]);
+  const current = await (await read()).json();
+  expect(current.updatedAt).not.toBe(grade.updatedAt);
+  expect(Number(current.rawScore) + current.adjustments[0].delta).toBe(Number(current.finalScore));
+  expect(current.adjustments.slice(1)).toEqual(offsets);
+  expect(current.feedback).toBe(feedback);
+  // Whichever writer won, moving raw points to the wrong boundary must
+  // account for its retained bonus or deduction on a partial request.
+  await reject({ rawScore: current.adjustments[0].delta > 0 ? 75 : 0 });
+  expect(await (await read()).json()).toEqual(current);
+
+  // The open form still has the earlier revision. A real rejected correction
+  // should fetch the winning grade without losing feedback or silently retrying.
+  const draft = 'Unsaved correction feedback';
+  await comment.fill(draft);
+  const update = teacher.getByRole('button', { name: 'Update Grade' });
+  const conflict = teacher.waitForResponse((response) => isWrite(response.request()));
+  // Both reads fail once during conflict recovery. Retry in the same form.
+  const detail = apiBase + '/submissions/' + id + '/detail';
+  const unavailable = { status: 503, json: { message: 'Refresh unavailable' } };
+  await teacher.route(detail, (route) => route.fulfill(unavailable), { times: 1 });
+  await teacher.route(url, (route) => route.request().method() === 'GET'
+    ? route.fulfill(unavailable) : route.continue());
+  await update.click();
+  expect((await conflict).status()).toBe(409);
+  await expect(teacher.getByText('Unable to load the submission.')).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await teacher.getByRole('button', { name: 'Retry submission' }).click();
+  await expect(teacher.getByText('Unable to load the grade.')).toBeVisible();
+  await teacher.unroute(url);
+  const refreshed = teacher.waitForResponse((response) =>
+    response.url() === url && response.request().method() === 'GET');
+  await teacher.getByRole('button', { name: 'Retry grade' }).click();
+  expect((await (await refreshed).json()).updatedAt).toBe(current.updatedAt);
+  const review = teacher.getByRole('button', { name: 'Review current grade' });
+  await expect(review).toBeVisible();
+  await review.scrollIntoViewIfNeeded();
+  await expect(update).toBeDisabled();
+  await expect(comment).toHaveValue(draft);
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-conflict.png'), fullPage: true });
   }
-  const result = await attempts[0].response();
-  if (!result) throw new Error('Grade write failed without a response.');
-  const official = await read();
-  expect(attempts).toHaveLength(1);
-  if ([400, 422].includes(result.status())) {
-    expect(official.status()).toBe(404);
-    recordDefect('The form sent 76/75 despite server rejection.');
-    return;
-  }
-  expect(result.status()).toBe(200);
-  expect(official.status()).toBe(200);
-  expect(Number((await official.json()).finalScore)).toBe(76);
-  recordDefect('The API published 76 on a 75-point assignment.');
+  await review.click();
+  await expect(update).toBeEnabled();
+  await expect(score).toHaveValue(String(Number(current.rawScore)));
+  await expect(comment).toHaveValue(draft);
+  expect(writes).toBe(2);
+  expect(await (await read()).json()).toEqual(current);
 }
 
 export async function checkEmptyGrades(learner: Page) {
@@ -218,8 +366,8 @@ export async function checkEmptyGrades(learner: Page) {
 
 // Keep edge cases independent of the posted score and bounds probes.
 export async function checkExamples(
-  page: Page, base: string, courseId: string, owner: string, grader: string,
-  create: (kind: string) => Promise<{ id: string; title: string }>,
+  page: Page, teacher: Page, base: string, courseId: string, owner: string, grader: string,
+  create: (kind: string, maxScore: number) => Promise<{ id: string; title: string }>,
 ) {
   const batchURL = base + '/submissions/grades';
   const card = (name: string) => page.locator('[data-slot="card"]').filter({
@@ -227,6 +375,8 @@ export async function checkExamples(
   });
   const examples = [
     { kind: 'Rubric', points: 15, expected: '15/20', percentage: '75%' },
+    { kind: 'Maximum', points: 10000, expected: '10000/10000', percentage: '100%' },
+    { kind: 'Fractional', points: 1234.56, expected: '1234.56/10000', percentage: '12%' },
     { kind: 'Zero', points: 0, expected: '0/20', percentage: '0%' },
     { kind: 'Unavailable', points: undefined, expected: 'Score unavailable', percentage: null },
   ];
@@ -251,7 +401,8 @@ export async function checkExamples(
       expect.objectContaining({ criterion, levels: [{ label: 'Good', points }, { label: 'Full', points: 10 }] })),
   }));
   for (const example of examples) {
-    const assignment = example.kind === 'Rubric' ? linked[0] : await create(example.kind);
+    const limit = example.kind === 'Maximum' || example.kind === 'Fractional' ? 10000 : 20;
+    const assignment = example.kind === 'Rubric' ? linked[0] : await create(example.kind, limit);
     const submitted = await page.request.post(base + '/assignments/' + assignment.id + '/submissions', {
       headers: { authorization: 'Bearer ' + owner },
       data: { status: 'submitted', payload: { content: 'Example paragraph for feedback.' } },
@@ -276,9 +427,36 @@ export async function checkExamples(
       expect(result.rawScore).toBeNull();
       expect(result.finalScore).toBeNull();
     } else {
+      expect(Number(result.rawScore)).toBe(example.points);
       expect(Number(result.finalScore)).toBe(example.points);
     }
     if (example.kind === 'Rubric') expect(result.rubricBreakdown).toEqual(rubric);
+    if (example.kind === 'Unavailable' || example.kind === 'Rubric') {
+      await teacher.goto('/teacher/grade/' + submission.id);
+      const update = teacher.getByRole('button', { name: 'Update Grade' });
+      await expect(update).toBeEnabled();
+      const field = teacher.getByLabel(example.kind === 'Rubric' ? 'Evidence' : 'Raw Score', { exact: true });
+      let writes = 0;
+      teacher.on('request', (request) => {
+        if (request.url() === url && request.method() === 'PUT') writes++;
+      });
+      if (example.kind === 'Unavailable') {
+        // The browser exposes '' for both the saved blank and the
+        // incomplete number, so a change listener alone can miss this.
+        await expect(field).toHaveValue('');
+        await field.press('e');
+        expect(await field.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(true);
+      } else {
+        await field.fill('10.000000000000001');
+      }
+      await update.click();
+      await expect(teacher.locator('#grade-score-error')).toBeVisible();
+      const retained = await page.request.get(url, { headers: { authorization: 'Bearer ' + owner } });
+      expect(retained.status()).toBe(200);
+      expect(await retained.json()).toEqual(result);
+      expect(writes).toBe(0);
+      if (example.kind === 'Rubric') await checkLinkedRepair(teacher, base, submission.id);
+    }
     checks.push({ ...example, title: assignment.title });
   }
   // Block only this browser's list read, then retry against the live local API.
@@ -312,7 +490,7 @@ export async function checkExamples(
       await expect(result.getByText('Explain <strong>why</strong> in the next draft.')).toBeVisible();
       await expect(result.locator('strong').filter({ hasText: 'why' })).toHaveCount(0);
       if (check.kind === 'Rubric') {
-        for (const item of rubric) {
+        for (const item of [{ criterion: 'Evidence', points: 10 }, rubric[1]]) {
           const row = result.getByText(item.criterion, { exact: true }).locator('..');
           await expect(row.getByText(item.points + ' points')).toBeVisible();
         }

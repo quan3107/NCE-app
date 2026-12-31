@@ -155,6 +155,52 @@ describe('assignments.service.updateAssignment', () => {
     vi.clearAllMocks()
   })
 
+  it('preserves unchanged historical maxima but rejects changes with excess precision', async () => {
+    const assignmentConfig = { version: 1, maxScore: 75.125 }
+    const existing = { id: assignmentId, courseId, type: 'text', assignmentConfig }
+    prisma.$transaction.mockImplementation(async (callback) => callback(prisma))
+    prisma.assignment.findFirst.mockResolvedValue(existing as never)
+    prisma.assignment.update.mockResolvedValueOnce(existing as never)
+    const edit = (maxScore: number) =>
+      updateAssignment(
+        { courseId, assignmentId },
+        { title: 'Revised', assignmentConfig: { maxScore, version: 1 } },
+        ownerTeacher,
+        true,
+      )
+    await edit(75.125)
+    expect(prisma.assignment.update).toHaveBeenCalledWith({
+      where: { id: assignmentId },
+      data: { title: 'Revised' },
+    })
+    await expect(edit(75.126)).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.assignment.update).toHaveBeenCalledOnce()
+  })
+
+  it.each([true, false])(
+    'preserves a historical maximum on a compatible type edit (echo %s)',
+    async (echo) => {
+      const assignmentConfig = { version: 1, maxScore: 75.125 }
+      const existing = { id: assignmentId, courseId, type: 'text', assignmentConfig }
+      prisma.$transaction.mockImplementation(async (callback) => callback(prisma))
+      prisma.assignment.findFirst.mockResolvedValueOnce(existing as never)
+      prisma.assignment.update.mockResolvedValueOnce({
+        ...existing,
+        type: 'link',
+      } as never)
+      await updateAssignment(
+        { courseId, assignmentId },
+        { type: 'link', ...(echo && { assignmentConfig }) },
+        ownerTeacher,
+        echo,
+      )
+      expect(prisma.assignment.update).toHaveBeenCalledWith({
+        where: { id: assignmentId },
+        data: { type: 'link' },
+      })
+    },
+  )
+
   it('rejects type-only IELTS updates when the stored AI policy is invalid for the target type', async () => {
     prisma.assignment.findFirst.mockResolvedValueOnce({
       id: assignmentId,

@@ -18,6 +18,16 @@ describe('generic assignment config validation', () => {
     })
   })
 
+  it('requires a maximum representable by the grade columns', () => {
+    for (const maxScore of [0.01, 0.29, 75.12, 9999.99, 10000]) {
+      const config = { version: 1, maxScore }
+      expect(parseGenericAssignmentConfig('text', config)).toEqual(config)
+    }
+    expect(() =>
+      parseGenericAssignmentConfig('file', { version: 1, maxScore: 75.125 }),
+    ).toThrow()
+  })
+
   it('rejects missing, non-positive, excessive, and extended configs', () => {
     expect(() => parseGenericAssignmentConfig('file', undefined)).toThrow()
     expect(() =>

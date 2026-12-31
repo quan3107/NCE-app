@@ -5,6 +5,8 @@
  */
 
 import type { Grade } from '@domain';
+import { addPoints } from './teacherGrade.points';
+export { addPoints, adjustmentCorrection, parsePointInput, pointError } from './teacherGrade.points';
 
 export type GradeCriterion = {
   key: string;
@@ -12,6 +14,7 @@ export type GradeCriterion = {
   max: number;
   step?: number;
   payloadCriterion?: string;
+  savedRowIndex?: number;
 };
 
 const IELTS_WRITING_GRADE_CRITERIA: GradeCriterion[] = [
@@ -254,12 +257,76 @@ export const calculateRawScore = (
   rubricDrivenMode
     ? mode === 'ieltsBand'
       ? calculateIeltsBandFromScores(gradeCriteria, scores)
-      : gradeCriteria.reduce((sum, criterion) => sum + (scores[criterion.key] ?? 0), 0)
+      : gradeCriteria.reduce((sum, criterion) => addPoints(sum, scores[criterion.key]), 0)
     : rawScoreInput;
+
+// Carry a mark only if the label identifies a single source and target.
+export function uniqueRubricValues<T>(
+  rows: { label: string; value: T }[],
+  criteria: GradeCriterion[],
+) {
+  const matched = new Map<string, T>();
+  function match(normalize: (label: string) => string) {
+    const sources = new Map<string, T | undefined>();
+    for (const row of rows) {
+      if (matched.has(row.label)) continue;
+      const name = normalize(row.label);
+      sources.set(name, sources.has(name) ? undefined : row.value);
+    }
+    const remaining = criteria.filter((item) => !matched.has(item.label));
+    const names = remaining.map((item) => normalize(item.label));
+    for (const { label } of remaining) {
+      const name = normalize(label);
+      const value = sources.get(name);
+      if (value !== undefined && names.indexOf(name) === names.lastIndexOf(name)) {
+        matched.set(label, value);
+      }
+    }
+  }
+  match((label) => label);
+  match(normalizeLegacyGradeCriterion);
+  return (label: string) => matched.get(label);
+}
+
+// Repair saved rows in their original order. A linked rubric may supply
+// limits for matched labels, but its sum must not replace official scores.
+export function repairCriteria(saved: GradeCriterion[], linked: GradeCriterion[]) {
+  if (!linked.length) return saved;
+  const limit = uniqueRubricValues(
+    linked.map(({ label, max }) => ({ label, value: max })),
+    saved,
+  );
+  return saved.map((row) => ({
+    ...row,
+    max: Math.min(row.max, limit(row.label) ?? row.max),
+  }));
+}
+
+export function conventionalCriteria(
+  grade: Grade | null,
+  maximum: number,
+  linked: GradeCriterion[],
+  repairing: boolean,
+) {
+  const rows = grade?.rubricBreakdown ?? [];
+  if (!rows.length) return linked;
+  const saved = repairCriteria(rows.map((row, index) => ({
+    key: 'saved-' + index,
+    label: row.criteria,
+    max: maximum,
+    savedRowIndex: index,
+  })), linked);
+  const total = rows.reduce((sum, row) => addPoints(sum, row.points), 0);
+  const valid = Number.isFinite(total) && total <= maximum &&
+    rows.every((row, index) => row.points >= 0 && row.points <= saved[index].max);
+  // A higher limit can make the original rows valid again mid-repair.
+  // Keep the teacher's draft separate from ordinary rubric scoring.
+  return repairing || !valid ? saved : linked;
+}
 
 export type ExistingGradeFormState = {
   scores: Record<string, number>;
-  rawScoreInput: number;
+  rawScoreInput: number | null;
   feedback: string;
 };
 
@@ -267,6 +334,7 @@ export const getExistingGradeFormState = (
   existingGrade: Grade | null,
   gradeCriteria: GradeCriterion[],
   rubricDrivenMode: boolean,
+  ieltsGradingMode = existingGrade?.scoreDisplay?.kind === 'ielts_band',
 ): ExistingGradeFormState => {
   const defaultScores = rubricDrivenMode
     ? Object.fromEntries(gradeCriteria.map((criterion) => [criterion.key, 0]))
@@ -275,7 +343,7 @@ export const getExistingGradeFormState = (
   if (!existingGrade) {
     return {
       scores: defaultScores,
-      rawScoreInput: 0,
+      rawScoreInput: null,
       feedback: '',
     };
   }
@@ -291,26 +359,45 @@ export const getExistingGradeFormState = (
   const breakdownByExactCriterion = new Map(
     existingGrade.rubricBreakdown.map((item) => [item.criteria, item.points]),
   );
+  const conventionalPoints = uniqueRubricValues(
+    existingGrade.rubricBreakdown.map((row) => ({ label: row.criteria, value: row.points })),
+    gradeCriteria,
+  );
   const breakdownByLegacyCriterion = new Map<string, number>();
-  existingGrade.rubricBreakdown.forEach((item) => {
-    getLegacyGradeCriterionAliases(item.criteria).forEach((alias) => {
+  // Single-task writing and speaking have historical aliases too.
+  const legacyRows = ieltsGradingMode ? existingGrade.rubricBreakdown : [];
+  // When an assignment retains just one task, use only that task's
+  // historical scores. The other task may have very different marks.
+  const taskPrefix = gradeCriteria === IELTS_WRITING_TASK_1_GRADE_CRITERIA
+    ? /^task 1 - / : gradeCriteria === IELTS_WRITING_TASK_2_GRADE_CRITERIA ? /^task 2 - / : null;
+  legacyRows.forEach((item) => {
+    const name = normalizeLegacyGradeCriterion(item.criteria);
+    const unscoped = taskPrefix ? name.replace(taskPrefix, '') : name;
+    getLegacyGradeCriterionAliases(unscoped).forEach((alias) => {
       if (!breakdownByLegacyCriterion.has(alias)) {
         breakdownByLegacyCriterion.set(alias, item.points);
       }
     });
   });
   const scores = Object.fromEntries(
-    gradeCriteria.map((criterion) => {
+    gradeCriteria.flatMap((criterion) => {
+      if (criterion.savedRowIndex !== undefined) {
+        return [[criterion.key, existingGrade.rubricBreakdown[criterion.savedRowIndex].points]];
+      }
+      if (!ieltsGradingMode) {
+        const points = conventionalPoints(criterion.label);
+        return points === undefined ? [] : [[criterion.key, points]];
+      }
       const criterionName = criterion.payloadCriterion ?? criterion.label;
       const persistedScore =
         breakdownByExactCriterion.get(criterionName) ??
         breakdownByExactCriterion.get(criterion.label) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterion.label)) ??
-        breakdownByLegacyCriterion.get(toLegacyWritingCriterionName(criterionName)) ??
-        0;
-
-      return [criterion.key, persistedScore];
+        // A four-row writing grade applies to both tasks. A task-scoped
+        // grade must never supply a missing score from the other task.
+        breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName).replace(/^task [12] - /, ''));
+      return persistedScore === undefined ? [] : [[criterion.key, persistedScore]];
     }),
   );
 
@@ -325,19 +412,13 @@ const normalizeLegacyGradeCriterion = (criterion: string): string =>
   criterion
     .toLowerCase()
     .replace(/&/g, 'and')
-    .replace(/^task\s+[12]\s*-\s*/, '')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^task ([12]) *- */, 'task $1 - ');
 
-const toLegacyWritingCriterionName = (criterion: string): string => {
-  const normalizedCriterion = normalizeLegacyGradeCriterion(criterion);
-  return normalizedCriterion === 'task response' ? 'task achievement' : normalizedCriterion;
-};
-
-const getLegacyGradeCriterionAliases = (criterion: string): string[] => {
-  const normalizedCriterion = normalizeLegacyGradeCriterion(criterion);
-  if (normalizedCriterion === 'task achievement / task response') {
-    return [normalizedCriterion, 'task achievement', 'task response'];
+const getLegacyGradeCriterionAliases = (normalizedCriterion: string): string[] => {
+  if (['task achievement', 'task response', 'task achievement / task response'].includes(normalizedCriterion)) {
+    return ['task achievement', 'task response'];
   }
   return [normalizedCriterion];
 };

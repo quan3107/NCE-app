@@ -336,6 +336,14 @@ async function publishAiWritingFeedbackDraft(
     if (!grade) {
       throw createHttpError(409, 'AI feedback approval requires an existing grade.')
     }
+    // Check the reviewed revision under the same locks as manual grading.
+    const previousTime = grade.updatedAt?.getTime()
+    if (
+      data.expectedGradeUpdatedAt &&
+      Date.parse(data.expectedGradeUpdatedAt) !== previousTime
+    ) {
+      throw createHttpError(409, 'Grade changed. Review the current grade.')
+    }
     const feedbackChanged = !semanticValuesEqual(grade.feedback, data.feedbackMd)
     const decidedDraft = await claimDraftDecision(tx, {
       draft,
@@ -347,12 +355,13 @@ async function publishAiWritingFeedbackDraft(
       decidedAt,
     })
 
-    await tx.grade.update({
+    const saved = await tx.grade.update({
       where: { id: grade.id },
       data: {
         feedback: data.feedbackMd,
         graderId: actor.id,
         gradedAt: decidedAt,
+        updatedAt: new Date(Math.max(Date.now(), (previousTime ?? 0) + 1)),
       },
     })
 
@@ -410,10 +419,13 @@ async function publishAiWritingFeedbackDraft(
       )
     }
 
-    return decidedDraft
+    return { draft: decidedDraft, gradeUpdatedAt: saved.updatedAt?.toISOString() }
   })
 
-  return toReviewResponse(updated as ReviewDraft)
+  return {
+    ...toReviewResponse(updated.draft as ReviewDraft),
+    gradeUpdatedAt: updated.gradeUpdatedAt,
+  }
 }
 
 export function approveAiWritingFeedbackDraft(

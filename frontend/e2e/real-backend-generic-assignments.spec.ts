@@ -174,17 +174,19 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.getByRole('button', { name: 'Create & Publish' }).click();
     await expect(page.getByText('Due date is required before publishing.')).toBeVisible();
     await page.getByLabel('Due Date').fill('2030-08-30T12:00');
-    await page.getByLabel('Maximum Score').fill('0');
-    await page.getByRole('button', { name: 'Create & Publish' }).click();
-    await expect(page.getByText('Maximum score must be greater than 0 and no more than 10,000.')).toBeVisible();
+    for (const [value, message] of [
+      ['0', 'Maximum score must be greater than 0 and no more than 10,000.'],
+      ['75.125', 'Maximum score must have at most two decimal places.'],
+      ['75.000000000000001', 'Maximum score must have at most two decimal places.'],
+    ]) {
+      await page.getByLabel('Maximum Score').fill(value);
+      await page.getByRole('button', { name: 'Create & Publish' }).click();
+      await expect(page.getByText(message)).toBeVisible();
+    }
 
     const suffix = Date.now();
     const textAssignment = await createGenericAssignment(page, {
-      type: 'text',
-      title: `E2E Generic Text ${suffix}`,
-      maxScore: 75,
-      publish: false,
-      dueAt: null,
+      type: 'text', title: `E2E Generic Text ${suffix}`, maxScore: 75, publish: false, dueAt: null,
     });
     createdAssignments.push(textAssignment);
     expect(textAssignment.dueAt).toBeNull();
@@ -335,10 +337,10 @@ test('generic assignments enforce real submission and storage contracts', async 
         const grader = await loginThroughBrowser(teacher, teacherEmail);
         const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
         await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
-          studentAuth.accessToken, peer.accessToken, grader.user, linkSubmission.id);
-        await checkExamples(page, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind) => {
+          studentAuth.accessToken, peer.accessToken, grader, linkSubmission.id);
+        await checkExamples(page, teacher, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind, maxScore) => {
           const example = await createGenericAssignment(teacher, {
-            type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore: 20, publish: true,
+            type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore, publish: true,
           });
           createdAssignments.push(example);
           return example;

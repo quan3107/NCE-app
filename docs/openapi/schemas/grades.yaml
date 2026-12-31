@@ -76,14 +76,19 @@ UpsertGradeRequest:
   type: object
   required: [expectedSubmissionVersion]
   properties:
+    expectedGradeUpdatedAt:
+      type: string
+      format: date-time
+      description: UTC updatedAt value of the grade the teacher reviewed. A stale revision returns 409 without publishing changes.
     expectedSubmissionVersion:
       type: integer
       minimum: 1
-      description: Version of the submitted work reviewed by the teacher. A replacement causes a 409; reload and review the current work before grading again.
+      description: Version of the submitted work reviewed by the teacher. A replacement returns 409. Fetch and review the current work before grading again.
     rubricBreakdown:
       type: array
       description: >
-        Required for IELTS writing and speaking assignments. Writing grades must
+        Required for new and rescored IELTS writing and speaking grades.
+        Feedback-only edits preserve recorded scores. Writing grades must
         include either the single-task writing criteria or task-scoped criteria
         for Task 1 and Task 2. Speaking grades must include Fluency and
         Coherence, Lexical Resource, Grammatical Range and Accuracy, and

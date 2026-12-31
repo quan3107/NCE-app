@@ -22,8 +22,9 @@ export type Grade = {
   assignmentId: string;
   studentId: string;
   rubricBreakdown: GradeRubricBreakdownItem[];
-  rawScore: number;
+  rawScore: number | null;
   adjustments: number;
+  adjustmentRows?: { reason: string; delta: number }[];
   finalScore: number;
   band?: number;
   maxScore: number;
@@ -37,5 +38,6 @@ export type Grade = {
     feedback: Record<string, unknown>;
   };
   gradedAt?: Date;
+  updatedAt?: string;
   gradedBy?: string;
 };

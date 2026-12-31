@@ -31,6 +31,8 @@ vi.mock('../../../src/modules/audit-logs/audit-logs.service.js', () => ({
   writeAuditLogSafely: vi.fn(),
 }))
 
+const { enqueueNotification } =
+  await import('../../../src/modules/notifications/notifications.service.js')
 const prismaModule = await import('../../../src/prisma/client.js')
 const prisma = vi.mocked(prismaModule.prisma, true)
 const auditModule = await import('../../../src/modules/audit-logs/audit-logs.service.js')
@@ -72,6 +74,32 @@ describe('grades.service.upsertGrade audit semantics', () => {
       student: { id: studentId },
     } as never)
     prisma.submission.update.mockResolvedValue({ id: submissionId } as never)
+  })
+
+  it('rejects an overflow from a retained bonus before publication but allows a clear', async () => {
+    const previous = {
+      ...existingGrade,
+      rawScore: 65,
+      finalScore: 75,
+      adjustments: [{ reason: 'Bonus', delta: 10 }],
+    }
+    prisma.submission.findUnique.mockResolvedValue({
+      assignment: { type: AssignmentType.text, assignmentConfig: { maxScore: 75 } },
+    } as never)
+    prisma.grade.findFirst.mockResolvedValue(previous as never)
+    const actor = { id: secondTeacherId, role: UserRole.teacher }
+    await expect(
+      upsertGrade({ submissionId }, { rawScore: 75 }, actor),
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.grade.upsert).not.toHaveBeenCalled()
+    expect(prisma.submission.update).not.toHaveBeenCalled()
+    expect(enqueueNotification).not.toHaveBeenCalled()
+    expect(writeAuditLogSafely).not.toHaveBeenCalled()
+
+    const cleared = { rawScore: 75, adjustments: [] }
+    prisma.grade.upsert.mockResolvedValueOnce({ ...previous, ...cleared } as never)
+    await upsertGrade({ submissionId }, cleared, actor)
+    expect(prisma.grade.upsert).toHaveBeenCalledOnce()
   })
 
   it('preserves attribution when another teacher submits an unchanged grade', async () => {

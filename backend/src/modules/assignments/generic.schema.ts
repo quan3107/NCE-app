@@ -7,12 +7,17 @@ import { z } from "zod";
 
 import { AssignmentType } from "../../prisma/index.js";
 
-const genericAssignmentConfigSchema = z
+// A compatible type change keeps the existing maximum as stored.
+export const storedGenericAssignmentConfigSchema = z
   .object({
     version: z.literal(1),
     maxScore: z.number().finite().positive().max(10_000),
   })
   .strict();
+
+const genericAssignmentConfigSchema = storedGenericAssignmentConfigSchema.extend({
+  maxScore: storedGenericAssignmentConfigSchema.shape.maxScore.multipleOf(0.01),
+});
 
 const genericSubmissionBaseSchema = z.object({
   version: z.number().int().positive().optional(),

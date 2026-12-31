@@ -20,8 +20,11 @@ import { IeltsSubmissionPayloadView } from './IeltsSubmissionPayloadView';
 import type { GradeCriterion } from './teacherGrade.logic';
 
 type TeacherGradePanelsProps = {
+  reviewRequired: boolean;
   scoreError?: string | null;
   adjustments: number;
+  adjustmentFields: { index: number; reason: string; value: string }[];
+  onAdjustmentChange: (index: number, value: string) => void;
   assignment: Assignment;
   feedback: string;
   finalScore: number;
@@ -31,20 +34,23 @@ type TeacherGradePanelsProps = {
   hasExistingGrade?: boolean;
   onFeedbackChange: (feedback: string) => void;
   onPostGrade: () => void;
-  onRawScoreChange: (score: number) => void;
-  onScoreChange: (criterionKey: string, score: number) => void;
+  onRawScoreChange: (score: string) => void;
+  onScoreChange: (criterionKey: string, score: string) => void;
   rawScore: number;
-  rawScoreInput: number;
+  rawScoreInput: string;
   reviewPanel?: ReactNode;
   rubricDrivenMode: boolean;
   rubricIds: string[];
   rubricIsLoading: boolean;
-  scores: Record<string, number>;
+  scores: Record<string, string>;
   submission: Submission;
 };
 
 export function TeacherGradePanels({
+  reviewRequired,
   scoreError,
+  adjustmentFields,
+  onAdjustmentChange,
   adjustments,
   assignment,
   feedback,
@@ -67,7 +73,8 @@ export function TeacherGradePanels({
   submission,
 }: TeacherGradePanelsProps) {
   const finalPercentage =
-    !ieltsGradingMode && assignment.maxScore > 0 ? `${((finalScore / assignment.maxScore) * 100).toFixed(0)}%` : 'N/A';
+    !ieltsGradingMode && assignment.maxScore > 0 && Number.isFinite(finalScore)
+      ? `${((finalScore / assignment.maxScore) * 100).toFixed(0)}%` : 'N/A';
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -87,6 +94,23 @@ export function TeacherGradePanels({
             rubricIsLoading={rubricIsLoading}
             scores={scores}
           />
+          {adjustmentFields.map(({ index, reason, value }) => (
+            <div key={index} className="space-y-2 rounded-lg border p-4">
+              <Label htmlFor={`adjustment-${index}`}>Correct adjustment ({reason})</Label>
+              <Input
+                id={`adjustment-${index}`}
+                type="number"
+                step="0.01"
+                value={value}
+                aria-describedby={scoreError ? 'grade-score-error' : undefined}
+                onInput={(event) => {
+                  if (event.currentTarget.validity.badInput) onAdjustmentChange(index, '');
+                }}
+                onChange={(event) => onAdjustmentChange(index, event.target.value)}
+              />
+              <p className="text-sm text-muted-foreground">Use up to two decimal places. Enter 0 to remove the effect of this adjustment.</p>
+            </div>
+          ))}
           <FeedbackPanel feedback={feedback} onFeedbackChange={onFeedbackChange} reviewPanel={reviewPanel} />
         </div>
 
@@ -100,7 +124,7 @@ export function TeacherGradePanels({
             rawScore={rawScore}
           />
           <SubmissionInfoPanel submission={submission} />
-          <Button className="w-full" size="lg" onClick={onPostGrade} disabled={isPosting}>
+          <Button className="w-full" size="lg" onClick={onPostGrade} disabled={isPosting || reviewRequired}>
             <Send className="mr-2 size-4" />
             {isPosting
               ? hasExistingGrade
@@ -196,7 +220,7 @@ function RubricPanel({
         {scoreError && <p id="grade-score-error" role="alert" className="text-sm text-destructive">{scoreError}</p>}
         {rubricIsLoading && rubricIds.length > 0 ? (
           <p className="text-sm text-muted-foreground">Loading rubric criteria...</p>
-        ) : rubricDrivenMode ? (
+        ) : rubricDrivenMode && (
           gradeCriteria.map((criterion) => (
             <div key={criterion.key} className="space-y-2">
               <div className="flex items-center justify-between">
@@ -212,20 +236,22 @@ function RubricPanel({
                 type="number"
                 min="0"
                 max={criterion.max}
-                step={criterion.step ?? 1}
-                value={scores[criterion.key] ?? 0}
-                onChange={(event) => {
-                  const nextValue = parseFloat(event.target.value);
-                  onScoreChange(criterion.key, Number.isNaN(nextValue) ? 0 : nextValue);
+                step={criterion.step ?? 0.01}
+                value={scores[criterion.key] ?? ''}
+                onInput={(event) => {
+                  if (event.currentTarget.validity.badInput) onScoreChange(criterion.key, '');
                 }}
+                onChange={(event) => onScoreChange(criterion.key, event.currentTarget.value)}
               />
               {ieltsGradingMode && (
                 <p className="text-xs text-muted-foreground">Use IELTS bands from 0 to 9 in 0.5 increments.</p>
               )}
             </div>
           ))
-        ) : (
+        )}
+        {(!rubricDrivenMode || gradeCriteria[0]?.savedRowIndex !== undefined) && (
           <FreeformGradePanel
+            repairingRows={rubricDrivenMode}
             scoreError={scoreError}
             assignment={assignment}
             onRawScoreChange={onRawScoreChange}
@@ -239,12 +265,13 @@ function RubricPanel({
 }
 
 function FreeformGradePanel({
+  repairingRows,
   scoreError,
   assignment,
   onRawScoreChange,
   rawScoreInput,
   rubricIds,
-}: Pick<TeacherGradePanelsProps, 'scoreError' | 'assignment' | 'onRawScoreChange' | 'rawScoreInput' | 'rubricIds'>) {
+}: Pick<TeacherGradePanelsProps, 'scoreError' | 'assignment' | 'onRawScoreChange' | 'rawScoreInput' | 'rubricIds'> & { repairingRows: boolean }) {
   const fallbackMessage =
     rubricIds.length === 0
       ? 'No rubric is linked to this assignment. Freeform grading is enabled.'
@@ -254,7 +281,11 @@ function FreeformGradePanel({
 
   return (
     <div className="space-y-4 rounded-lg border p-4">
-      <p className="text-sm text-muted-foreground">{fallbackMessage}</p>
+      <p className="text-sm text-muted-foreground">
+        {repairingRows
+          ? 'Correcting saved rubric points keeps the posted grade. Edit the raw score separately to change it.'
+          : fallbackMessage}
+      </p>
       <div className="space-y-2">
         <Label htmlFor="grade-raw-score">Raw Score</Label>
         <Input
@@ -264,11 +295,14 @@ function FreeformGradePanel({
           type="number"
           min="0"
           max={assignment.maxScore}
+          step="0.01"
           value={rawScoreInput}
-          onChange={(event) => {
-            const nextValue = parseFloat(event.target.value);
-            onRawScoreChange(Number.isNaN(nextValue) ? 0 : nextValue);
+          // Native input fires for incomplete numbers even when the
+          // exposed value stays empty and React skips onChange.
+          onInput={(event) => {
+            if (event.currentTarget.validity.badInput) onRawScoreChange('');
           }}
+          onChange={(event) => onRawScoreChange(event.currentTarget.value)}
         />
         <p className="text-xs text-muted-foreground">Max assignment score: {assignment.maxScore}</p>
       </div>
@@ -320,18 +354,18 @@ function GradeSummaryPanel({
       <CardContent className="space-y-4">
         <div className="flex justify-between">
           <span className="text-muted-foreground">{ieltsGradingMode ? 'Average Band' : 'Raw Score'}</span>
-          <span className="font-medium">{rawScore}</span>
+          <span className="font-medium">{Number.isFinite(rawScore) ? rawScore : '—'}</span>
         </div>
-        {adjustments !== 0 && (
+        {Number.isFinite(adjustments) && adjustments !== 0 && (
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Existing adjustments</span>
+            <span className="text-muted-foreground">Adjustments</span>
             <span className="font-medium text-red-600">{adjustments}</span>
           </div>
         )}
         <div className="pt-4 border-t flex justify-between items-center">
           <span className="font-medium">Final Score</span>
           <span className="text-3xl font-medium">
-            {ieltsGradingMode ? `Band ${finalScore}` : `${finalScore}/${assignment.maxScore}`}
+            {!Number.isFinite(finalScore) ? '—' : ieltsGradingMode ? `Band ${finalScore}` : `${finalScore}/${assignment.maxScore}`}
           </span>
         </div>
         {!ieltsGradingMode && (
@@ -367,5 +401,35 @@ function SubmissionInfoPanel({ submission }: { submission: Submission }) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+export function StatusCard({
+  retry,
+  destructive = false,
+  message,
+  title,
+}: {
+  retry?: { label: string; run: () => void };
+  destructive?: boolean;
+  message: string;
+  title?: string;
+}) {
+  return (
+    <div className="p-4 sm:p-6 lg:p-8">
+      <Card>
+        <CardContent className="py-12 text-center">
+          {title && (
+            <p className={destructive ? 'text-destructive font-medium' : 'font-medium'}>{title}</p>
+          )}
+          <p className="text-sm text-muted-foreground mt-2">{message}</p>
+          {retry && (
+            <Button className="mt-4" variant="outline" onClick={() => retry.run()}>
+              {retry.label}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

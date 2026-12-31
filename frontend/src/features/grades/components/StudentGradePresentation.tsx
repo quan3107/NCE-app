@@ -55,14 +55,14 @@ export const scoreSummary = (grade: Grade) => {
 };
 
 export const rubricScoreLabel = (item: Grade['rubricBreakdown'][number]) =>
-  item.scale === 'ielts_band'
+  !Number.isFinite(item.points) ? 'Score unavailable' : item.scale === 'ielts_band'
     ? `${formatBandScore(item.points)} / ${formatBandScore(item.maxPoints)}`
     : item.maxPoints > 0
       ? `${item.points}/${item.maxPoints}`
       : `${item.points} points`;
 
 export const rubricProgressValue = (item: Grade['rubricBreakdown'][number]) =>
-  item.maxPoints > 0 ? (item.points / item.maxPoints) * 100 : 0;
+  Number.isFinite(item.points) && item.maxPoints > 0 ? (item.points / item.maxPoints) * 100 : 0;
 
 export const explanationText = (
   explanation: Record<string, unknown> | undefined,

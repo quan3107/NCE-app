@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@components/ui/textarea';
 import type { Course } from '@domain';
 import { useCreateAssignmentMutation } from '@features/assignments/api';
+import { parsePointInput } from './teacherGrade.logic';
 import type { GenericAssignmentType } from './GenericAssignmentTypeSelection';
 
 type TeacherGenericAssignmentCreatePageProps = {
@@ -72,7 +73,11 @@ export function TeacherGenericAssignmentCreatePage({
       return;
     }
 
-    const parsedScore = Number(maxScore);
+    const parsedScore = parsePointInput(maxScore);
+    if (maxScore && Number.isNaN(parsedScore)) {
+      reportError('score', 'Maximum score must have at most two decimal places.');
+      return;
+    }
     if (!Number.isFinite(parsedScore) || parsedScore <= 0 || parsedScore > 10_000) {
       reportError('score', 'Maximum score must be greater than 0 and no more than 10,000.');
       return;

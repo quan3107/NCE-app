@@ -7,6 +7,7 @@ import { Prisma, UserRole } from '../../prisma/index.js'
 
 import { prisma } from '../../prisma/client.js'
 import type { CourseManager } from '../courses/courses.types.js'
+import { semanticValuesEqual } from '../../utils/semanticValue.js'
 import { createHttpError, createNotFoundError } from '../../utils/httpError.js'
 import {
   AI_FEEDBACK_AUDIT_ACTIONS,
@@ -31,7 +32,7 @@ import { validateWritingRubrics } from './assignments.helpers.js'
 import { assignmentForStudent } from './assignments.student-content.js'
 import { collectionPage, collectionPageQuerySchema } from '../../utils/collectionPage.js'
 import { courseAssignmentAccessWhere } from '../courses/courses.shared.js'
-import { parseAssignmentConfigForType } from './ielts.schema.js'
+import { isIeltsAssignmentType, parseAssignmentConfigForType } from './ielts.schema.js'
 import { buildAssignmentUpdateData } from './assignments.update.js'
 
 function parseOptionalDate(
@@ -200,7 +201,11 @@ export async function createAssignment(
   params: unknown,
   payload: CreateAssignmentPayload,
   actor: CourseManager,
+  invalidMaximum = false,
 ) {
+  if (invalidMaximum && !isIeltsAssignmentType(payload.type)) {
+    throw createHttpError(400, 'Use at most two decimal places for the maximum score.')
+  }
   const { courseId } = courseScopedParamsSchema.parse(params)
   const dueAt = parseOptionalDate(payload.dueAt, 'dueAt')
   const publishedAt = parseOptionalDate(payload.publishedAt, 'publishedAt')
@@ -257,6 +262,7 @@ export async function updateAssignment(
   params: unknown,
   payload: UpdateAssignmentPayload,
   actor: CourseManager,
+  invalidMaximum = false,
 ) {
   const { assignmentId } = assignmentIdParamsSchema.parse(params)
   const { courseId } = courseScopedParamsSchema.parse(params)
@@ -282,7 +288,25 @@ export async function updateAssignment(
       throw createNotFoundError('Assignment', assignmentId)
     }
 
-    const updateData = await buildAssignmentUpdateData(existing, payload, courseId, {
+    // A full edit can echo a historical maximum that predates hundredths.
+    // Leave identical stored config untouched, including its original precision.
+    const targetType = payload.type ?? existing.type
+    const maximum = payload.assignmentConfig?.maxScore
+    const keepHistoricalConfig =
+      !isIeltsAssignmentType(existing.type) &&
+      !isIeltsAssignmentType(targetType) &&
+      typeof maximum === 'number' &&
+      maximum > 0 &&
+      maximum <= 10_000 &&
+      maximum !== Number(maximum.toFixed(2)) &&
+      semanticValuesEqual(payload.assignmentConfig, existing.assignmentConfig)
+    if (invalidMaximum && !isIeltsAssignmentType(targetType) && !keepHistoricalConfig) {
+      throw createHttpError(400, 'Use at most two decimal places for the maximum score.')
+    }
+    const changes = keepHistoricalConfig
+      ? { ...payload, assignmentConfig: undefined }
+      : payload
+    const updateData = await buildAssignmentUpdateData(existing, changes, courseId, {
       dueAt,
       publishedAt,
       latePolicy,

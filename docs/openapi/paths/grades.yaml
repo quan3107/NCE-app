@@ -53,7 +53,10 @@ SubmissionGrade:
       values from 0 to 9, and derives rawScore, finalScore, and band from the
       submitted criterion breakdown. The required expectedSubmissionVersion must
       identify the work the teacher reviewed; stale forms are rejected under the
-      submission lock without publishing a grade or feedback.
+      submission lock without publishing a grade or feedback. Supply
+      expectedGradeUpdatedAt when editing an existing grade to reject concurrent
+      changes. Conventional raw and final scores must be between zero and the
+      assignment maximum with at most two decimal places.
     parameters:
       - in: path
         name: submissionId
@@ -75,7 +78,7 @@ SubmissionGrade:
             schema:
               $ref: '../schemas/grades.yaml#/Grade'
       '409':
-        description: The submitted work was replaced; reload and review the current version
+        description: The submission, grade or assignment changed. Fetch and review the current version.
         content:
           application/json:
             schema:
