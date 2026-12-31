@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { summarize, renewal } from "./paced.mjs";
-import { dashboardReads } from "./mix.mjs";
+import { dashboardReads, action } from "./mix.mjs";
 import { TransientRead, request } from "./session.mjs";
 import { reconcile } from "./integrity.mjs";
 import { resources } from "./resources.mjs";
@@ -90,6 +90,48 @@ for (const mode of ["compare", "soak"])
     );
     assert.equal(report.run, before.run);
   });
+test("a peer submission and retryable notification failure together abort the dashboard", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) =>
+    url.endsWith("/notifications")
+      ? Response.json({}, { status: 503 })
+      : Response.json({
+          items: url.endsWith("/submissions/accessible")
+            ? [{ studentId: "peer" }]
+            : [],
+        }),
+  );
+  await assert.rejects(
+    action(
+      {
+        origin: "https://example.test",
+        user: { id: "owner", role: "student" },
+      },
+      0,
+      {},
+      [],
+    ),
+    /Peer submission/,
+  );
+});
+test("handle a transport reset while reading a successful GET", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.error(Object.assign(new Error(), { code: "ECONNRESET" }));
+          },
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+  );
+  await assert.rejects(
+    request({ origin: "https://example.test" }, "/courses"),
+    TransientRead,
+  );
+});
 test("each actor rotates four times in an hour with headroom for pacing", () => {
   const times = [];
   for (let i = 0; i < 50; i++) {
@@ -132,6 +174,7 @@ test("require contiguous samples around the entire matching run", () => {
   });
   for (const bad of [
     s.slice(2),
+    [...s.slice(0, 2), { ...s[2], total: 1 }, ...s.slice(3)],
     s.slice(0, 3),
     [s[0], s[4]],
     [s[0], { ...s[1], run: "other" }, ...s.slice(2)],
