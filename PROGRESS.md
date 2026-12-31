@@ -432,7 +432,7 @@ and
 
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
-- **2026-12-31 [Official grades](deploy/classroom/grades.md).** Confirmed 60/75 and 80% after #319. For #325 Chromium blocked incomplete, blank, negative, over-limit and over-precision scores without a grade request. Correction to 75 retained feedback and posted once. A stale correction returned 409. The form fetched the latest grade, required review and preserved the feedback draft. Confirmed band 7.5, linked rubric points, zero, unavailable, empty and failed list recovery. Physical phone verification remains open.
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** Confirmed 60/75 and 80% after #319. For #325 Chromium blocked incomplete, blank, negative, over-limit and over-precision scores without a grade request. Correction to 75 retained feedback and posted once. A stale correction returned 409. The form fetched the latest grade, required review and preserved the feedback draft. With the original rubric unavailable, repairing 8.123 to 8.12 preserved both scores at 60/75. Confirmed band 7.5, linked rubric points, zero, unavailable, empty and failed list recovery. Physical phone verification remains open.
 
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
 
