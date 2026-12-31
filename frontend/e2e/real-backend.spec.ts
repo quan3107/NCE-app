@@ -24,18 +24,14 @@ type AuthResponse = {
 const apiBaseURL = (
   process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1'
 ).replace(/\/$/, '');
-const apiURL = new URL(apiBaseURL);
-const usesLocalBackend = ['127.0.0.1', 'localhost', '::1'].includes(apiURL.hostname);
-
-function testCredential(name: string, localDefault: string): string {
-  const configured = process.env[name];
-  if (configured) {
-    return configured;
-  }
-  if (usesLocalBackend) {
-    return localDefault;
-  }
-  throw new Error(`${name} is required when Playwright targets a non-local backend.`);
+// Reject inherited hosted targets during collection, before health checks
+// or password requests. Never include the supplied URL in an error.
+const classroomOrigin = 'http://127.0.0.1:3010';
+const healthURL = 'http://127.0.0.1:4000/health';
+if (apiBaseURL !== 'http://127.0.0.1:4000/api/v1' ||
+    (process.env.PLAYWRIGHT_BASE_URL ?? classroomOrigin) !== classroomOrigin ||
+    (process.env.PLAYWRIGHT_BACKEND_HEALTH_URL ?? healthURL) !== healthURL) {
+  throw new Error('Classroom session checks require the isolated loopback servers.');
 }
 
 function testPassword(name: string): string {
@@ -49,21 +45,21 @@ function testPassword(name: string): string {
 const accounts = [
   {
     role: 'admin',
-    email: testCredential('PLAYWRIGHT_ADMIN_EMAIL', 'rosa.admin@ielts.local'),
+    email: process.env.PLAYWRIGHT_ADMIN_EMAIL || 'rosa.admin@ielts.local',
     passwordEnvironment: 'PLAYWRIGHT_ADMIN_PASSWORD',
     landingPath: '/admin/dashboard',
     restrictedRead: '/users',
   },
   {
     role: 'teacher',
-    email: testCredential('PLAYWRIGHT_TEACHER_EMAIL', 'sarah.tutor@ielts.local'),
+    email: process.env.PLAYWRIGHT_TEACHER_EMAIL || 'sarah.tutor@ielts.local',
     passwordEnvironment: 'PLAYWRIGHT_TEACHER_PASSWORD',
     landingPath: '/teacher/dashboard',
     restrictedRead: '/me/notification-preferences',
   },
   {
     role: 'student',
-    email: testCredential('PLAYWRIGHT_STUDENT_EMAIL', 'amelia.chan@ielts.local'),
+    email: process.env.PLAYWRIGHT_STUDENT_EMAIL || 'amelia.chan@ielts.local',
     passwordEnvironment: 'PLAYWRIGHT_STUDENT_PASSWORD',
     landingPath: '/student/dashboard',
     restrictedRead: '/assignments/pending-count',
@@ -78,12 +74,8 @@ const accounts = [
 
 const checkBothOrders = process.env.PLAYWRIGHT_CLASSROOM_HOME === 'true';
 test.beforeAll(async ({ request, baseURL }) => {
-  if (checkBothOrders) {
-    expect(baseURL).toBe('http://127.0.0.1:3010');
-    expect(apiBaseURL).toBe('http://127.0.0.1:4000/api/v1');
-  }
-  const healthURL = new URL('/health', apiURL.origin);
-  const response = await request.get(healthURL.toString(), { timeout: 5_000 });
+  expect(baseURL === classroomOrigin).toBe(true);
+  const response = await request.get(healthURL, { timeout: 5_000 });
   expect(response.ok(), `Backend health check failed at ${healthURL}`).toBeTruthy();
 });
 
