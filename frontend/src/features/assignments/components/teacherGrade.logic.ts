@@ -270,21 +270,22 @@ export function adjustmentCorrection(
   raw: number,
 ) {
   const rows = grade?.adjustmentRows ?? [];
-  const outsideRange = [draftRaw, raw].some((score) => {
-    const adjusted = addPoints(score, grade?.adjustments ?? 0);
-    return score >= 0 && score <= maximum && (adjusted < 0 || adjusted > maximum);
-  });
-  const impossibleTotal = outsideRange || Math.abs(grade?.adjustments ?? 0) > maximum;
-  const fields = rows.flatMap(({ reason, delta }, index) => {
-    if (!impossibleTotal && edits[index] === undefined && precise(delta) && Math.abs(delta) <= maximum) return [];
-    return [{ index, reason, value: edits[index] ?? String(delta) }];
-  });
-  if (!fields.length) return { fields, total: grade?.adjustments ?? 0 };
   const corrected = rows.map(({ reason, delta }, index) => ({
     reason,
     delta: edits[index] === undefined ? delta : parsePointInput(edits[index]),
   }));
-  const total = corrected.reduce((sum, row) => addPoints(sum, row.delta), 0);
+  const total = rows.length
+    ? corrected.reduce((sum, row) => addPoints(sum, row.delta), 0)
+    : grade?.adjustments ?? 0;
+  const outsideRange = [draftRaw, raw].some((score) => {
+    const adjusted = addPoints(score, total);
+    return score >= 0 && score <= maximum && (adjusted < 0 || adjusted > maximum);
+  });
+  const impossibleTotal = outsideRange || Math.abs(total) > maximum;
+  const fields = rows.flatMap(({ reason, delta }, index) => {
+    if (!impossibleTotal && edits[index] === undefined && precise(delta) && Math.abs(delta) <= maximum) return [];
+    return [{ index, reason, value: edits[index] ?? String(delta) }];
+  });
   const invalid = corrected.some(({ delta }) => !precise(delta) || Math.abs(delta) > maximum);
   return {
     fields, total, invalid,
