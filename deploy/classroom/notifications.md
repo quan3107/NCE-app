@@ -30,6 +30,13 @@ throughout. Before each case check eligibility, pending queues,
 healthy minute schedules and budget for intended sends, retries
 and incidental notices. Keep enrollment fixed and clocks unchanged.
 
+Repeat and record all list, detail and link checks on both a desktop
+browser and a physical phone for each case, using the same events.
+Compare the refreshed announcement and notification lists, then
+open the in-app and email links in the intended learner session.
+Check for clipped content, navigation failures and lost session state.
+Device checks must not publish another announcement or assignment.
+
 ### Draft checkpoint for both cases
 
 At each publication step save one new teacher draft. Compare separate
