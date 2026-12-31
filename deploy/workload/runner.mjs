@@ -81,31 +81,47 @@ async function main() {
   const writes = [];
   for (const vu of actors) await login(vu);
   await isolation(actors);
-  if (mode === "burst") {
-    const { burst } = await import("./burst.mjs");
-    files = await burst({
-      actors,
-      writes,
-      run,
-      save,
-      origin: storage,
-      fixture,
-      bucket: env.X07_STORAGE_BUCKET,
-      deadline,
-    });
-  } else if (mode === "shared") {
-    const { shared } = await import("./shared.mjs");
-    await shared({ actors, run, save });
-  } else if (mode !== "session") {
-    const { paced } = await import("./paced.mjs");
-    await paced({ actors, fixture, writes, mode, run, save });
-  } else
-    for (const vu of [actors[0], actors[48]]) {
-      await rotate(vu);
-      identity(vu, (await request(vu, "/me")).profile);
-      await rotate(vu);
-    }
-  await isolation(actors);
+  const fileReceipts = [];
+  try {
+    if (mode === "burst") {
+      const { burst } = await import("./burst.mjs");
+      files = await burst({
+        fileReceipts,
+        actors,
+        writes,
+        run,
+        save,
+        origin: storage,
+        fixture,
+        bucket: env.X07_STORAGE_BUCKET,
+        deadline,
+      });
+    } else if (mode === "shared") {
+      const { shared } = await import("./shared.mjs");
+      await shared({ actors, run, save });
+    } else if (mode !== "session") {
+      const { paced } = await import("./paced.mjs");
+      await paced({ actors, fixture, writes, mode, run, save });
+    } else
+      for (const vu of [actors[0], actors[48]]) {
+        await rotate(vu);
+        identity(vu, (await request(vu, "/me")).profile);
+        await rotate(vu);
+      }
+    await isolation(actors);
+  } catch (e) {
+    if (mode === "burst")
+      save("partial", {
+        run,
+        mode,
+        complete: false,
+        isolation: false,
+        acknowledged: writes.length,
+        writes,
+        files: fileReceipts.sort((a, b) => a.id.localeCompare(b.id)),
+      });
+    throw e;
+  }
   save("receipts", {
     run,
     mode,
