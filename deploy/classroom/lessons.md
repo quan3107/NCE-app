@@ -1,0 +1,61 @@
+<!-- deploy/classroom/lessons.md records local coverage and keeps hosted acceptance separate. -->
+# Verify protected lessons
+
+Use [NCE-06 and NCE-08](../../docs/e2e-user-stories.md#nce-06--use-every-nce-exercise-control-and-protected-media).
+Check playback and persisted progress independently.
+
+## Disposable local run
+
+Use the [CI browser job](../../.github/workflows/ci.yml) with locked
+dependencies, Chromium, synthetic settings, fresh keys and new loopback
+PostgreSQL 17. Confirm the isolated target before migration or seeding.
+Include the NCE content seed, compiled API and demo test password. Set
+`PLAYWRIGHT_EVIDENCE_DIR` to a private temporary directory. Unset the
+owner URL and any custom origin, credential or base URL overrides. Keep
+workers paused and external networking disabled. From `frontend/` run
+
+```bash
+CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true PLAYWRIGHT_BACKEND_COMMAND='npm start' \
+  PLAYWRIGHT_CLASSROOM_LESSON=true npm run e2e -- real-backend-nce-protected-audio.spec.ts --workers=1 --retries=0 --reporter=list
+npm run test:components -- tests/nceLearning.component.test.tsx
+```
+
+This one-shot path changes enrollment and progress. Use a fresh seed
+for every run and discard the database and captures afterwards.
+[Chromium](../../frontend/e2e/real-backend-nce-protected-audio.spec.ts)
+played and refreshed course audio. Early completion failed. All five
+attempts submitted, the completed state survived reload, and Next lesson
+opened the second lesson. The unrelated student could neither read the
+path nor complete the lesson. Component checks also cover multi-blank
+inputs. These results cannot prove audible output or device compatibility.
+
+## Hosted verification pending
+
+Require permission for the gated release and writes, controlled recipients,
+budget checks and the [private rehearsal class](../database/fixtures.md).
+Use the actual lesson order in Practice listening. The peer must stay
+outside this course. Do not install demo material on the host.
+
+1. Follow the [protected audio checks](../database/fixtures.md#check-protected-playback).
+   On desktop and a physical phone play, seek and refresh the location.
+   Require advancing time and audible output for both approved files.
+   Test expired and unavailable media, recovery and anonymous and peer
+   denial. Never retain a signed URL. Confirm the learner payload omits
+   keys, teacher notes and private transcripts.
+2. Before submitting, require blocked completion and disabled blank
+   attempts. Exercise matching, choices, keyed multi-blank responses
+   and free text. Where absent, require separate approved classroom
+   examples or mark that control blocked. Save, reload and compare by
+   stable exercise ID. Submit each required attempt once. Distinguish
+   pending review from an official score.
+3. Mark the first lesson complete. Compare its course, learner and
+   lesson with a fresh authorized `GET /api/v1/courses/{courseId}/nce-path`
+   and the corresponding progress record. Require a completion time.
+   Verify the peer cannot read the path or post completion. Confirm
+   unrelated progress is unchanged. Reload the path, reopen the lesson
+   and use Next lesson. Verify the destination and its own status.
+   Resume on the phone and check the same progress and touch controls.
+
+Stop on exposure or inconsistency. Record UTC, release, role, OS and
+browser, counts, status codes, comparison results, sanitized defect
+steps and retest outcomes. Exclude IDs, media, answers, tokens and traces.
