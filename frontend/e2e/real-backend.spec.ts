@@ -4,7 +4,7 @@
  * Why: The default E2E command must exercise and depend on a live backend.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -80,7 +80,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 // Remember a transient render even if a later redirect replaces the DOM.
-async function watchWorkspace(page: Page, { email, role }: AuthResponse['user']) {
+async function watchWorkspace(page: Page, { email, role, fullName }: AuthResponse['user']) {
   // Keep the evidence outside the document across full-page redirects.
   const unexpected: string[] = [];
   await page.exposeFunction('reportForeignView', (view: string) => {
@@ -96,10 +96,13 @@ async function watchWorkspace(page: Page, { email, role }: AuthResponse['user'])
     // Check both DOM commits and visible frames. A property-only input
     // update need not trigger a mutation or last until /me returns.
     function checkIdentity() {
-      for (const field of ['email', 'role'] as const) {
+      for (const field of ['email', 'role', 'name'] as const) {
         const input = document.querySelector<HTMLInputElement>('#profile-' + field);
         if (input && input.value !== expected[field]) report('unexpected profile ' + field);
       }
+      const account = document.querySelector('header button:has([data-slot="avatar"]) > div');
+      if (account && (account.firstElementChild?.textContent !== expected.name ||
+          account.lastElementChild?.textContent !== expected.role)) report('unexpected header identity');
     }
     function onFrame() {
       checkIdentity();
@@ -120,7 +123,7 @@ async function watchWorkspace(page: Page, { email, role }: AuthResponse['user'])
     }).observe(document, {
       childList: true, subtree: true, characterData: true, attributeFilter: ['value'],
     });
-  }, { email, role });
+  }, { email, role, name: fullName });
   return unexpected;
 }
 
@@ -132,6 +135,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
   try {
     const unexpected = await watchWorkspace(tab, user);
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
+      const profileRequests: Request[] = [];
       const delays = [refresh, me].map((url) => {
         let resume!: () => void;
         const pending = new Promise<void>((resolve) => { resume = resolve; });
@@ -140,6 +144,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
       try {
         for (const { url, pending } of delays) {
           await tab.route(url, async (route) => {
+            if (url === me) profileRequests.push(route.request());
             await pending;
             await route.continue();
           }, { times: url === refresh ? 1 : undefined });
@@ -164,19 +169,34 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
                 user.role + ' profile appeared while /me was pending.' });
               await expect(tab.locator('#profile-email')).toHaveValue(user.email);
               await expect(tab.locator('#profile-role')).toHaveValue(user.role);
+              await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
             } else {
               await expect(loading).toBeVisible();
             }
           }
-          const response = tab.waitForResponse(delay.url);
+          const response = delay.url === refresh ? tab.waitForResponse(refresh) : undefined;
           delay.resume();
-          const result = await response;
-          expect(result.status()).toBe(200);
-          const body = await result.json();
-          expect(delay.url === me ? body.profile : body.user).toMatchObject({
-            id: user.id, email: user.email, role: user.role,
+          if (response) {
+            const result = await response;
+            expect(result.status()).toBe(200);
+            expect((await result.json()).user).toMatchObject(user);
+          }
+        }
+        // Navigation and the editor may fetch independently. A successful
+        // navigation request alone cannot prove the editor received /me.
+        await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeEnabled();
+        expect(profileRequests.length).toBeGreaterThan(0);
+        for (const request of profileRequests) {
+          const response = await request.response();
+          expect(response?.status()).toBe(200);
+          expect((await response!.json()).profile).toMatchObject({
+            id: user.id, email: user.email, role: user.role, fullName: user.fullName,
           });
         }
+        const identity = tab.locator('header button:has([data-slot="avatar"]) > div');
+        await expect(identity.getByText(user.fullName, { exact: true })).toBeVisible();
+        await expect(identity.getByText(user.role, { exact: true })).toBeVisible();
+        await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
         await expect(tab.locator('#profile-email')).toHaveValue(user.email);
         await expect(tab.locator('#profile-role')).toHaveValue(user.role);
         await expect(tab).toHaveURL(path);
