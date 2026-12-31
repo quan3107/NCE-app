@@ -26,14 +26,18 @@ inventory from an isolated restore. Stop if any required version is missing.
    protected tree. Copy **all** of `NCE_ASSET_ROOT/.` to `$stage/assets`,
    including hidden files. Reject symlinks and special files. Compare
    the sorted relative paths and SHA-256 of every file independently
-   against the frozen source. Keep both inventories private.
+   against the frozen source, including empty regular files such as
+   `.keep`. Require nonempty bytes for every referenced recording.
+   Keep both inventories private.
 3. For each accepted row validate the approved bucket, UUID, owner and
    exact `uploads/<owner>/<id>/<filename>` key before retrieval. Use an
    authorized read-only object client to fetch that exact version privately
    to `$stage/objects/<id>`. Use only a validated UUID as a filename.
    Require the recorded MIME type, length and SHA-256. Never infer accepted
    keys from a bucket listing. Stop on an unsupported legacy row, missing
-   file, duplicate, empty inventory or inconsistent metadata.
+   file, duplicate or inconsistent metadata. A verified zero-row export
+   uses `[]` and an empty objects directory. The loss drill separately
+   requires a published recording and at least one accepted object.
 4. Set absolute private paths, export the independent Restic configuration
    and set `bucket` to the approved source name. Run from the release root.
    The comparator checks all staged files, not the completeness of an
@@ -98,13 +102,50 @@ test sessions, keep credentials quarantined and observe the signed-link
 expiry gate. Account for reads, writes, storage and retention before
 approving any provider check.
 
+## Offline playback test
+
+Use only the disposable synthetic class in a separate isolated test
+database with a published listening assignment and one accepted audio
+object. Keep all external networking disabled. Do not use live R2
+settings. The [Vitest fixture](../../backend/tests/modules/files/restoredPlayback.test.ts)
+replaces the storage configuration only within the test process. The SDK
+signs against the test's ephemeral HTTP listener on 127.0.0.1. It serves
+the recovered object only for the exact authorized URL. The test rejects
+other origins and disables redirects before fetching.
+
+1. Before signing anything, change only the basename to a different valid
+   key inside a rollback-only transaction. Export those rows, run the
+   comparator on the readback tree and require a different digest. Roll
+   back and confirm exact original rows. Now follow the bucket procedure
+   above with `restored-offline` and the unchanged original key.
+2. Inside the offline test environment place a read-only copy of
+   `assets/`, `objects/` and the target `files.json` in `/media`. Export
+   the target rows again, compare them to this JSON, and require the
+   original digest with `node deploy/recovery/media.mjs /media restored-offline`.
+   Stop before requesting any URL on mismatch. Keep writers excluded.
+3. Supply `/media/course` with the listening course UUID and a private
+   `/media/logins.json` containing only `student` and `peer` from the
+   [synthetic fixture](../database/fixtures.md). Use disposable credentials
+   and no external identities. Point the test runtime and job URLs at
+   their restricted roles on the same isolated PostgreSQL loopback.
+4. From `backend` with test dependencies and generated client present run
+   the following. Require an executed passing test, not a skip. Keep
+   diagnostics private and discard this test copy after verification.
+
+```bash
+NCE_PLAYBACK_DRILL=true NCE_WORKERS_PAUSED=true NCE_ASSET_ROOT=/media/assets \
+  node_modules/.bin/vitest run tests/modules/files/restoredPlayback.test.ts
+```
+
 ## Local results
 
 Run `node --test deploy/recovery/media.test.mjs` for loss, corruption,
 symlink and bucket controls. On 2026-12-31 the offline drill restored a
 missing dictation asset and listening object from a separate encrypted
 Restic archive. Both recovered Ogg files decoded with FFmpeg. Against
-restored PostgreSQL the API returned matching bytes through the signed
+restored PostgreSQL a wrong basename changed the digest before signing.
+After switching to the approved replacement bucket with the original key,
+the API returned matching bytes through the signed
 lesson route and an SDK-signed loopback object URL. The local endpoint
 served only the expected URL. Peer and anonymous checks passed. This
 does not verify provider signatures, browser playback, physical backup
