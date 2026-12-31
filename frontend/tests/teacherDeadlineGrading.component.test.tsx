@@ -23,13 +23,15 @@ const state = vi.hoisted(() => ({
     courseId: 'c',
     title: 'Text',
     type: 'text',
-    assignmentConfig: null,
+    assignmentConfig: null as null | { rubricId: string },
+    maxScore: 100,
   },
   submission: {
     id: 's',
     assignmentId: 'a',
     studentName: 'Student',
     status: 'late',
+    submittedAt: new Date('2026-01-01T00:00:00Z'),
     version: 1,
   },
 }));
@@ -55,7 +57,12 @@ vi.mock('@features/ai-feedback/api', () => ({
   useFinalizeWritingFeedbackMutation: () => ({}),
 }));
 vi.mock('@features/rubrics/api', () => ({
-  useCourseRubricsQuery: () => ({ data: [] }),
+  useCourseRubricsQuery: () => ({
+    data: [{ id: 'r', criteria: [
+      { criterion: 'Evidence', levels: [{ points: 10 }] },
+      { criterion: 'Organization', levels: [{ points: 10 }] },
+    ] }],
+  }),
 }));
 vi.mock('@store/authStore', () => ({
   useAuthStore: () => ({ currentUser: { id: 'teacher', role: 'teacher' } }),
@@ -64,37 +71,28 @@ vi.mock('@lib/router', () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
 vi.mock('../src/features/assignments/components/AiFeedbackReviewPanel', () => ({
   AiFeedbackReviewPanel: () => null,
 }));
-vi.mock('../src/features/assignments/components/TeacherGradePanels', () => ({
-  TeacherGradePanels: (p: {
-    onRawScoreChange: (value: number) => void;
-    onPostGrade: () => void;
-  }) => (
-    <>
-      <button onClick={() => p.onRawScoreChange(80)}>Score 80</button>
-      <button onClick={p.onPostGrade}>Post grade</button>
-    </>
-  ),
-}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   state.existingGrade = null;
+  state.assignment.maxScore = 100;
+  state.assignment.assignmentConfig = null;
   state.submission = { ...state.submission, version: 1 };
 });
 test('late work retains its earned score when the teacher posts a grade', async () => {
   render(<TeacherGradeFormPage submissionId="s" />);
-  fireEvent.click(screen.getByText('Score 80'));
-  fireEvent.click(screen.getByText('Post grade'));
+  enter('Raw Score', '80');
+  post();
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   expect(state.save.mock.calls[0][0].payload.finalScore).toBe(80);
 });
 
 test('a refetch cannot advance the version attached to existing feedback', async () => {
   const view = render(<TeacherGradeFormPage submissionId="s" />);
-  fireEvent.click(screen.getByText('Score 80'));
+  enter('Raw Score', '80');
   state.submission = { ...state.submission, version: 2 };
   view.rerender(<TeacherGradeFormPage submissionId="s" />);
-  fireEvent.click(screen.getByText('Post grade'));
+  post();
   await waitFor(() =>
     expect(state.save).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -117,11 +115,85 @@ test('editing an existing grade preserves its historical adjustment without rela
     feedback: 'Historical feedback',
   };
   render(<TeacherGradeFormPage submissionId="s" />);
-  fireEvent.click(screen.getByText('Post grade'));
+  post();
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
     rawScore: 80,
     finalScore: 75,
   });
   expect(state.save.mock.calls[0][0].payload.adjustments).toBeUndefined();
+});
+
+function post() {
+  fireEvent.click(screen.getByRole('button', { name: /^(Post|Update) Grade$/ }));
+}
+
+function enter(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+test.each(['0', '0.29', '9999.99', '10000'])('posts explicit %s points', async (value) => {
+  state.assignment.maxScore = 10000;
+  render(<TeacherGradeFormPage submissionId="s" />);
+  enter('Raw Score', value);
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({
+    rawScore: Number(value), finalScore: Number(value),
+  });
+});
+
+test('blocks invalid scores and keeps feedback through correction', async () => {
+  state.assignment.maxScore = 75;
+  render(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
+  for (const value of ['', '-1', '76', '0.001', '1e']) {
+    enter('Raw Score', value);
+    post();
+    expect(screen.getByLabelText('Raw Score').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(state.save).not.toHaveBeenCalled();
+  }
+  enter('Raw Score', '75');
+  expect(screen.queryByRole('alert')).toBeNull();
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({
+    rawScore: 75, finalScore: 75, feedbackMd: 'Keep this',
+  });
+});
+
+test.each([-5, 5])('blocks out-of-range adjusted scores (%s)', (adjustments) => {
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 50, finalScore: 50 + adjustments,
+    adjustments, feedback: 'Retain this',
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  enter('Raw Score', adjustments < 0 ? '1' : '99');
+  post();
+  expect(screen.getByRole('alert').textContent).toMatch(/between 0 and 100/);
+  expect(state.save).not.toHaveBeenCalled();
+});
+
+test('checks rubric inputs and their sum without floating point drift', async () => {
+  state.assignment.assignmentConfig = { rubricId: 'r' };
+  state.assignment.maxScore = 15;
+  render(<TeacherGradeFormPage submissionId="s" />);
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  enter('Organization', '1');
+  for (const value of ['11', '-1', '0.001', '']) {
+    enter('Evidence', value);
+    post();
+    expect(state.save).not.toHaveBeenCalled();
+  }
+  enter('Organization', '10');
+  enter('Evidence', '6');
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  enter('Evidence', '0.1');
+  enter('Organization', '0.2');
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({ rawScore: 0.3, finalScore: 0.3 });
 });
