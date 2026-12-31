@@ -145,7 +145,7 @@ describe('notifications.service', () => {
     expectNoRecoveryMetadata(result as Record<string, unknown>)
   })
 
-  it('resets retry metadata for admin resend', async () => {
+  it('resets retry metadata and records immediate eligibility on admin resend', async () => {
     prisma.notification.findFirst.mockResolvedValueOnce({
       id: '7f6c9f72-1e95-4f36-8f06-0f0a9ed0b1c2',
       status: 'dead_letter',
@@ -158,13 +158,15 @@ describe('notifications.service', () => {
       attemptCount: 0,
       failureReason: null,
       deadLetteredAt: null,
-      nextAttemptAt: null,
+      nextAttemptAt: new Date(),
       lastAttemptAt: null,
     })
 
+    const before = Date.now()
     const result = await resendNotification({
       notificationId: '7f6c9f72-1e95-4f36-8f06-0f0a9ed0b1c2',
     })
+    const after = Date.now()
 
     expect(prisma.notification.findFirst).toHaveBeenCalledWith({
       where: {
@@ -183,12 +185,16 @@ describe('notifications.service', () => {
         deadLetteredAt: null,
         failureReason: null,
         lastAttemptAt: null,
-        nextAttemptAt: null,
+        nextAttemptAt: expect.any(Date),
         readAt: null,
         sentAt: null,
         status: 'queued',
       },
     })
+    const eligibility =
+      prisma.notification.updateMany.mock.calls[0]![0].data.nextAttemptAt
+    expect(Number(eligibility)).toBeGreaterThanOrEqual(before)
+    expect(Number(eligibility)).toBeLessThanOrEqual(after)
     expect(prisma.notification.update).not.toHaveBeenCalled()
     expect(result.status).toBe('queued')
   })
