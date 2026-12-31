@@ -73,6 +73,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     () => getAssignmentRubricIds(assignment?.assignmentConfig ?? null),
     [assignment?.assignmentConfig],
   );
+  const waitingForRubric = rubricIds.length > 0 && rubricsQuery.isLoading;
   const selectedRubric = useMemo(() => {
     if (rubricIds.length !== 1) {
       return null;
@@ -107,7 +108,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     if (!submission || !assignment) {
       return;
     }
-    if (gradeQueryIsSettling || gradesQuery.error) {
+    if (gradeQueryIsSettling || gradesQuery.error || waitingForRubric) {
       return;
     }
 
@@ -143,6 +144,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     assignment,
     existingGrade,
     gradeQueryIsSettling,
+    waitingForRubric,
     gradeCriteria,
     gradeCriteriaKey,
     gradesQuery.error,
@@ -164,7 +166,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     return <StatusCard title="Unable to load the submission." message={error.message} destructive />;
   }
 
-  if (gradeQueryIsSettling) {
+  if (gradeQueryIsSettling || waitingForRubric) {
     return <StatusCard message="Loading grade..." />;
   }
 
@@ -204,11 +206,13 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     parseScore(rawScoreInput),
     ieltsGradingMode ? 'ieltsBand' : 'sum',
   );
-  const correction = adjustmentCorrection(conventional ? existingGrade : null, assignment.maxScore, adjustmentEdits);
+  const correction = adjustmentCorrection(
+    conventional ? existingGrade : null, assignment.maxScore, adjustmentEdits, rawScore,
+  );
   const adjustments = ieltsGradingMode ? 0 : conventional ? correction.total : existingGrade?.adjustments ?? 0;
   // A feedback edit must not invent missing scores or recalculate an
   // existing final score from a partial or historical rubric.
-  const feedbackOnly = (conventional || ieltsGradingMode) && existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
+  const feedbackOnly = existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
   const finalScore = conventional ? addPoints(rawScore, adjustments) : rawScore + adjustments;
   const pointsError = conventional
     ? pointError(rawScore, finalScore, assignment.maxScore, gradeCriteria, scores)
