@@ -8,7 +8,7 @@ Keep the two actors in independent browser contexts.
 ## Local reproduction and retest
 
 Use only the [disposable CI browser setup](../../.github/workflows/ci.yml)
-on isolated loopback with a new demo database, no provider credentials,
+in a network namespace with only loopback, a new demo database, no provider credentials,
 paused workers and private temporary output and evidence directories.
 Check all database targets first. From `frontend/` with the CI test
 environment, compiled backend, test password and no owner URL, run
@@ -16,6 +16,10 @@ the explicit grading check. Export both CI database URLs for the
 respective runtime and job roles on `127.0.0.1:5432/nce_test` and
 use default loopback ports and no dotenv files. Without the opt-in
 the generic test omits grading. Keep all storage settings unset.
+The API binds all interfaces. Confirm no non-loopback interfaces,
+forwarded HTTP ports or external routes before running. The startup
+guard checks interfaces and both browser contexts restrict requests
+to the local app and API, with an empty local font stylesheet.
 Grading mode exits before file selection. Set `PLAYWRIGHT_EVIDENCE_DIR`
 to a new private temporary directory before running.
 
