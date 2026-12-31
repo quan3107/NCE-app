@@ -59,6 +59,8 @@ and
 
 - **2026-12-30 rollback inventory** Verified [release retention](deploy/release/retention.md) against missing, mismatched and damaged synthetic archives. Provider retention remains open.
 
+- **2026-12-31 Node 20 shutdown coverage.** The [signal](backend/tests/server.test.ts) and worker drain tests now use a [portable promise helper](backend/tests/setup/deferred.ts) on both Node 20 and 24. Runtime behavior is unchanged.
+
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
 
 - **2026-12-30 release failures** Exercised [two isolated failure cases](deploy/rollback/failures.md) with the built API, Prisma owner image and PostgreSQL 17. Require failed IELTS startup and a failed migration ledger entry, pending state and no resume or reopen. Hosted evidence remains open.
