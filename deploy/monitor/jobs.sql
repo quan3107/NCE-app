@@ -29,12 +29,12 @@ WITH required(name, cron, since) AS (
   UNION ALL
   SELECT CASE WHEN status IN ('queued','sending') THEN 'notification-stalled'
               ELSE 'notification-failed' END,
-         concat_ws('/',id,status,"updatedAt")
+         concat_ws('/',id,status,last_attempt_at,next_attempt_at,dead_lettered_at,attempt_count)
     FROM public.notifications WHERE "deletedAt" IS NULL AND (
       status IN ('failed','dead_letter','delivery_unknown') OR
       (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=now()-interval '15 minutes')) OR
       -- A manual resend reuses the row and clears next_attempt_at.
-      (status='queued' AND greatest(next_attempt_at,"updatedAt")<=now()-interval '5 minutes'))
+      (status='queued' AND coalesce(next_attempt_at,"updatedAt")<=now()-interval '5 minutes'))
   UNION ALL
   SELECT CASE WHEN status='failed' AND next_retry_at IS NULL THEN 'ai-failed'
               ELSE 'ai-stalled' END, concat_ws('/',source,id,status,updated_at)
