@@ -343,6 +343,21 @@ export const calculateRawScore = (
       : gradeCriteria.reduce((sum, criterion) => addPoints(sum, scores[criterion.key]), 0)
     : rawScoreInput;
 
+// Carry a mark only if the label identifies a single source and target.
+export function uniqueRubricValues<T>(
+  rows: { label: string; value: T }[],
+  criteria: GradeCriterion[],
+) {
+  const labels = criteria.map((row) => normalizeLegacyGradeCriterion(row.label));
+  const values = new Map<string, T | undefined>();
+  for (const row of rows) {
+    const name = normalizeLegacyGradeCriterion(row.label);
+    if (labels.indexOf(name) !== labels.lastIndexOf(name)) continue;
+    values.set(name, values.has(name) ? undefined : row.value);
+  }
+  return (label: string) => values.get(normalizeLegacyGradeCriterion(label));
+}
+
 export type ExistingGradeFormState = {
   scores: Record<string, number>;
   rawScoreInput: number | null;
@@ -378,17 +393,10 @@ export const getExistingGradeFormState = (
   const breakdownByExactCriterion = new Map(
     existingGrade.rubricBreakdown.map((item) => [item.criteria, item.points]),
   );
-  // Conventional labels can change punctuation or case. Keep task
-  // prefixes and require a unique match on each side of the rename.
-  const normalizedPoints = new Map<string, number | undefined>();
-  if (!ieltsGradingMode) {
-    const labels = gradeCriteria.map((row) => normalizeLegacyGradeCriterion(row.label));
-    for (const row of existingGrade.rubricBreakdown) {
-      const name = normalizeLegacyGradeCriterion(row.criteria);
-      if (labels.indexOf(name) !== labels.lastIndexOf(name)) continue;
-      normalizedPoints.set(name, normalizedPoints.has(name) ? undefined : row.points);
-    }
-  }
+  const conventionalPoints = uniqueRubricValues(
+    existingGrade.rubricBreakdown.map((row) => ({ label: row.criteria, value: row.points })),
+    gradeCriteria,
+  );
   const breakdownByLegacyCriterion = new Map<string, number>();
   // Single-task writing and speaking have historical aliases too.
   const legacyRows = ieltsGradingMode ? existingGrade.rubricBreakdown : [];
@@ -410,11 +418,14 @@ export const getExistingGradeFormState = (
       if (criterion.savedRowIndex !== undefined) {
         return [[criterion.key, existingGrade.rubricBreakdown[criterion.savedRowIndex].points]];
       }
+      if (!ieltsGradingMode) {
+        const points = conventionalPoints(criterion.label);
+        return points === undefined ? [] : [[criterion.key, points]];
+      }
       const criterionName = criterion.payloadCriterion ?? criterion.label;
       const persistedScore =
         breakdownByExactCriterion.get(criterionName) ??
         breakdownByExactCriterion.get(criterion.label) ??
-        normalizedPoints.get(normalizeLegacyGradeCriterion(criterion.label)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterion.label)) ??
         // A four-row writing grade applies to both tasks. A task-scoped
