@@ -41,7 +41,7 @@ Count requests and activities by start in the half-open measurement
 window, waiting for completion. Report nearest-rank milliseconds, ordinary
 unexpected requests divided by ordinary requests, draft saves separately
 and as a subset of ordinary API, and rotations separately. Only missing
-grades on known ungraded work expect 404. Read timeouts before headers, connection resets and JSON HTTP
+grades on known ungraded work expect 404. Read timeouts, connection resets and JSON HTTP
 408/500/502/503/504 reads count as errors. Repeat failed read activities
 after a normal pause. Exclude failed activities from participation.
 A challenge, denial, failed write, authentication or integrity error stops the run.
