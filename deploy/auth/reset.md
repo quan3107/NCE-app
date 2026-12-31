@@ -36,8 +36,10 @@ history sync, traces, screenshots or request logging.
 
 1. Obtain explicit approval for an additional operator-controlled
    mailbox with no account. Confirm absence by approved read-only
-   inspection and check recipient restrictions without widening them.
-   If the control cannot run safely, mark it blocked. From a signed-out
+   inspection. Verify both exact addresses pass the effective
+   recipient policy under existing approval before making requests.
+   If either would be blocked or cannot be verified, mark the control
+   blocked. Do not widen the allowlist. From a signed-out
    profile request recovery once for that address. Require generic 200,
    zero provider events and no mail in that inbox. Reconcile again at
    the end of the approved observation window. Stop on an unexpected
