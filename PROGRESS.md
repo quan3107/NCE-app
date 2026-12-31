@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 termination signals** Both SIGINT and SIGTERM passed [shutdown sequencing](backend/tests/server.test.ts) with HTTP, job drain and Prisma completion held separately. The existing pg-boss drain checks also passed. Hosted checks remain open.
+
 - **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
 
 - **2026-12-30 HTTPS sessions** Verified [password session rotation and logout](deploy/auth/sessions.md) with local TLS and disposable PostgreSQL. Gated browser acceptance remains open.
