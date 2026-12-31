@@ -10,6 +10,7 @@ import { Card, CardContent } from '@components/ui/card';
 import { PageHeader } from '@components/common/PageHeader';
 import { Button } from '@components/ui/button';
 import { useRouter } from '@lib/router';
+import { isIeltsAssignmentType } from '@lib/ielts';
 import { toast } from 'sonner@2.0.3';
 import { markSubmissionAsGraded } from '@features/assignments/api';
 import { useStaffSubmission } from '../staff-api';
@@ -24,11 +25,13 @@ import { useAuthStore } from '@store/authStore';
 import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision } from './AiFeedbackReviewPanel';
 import { TeacherGradePanels } from './TeacherGradePanels';
 import {
+  addPoints,
   calculateRawScore,
   getAssignmentRubricIds,
   getExistingGradeFormState,
   getIeltsManualGradeCriteria,
   isValidIeltsBandScore,
+  pointError,
   toGradeCriteria,
 } from './teacherGrade.logic';
 
@@ -38,7 +41,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const { currentUser } = useAuthStore();
   const { navigate } = useRouter();
   const [scores, setScores] = useState<Record<string, number>>({});
-  const [rawScoreInput, setRawScoreInput] = useState(0);
+  const [rawScoreInput, setRawScoreInput] = useState('');
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [pendingAiDecision, setPendingAiDecision] = useState<AiFeedbackPendingDecision | null>(null);
@@ -115,8 +118,12 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       gradeCriteria,
       rubricDrivenMode,
     );
-    setScores(nextFormState.scores);
-    setRawScoreInput(nextFormState.rawScoreInput);
+    // Leave new conventional criteria unanswered until the teacher enters
+    // points. A deliberate zero is different from an empty number field.
+    setScores(!existingGrade && rubricDrivenMode && !ieltsGradingMode ? {} : nextFormState.scores);
+    const hasPoints = existingGrade && existingGrade.scoreDisplay?.kind !== 'unavailable';
+    setRawScoreInput(hasPoints ? String(nextFormState.rawScoreInput) : '');
+    setScoreError(null);
     setFeedback(nextFormState.feedback);
     setReviewedSubmissionVersion(submission.version);
     setAppliedGradeStateKey(nextGradeStateKey);
@@ -128,6 +135,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     gradeCriteria,
     gradeCriteriaKey,
     gradesQuery.error,
+    ieltsGradingMode,
     rubricDrivenMode,
     submission,
     submissionId,
@@ -174,7 +182,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     rubricDrivenMode,
     gradeCriteria,
     scores,
-    rawScoreInput,
+    rawScoreInput === '' ? Number.NaN : Number(rawScoreInput),
     ieltsGradingMode ? 'ieltsBand' : 'sum',
   );
   const adjustments = ieltsGradingMode
@@ -182,7 +190,11 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     : existingGrade
       ? existingGrade.adjustments
       : 0;
-  const finalScore = rawScore + adjustments;
+  const conventional = !isIeltsAssignmentType(assignment.type);
+  const finalScore = conventional ? addPoints(rawScore, adjustments) : rawScore + adjustments;
+  const pointsError = conventional
+    ? pointError(rawScore, finalScore, assignment.maxScore, gradeCriteria, scores)
+    : null;
 
   const handleSubmit = async () => {
     if (pending.current) return;
@@ -200,8 +212,13 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       return;
     }
     if (reviewedSubmissionVersion === null) return;
-    if (!Number.isFinite(rawScore) || rawScore < 0) {
+    if (rubricIds.length && rubricsQuery.isLoading) return;
+    if (!rubricDrivenMode && (!Number.isFinite(rawScore) || rawScore < 0)) {
       setScoreError('Raw score must be a valid non-negative number.');
+      return;
+    }
+    if (pointsError) {
+      setScoreError(pointsError);
       return;
     }
     if (
@@ -295,23 +312,28 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         adjustments={adjustments}
         assignment={assignment}
         feedback={feedback}
-        finalScore={finalScore}
+        finalScore={pointsError ? Number.NaN : finalScore}
         gradeCriteria={gradeCriteria}
         hasExistingGrade={Boolean(existingGrade)}
         ieltsGradingMode={ieltsGradingMode}
         isPosting={
           gradeQueryIsSettling ||
+          (rubricIds.length > 0 && rubricsQuery.isLoading) ||
           upsertGradeMutation.isPending ||
           approveAiFeedbackMutation.isPending ||
           finalizeAiFeedbackMutation.isPending
         }
         onFeedbackChange={setFeedback}
         onPostGrade={handleSubmit}
-        onRawScoreChange={setRawScoreInput}
-        onScoreChange={(criterionKey, score) =>
-          setScores((current) => ({ ...current, [criterionKey]: score }))
-        }
-        rawScore={rawScore}
+        onRawScoreChange={(value) => {
+          setScoreError(null);
+          setRawScoreInput(value);
+        }}
+        onScoreChange={(criterionKey, score) => {
+          setScoreError(null);
+          setScores((current) => ({ ...current, [criterionKey]: score }));
+        }}
+        rawScore={pointsError ? Number.NaN : rawScore}
         rawScoreInput={rawScoreInput}
         reviewPanel={
           <AiFeedbackReviewPanel
