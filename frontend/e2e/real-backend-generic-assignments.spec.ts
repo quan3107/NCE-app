@@ -5,7 +5,7 @@
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { checkGrade } from './classroom-grades';
+import { checkGrade, restrictGradingContext } from './classroom-grades';
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
@@ -145,6 +145,7 @@ async function openStudentAssignment(page: Page, title: string): Promise<void> {
 test('generic assignments enforce real submission and storage contracts', async ({ browser, page, request }) => {
   test.setTimeout(120_000);
   const runGrades = process.env.PLAYWRIGHT_CLASSROOM_GRADES === 'true';
+  if (runGrades) await restrictGradingContext(page);
   if (!runGrades) test.info().annotations.push({
     type: 'grading omitted', description: 'Requires PLAYWRIGHT_CLASSROOM_GRADES=true on disposable CI.',
   });
@@ -323,6 +324,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     if (runGrades) {
       const teacher = await browser.newPage();
       try {
+        await restrictGradingContext(teacher);
         const grader = await loginThroughBrowser(teacher, teacherEmail);
         const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
         await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
