@@ -171,7 +171,7 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
     if (isWrite(request)) writes++;
   });
   await comment.fill(feedback);
-  for (const value of ['e', '', '76', '0.001']) {
+  for (const value of ['e', '', '76', '1e-400', '75.000000000000001', '0.001']) {
     await score.fill('8');
     await expect(error).toHaveCount(0);
     if (value === 'e') {
@@ -224,7 +224,7 @@ export async function checkEmptyGrades(learner: Page) {
 
 // Keep edge cases independent of the posted score and bounds probes.
 export async function checkExamples(
-  page: Page, base: string, courseId: string, owner: string, grader: string,
+  page: Page, teacher: Page, base: string, courseId: string, owner: string, grader: string,
   create: (kind: string, maxScore: number) => Promise<{ id: string; title: string }>,
 ) {
   const batchURL = base + '/submissions/grades';
@@ -289,6 +289,31 @@ export async function checkExamples(
       expect(Number(result.finalScore)).toBe(example.points);
     }
     if (example.kind === 'Rubric') expect(result.rubricBreakdown).toEqual(rubric);
+    if (example.kind === 'Unavailable' || example.kind === 'Rubric') {
+      await teacher.goto('/teacher/grade/' + submission.id);
+      const update = teacher.getByRole('button', { name: 'Update Grade' });
+      await expect(update).toBeEnabled();
+      const field = teacher.getByLabel(example.kind === 'Rubric' ? 'Evidence' : 'Raw Score', { exact: true });
+      let writes = 0;
+      teacher.on('request', (request) => {
+        if (request.url() === url && request.method() === 'PUT') writes++;
+      });
+      if (example.kind === 'Unavailable') {
+        // The browser exposes '' for both the saved blank and the
+        // incomplete number, so a change listener alone can miss this.
+        await expect(field).toHaveValue('');
+        await field.press('e');
+        expect(await field.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(true);
+      } else {
+        await field.fill('10.000000000000001');
+      }
+      await update.click();
+      await expect(teacher.locator('#grade-score-error')).toBeVisible();
+      const retained = await page.request.get(url, { headers: { authorization: 'Bearer ' + owner } });
+      expect(retained.status()).toBe(200);
+      expect(await retained.json()).toEqual(result);
+      expect(writes).toBe(0);
+    }
     checks.push({ ...example, title: assignment.title });
   }
   // Block only this browser's list read, then retry against the live local API.
