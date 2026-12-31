@@ -22,6 +22,8 @@ import type { GradeCriterion } from './teacherGrade.logic';
 type TeacherGradePanelsProps = {
   scoreError?: string | null;
   adjustments: number;
+  adjustmentFields: { index: number; reason: string; value: string }[];
+  onAdjustmentChange: (index: number, value: string) => void;
   assignment: Assignment;
   feedback: string;
   finalScore: number;
@@ -45,6 +47,8 @@ type TeacherGradePanelsProps = {
 
 export function TeacherGradePanels({
   scoreError,
+  adjustmentFields,
+  onAdjustmentChange,
   adjustments,
   assignment,
   feedback,
@@ -88,6 +92,25 @@ export function TeacherGradePanels({
             rubricIsLoading={rubricIsLoading}
             scores={scores}
           />
+          {adjustmentFields.map(({ index, reason, value }) => (
+            <div key={index} className="space-y-2 rounded-lg border p-4">
+              <Label htmlFor={`adjustment-${index}`}>Correct adjustment ({reason})</Label>
+              <Input
+                id={`adjustment-${index}`}
+                type="number"
+                step="0.01"
+                min={-assignment.maxScore}
+                max={assignment.maxScore}
+                value={value}
+                aria-describedby={scoreError ? 'grade-score-error' : undefined}
+                onInput={(event) => {
+                  if (event.currentTarget.validity.badInput) onAdjustmentChange(index, '');
+                }}
+                onChange={(event) => onAdjustmentChange(index, event.target.value)}
+              />
+              <p className="text-sm text-muted-foreground">Use up to two decimal places. Enter 0 to remove the effect of this adjustment.</p>
+            </div>
+          ))}
           <FeedbackPanel feedback={feedback} onFeedbackChange={onFeedbackChange} reviewPanel={reviewPanel} />
         </div>
 
@@ -326,9 +349,9 @@ function GradeSummaryPanel({
           <span className="text-muted-foreground">{ieltsGradingMode ? 'Average Band' : 'Raw Score'}</span>
           <span className="font-medium">{Number.isFinite(rawScore) ? rawScore : '—'}</span>
         </div>
-        {adjustments !== 0 && (
+        {Number.isFinite(adjustments) && adjustments !== 0 && (
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Existing adjustments</span>
+            <span className="text-muted-foreground">Adjustments</span>
             <span className="font-medium text-red-600">{adjustments}</span>
           </div>
         )}
