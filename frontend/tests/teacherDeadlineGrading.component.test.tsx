@@ -12,7 +12,8 @@ const state = vi.hoisted(() => ({
   existingGrade: null as null | {
     id: string;
     submissionId: string;
-    rawScore: number;
+    rawScore: number | null;
+    rubricBreakdown?: { criteria: string; points: number }[];
     finalScore: number;
     adjustments: number;
     feedback: string;
@@ -115,13 +116,44 @@ test('editing an existing grade preserves its historical adjustment without rela
     feedback: 'Historical feedback',
   };
   render(<TeacherGradeFormPage submissionId="s" />);
+  enter('Raw Score', '81');
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalled());
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
-    rawScore: 80,
-    finalScore: 75,
+    rawScore: 81,
+    finalScore: 76,
   });
   expect(state.save.mock.calls[0][0].payload.adjustments).toBeUndefined();
+});
+
+test.each([false, true])('does not invent missing scores during a feedback edit (rubric %s)', async (rubric) => {
+  if (rubric) state.assignment.assignmentConfig = { rubricId: 'r' };
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: null, finalScore: 60,
+    adjustments: 0, feedback: 'Original', rubricBreakdown: [],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText(rubric ? 'Evidence' : 'Raw Score') as HTMLInputElement).value).toBe('');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Revised' } });
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toEqual({
+    expectedSubmissionVersion: 1, feedbackMd: 'Revised',
+  });
+});
+
+test('requires the missing rubric entry when changing an existing score', () => {
+  state.assignment.assignmentConfig = { rubricId: 'r' };
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 0, finalScore: 0, adjustments: 0,
+    feedback: 'Original', rubricBreakdown: [{ criteria: 'Evidence', points: 0 }],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText('Evidence') as HTMLInputElement).value).toBe('0');
+  enter('Evidence', '1');
+  post();
+  expect(screen.getByRole('alert').textContent).toContain('Organization');
+  expect(state.save).not.toHaveBeenCalled();
 });
 
 function post() {
