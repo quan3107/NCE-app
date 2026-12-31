@@ -196,6 +196,16 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
     await reject(scores);
     expect((await read()).status()).toBe(404);
   }
+  // Send literal JSON so the test client cannot pre-round the values.
+  for (const member of ['"rawScore":1e-400', '"finalScore":75.000000000000001',
+    '"rubricBreakdown":[{"criterion":"Evidence","points":1e-400}]']) {
+    const response = await teacher.request.put(url, {
+      headers: { authorization: 'Bearer ' + grader, 'content-type': 'application/json' },
+      data: '{"expectedSubmissionVersion":1,' + member + '}',
+    });
+    expect(response.status()).toBe(400);
+    expect((await read()).status()).toBe(404);
+  }
   await score.fill('75');
   const saved = teacher.waitForResponse((response) => isWrite(response.request()));
   await post.click();
