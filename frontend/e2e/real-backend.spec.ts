@@ -80,7 +80,11 @@ test.beforeAll(async ({ request }) => {
 });
 
 // Remember a transient render even if a later redirect replaces the DOM.
-async function watchWorkspace(page: Page, { email, role, fullName }: AuthResponse['user']) {
+type WorkspaceItem = { label: string; badgeSource: string | null };
+
+async function watchWorkspace(
+  page: Page, { email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
+) {
   // Keep the evidence outside the document across full-page redirects.
   const unexpected: string[] = [];
   await page.exposeFunction('reportForeignView', (view: string) => {
@@ -101,6 +105,12 @@ async function watchWorkspace(page: Page, { email, role, fullName }: AuthRespons
         if (input && input.value !== expected[field]) report('unexpected profile ' + field);
       }
       const account = document.querySelector('header button:has([data-slot="avatar"]) > div');
+      for (const label of document.querySelectorAll('nav[aria-label="Workspace"] button .truncate')) {
+        const item = expected.items.find((candidate) => candidate.label === label.textContent);
+        if (!item) report('unexpected navigation item');
+        const badge = label.closest('button')?.querySelector('[data-slot="badge"]');
+        if (badge && !item?.badgeSource) report('unexpected workspace badge');
+      }
       if (account && (account.firstElementChild?.textContent !== expected.name ||
           account.lastElementChild?.textContent !== expected.role)) report('unexpected header identity');
     }
@@ -127,17 +137,17 @@ async function watchWorkspace(page: Page, { email, role, fullName }: AuthRespons
     }).observe(document, {
       childList: true, subtree: true, characterData: true, attributeFilter: ['value'],
     });
-  }, { email, role, name: fullName });
+  }, { email, role, name: fullName, items });
   return unexpected;
 }
 
-async function checkDeepLink(page: Page, user: AuthResponse['user']) {
+async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[]) {
   const tab = await page.context().newPage();
   const path = `/${user.role}/profile`;
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
-    const unexpected = await watchWorkspace(tab, user);
+    const unexpected = await watchWorkspace(tab, user, items);
     // Keep a per-document clock for the whole restore, including the gap
     // between releasing intercepted requests and receiving their bodies.
     await tab.addInitScript(() => {
@@ -279,7 +289,8 @@ for (const account of accounts) {
         headers: { authorization: `Bearer ${auth.accessToken}` },
       });
       expect(authenticatedProfile.status()).toBe(200);
-      expect(await authenticatedProfile.json()).toMatchObject({
+      const profile = await authenticatedProfile.json();
+      expect(profile).toMatchObject({
         profile: {
           id: auth.user.id,
           fullName: auth.user.fullName,
@@ -296,7 +307,12 @@ for (const account of accounts) {
       await checkHeader(auth.user);
 
       // A dashboard redirect alone cannot prove that the API protects its data.
-      const unexpected = await watchWorkspace(page, auth.user);
+      const items: WorkspaceItem[] = profile.navigation.items.map(({ label, badgeSource }: WorkspaceItem) =>
+        ({ label, badgeSource }));
+      expect(items.length).toBeGreaterThan(0);
+      const workspace = page.locator('nav[aria-label="Workspace"] button .truncate');
+      await expect(workspace.first()).toBeVisible();
+      const unexpected = await watchWorkspace(page, auth.user, items);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
@@ -312,10 +328,11 @@ for (const account of accounts) {
         await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
         await expect(page.getByRole('heading', { name: /^(Admin )?Dashboard$/ })).toBeVisible();
         await checkHeader(auth.user);
+        await expect(workspace.first()).toBeVisible();
         expect(unexpected).toEqual([]);
       }
 
-      await checkDeepLink(page, auth.user);
+      await checkDeepLink(page, auth.user, items);
       await page.getByRole('button', { name: 'NCE', exact: true }).click();
       await expect(page).toHaveURL('/');
       await expect(page.locator('section:has(picture) h1')).toBeVisible();
