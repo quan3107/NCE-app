@@ -29,13 +29,18 @@ test "$(rehearsal_sql -c "SELECT count(*) FROM notifications
    legacy mail accept only an independently retained, trusted dispatch
    trace linking that exact notification ID to a provider receipt. A
    matching recipient, subject or timestamp alone is insufficient.
-   Without a unique link leave the message held. An example synthetic
+   Establish the full attempt history independently, including changes
+   after the snapshot. Require a distinct matching receipt for every
+   possible attempt. A later rejection cannot rule out earlier delivery.
+   If the attempt count is uncertain or any evidence is missing, duplicated
+   or conflicting, leave the message held. An example synthetic
    ledger maps an accepted queued grade to **do not send**, a sending
    reminder without confirmation to **hold**, and a definitively rejected
    announcement to **review for replacement**. A missing event alone never
    proves rejection. Keep all three out of the queue. Preserve deduplication
    keys. Record accepted and unresolved outcomes privately. Only authorize
-   a fresh replacement after verifying non-delivery, continuing eligibility,
+   a fresh replacement after proving non-delivery across all attempts and
+   verifying continuing eligibility,
    preferences and budget. Never blindly reset a held row.
 4. Reconcile later inserts and replayed events before polling. Inspect
    pg-boss active, pending and retry work, reminder schedules and external
