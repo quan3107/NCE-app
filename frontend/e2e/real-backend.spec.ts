@@ -8,6 +8,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { checkDashboard } from './classroom-dashboard';
 import { checkHome } from './classroom-home';
+import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -20,27 +21,6 @@ type AuthResponse = {
     role: TestRole;
   };
 };
-
-const apiBaseURL = (
-  process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1'
-).replace(/\/$/, '');
-// Reject inherited hosted targets during collection, before health checks
-// or password requests. Never include the supplied URL in an error.
-function requireLoopback(value: string): string {
-  const url = URL.canParse(value) ? new URL(value) : null;
-  if (!url || !['http:', 'https:'].includes(url.protocol) ||
-      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
-      url.username || url.password || url.search || url.hash) {
-    throw new Error('Classroom session checks require the isolated loopback servers.');
-  }
-  return value;
-}
-
-requireLoopback(apiBaseURL);
-const classroomOrigin = requireLoopback(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3010');
-const healthURL = requireLoopback(
-  process.env.PLAYWRIGHT_BACKEND_HEALTH_URL ?? new URL('/health', apiBaseURL).href,
-);
 
 function testPassword(name: string): string {
   const configured = process.env[name] ?? process.env.PLAYWRIGHT_TEST_PASSWORD;
