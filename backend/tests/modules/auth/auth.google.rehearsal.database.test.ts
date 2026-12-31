@@ -47,6 +47,8 @@ it.runIf(enabled).each(['student', 'teacher', 'admin'])(
       },
     }))
     const { app } = await import('../../../src/app.js')
+    // resetModules gives each role a separate runtime client and pool.
+    const { shutdownPrisma } = await import('../../../src/prisma/client.js')
     const browser = request.agent(app)
     const owner = createDatabaseTestOwnerPool()
     async function authorize(status: string) {
@@ -130,7 +132,7 @@ it.runIf(enabled).each(['student', 'teacher', 'admin'])(
         await owner.query('DELETE FROM identities WHERE user_id=$1', [id])
         await owner.query('DELETE FROM users WHERE id=$1', [id])
       } finally {
-        await owner.end()
+        await Promise.all([owner.end(), shutdownPrisma()])
       }
     }
   },
