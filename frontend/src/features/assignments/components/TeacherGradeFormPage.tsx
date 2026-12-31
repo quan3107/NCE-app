@@ -123,11 +123,12 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       gradeCriteria.map((item) => ({ label: item.label, value: scoreInputs[item.key] })),
       loadedCriteria,
     );
-    setScoreInputs(Object.fromEntries(loadedCriteria.map((item) => [
-      item.key, prior(item.label) ?? '',
-    ])));
+    setScoreInputs(Object.fromEntries(loadedCriteria.map((item) => {
+      const saved = item.savedRowIndex === undefined ? undefined : existingGrade?.rubricBreakdown[item.savedRowIndex]?.points;
+      return [item.key, prior(item.label) ?? (Number.isFinite(saved) ? String(saved) : '')];
+    })));
     if (!loadedCriteria.length) setRawScoreInput('');
-    setScoreDraft({ key: gradeKey, criteria: loadedCriteria });
+    setScoreDraft({ key: gradeKey, criteria: loadedCriteria, rawEdited: scoreDraft?.rawEdited });
     setScoreError(null);
   }
   const gradeCriteriaKey = JSON.stringify(gradeCriteria);
