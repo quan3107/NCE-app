@@ -161,7 +161,7 @@ async function snapshot(db) {
     };
   });
   const files = await rows(
-    'SELECT id,owner_user_id AS owner,size::int,mime,checksum,"deletedAt" FROM files ORDER BY id',
+    'SELECT id,owner_user_id AS owner,bucket,key,size::int,mime,checksum,"deletedAt" FROM files ORDER BY id',
   );
   check(action === "after" || !files.length, "Unexpected fixture files");
   const [mail] =
