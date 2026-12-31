@@ -34,41 +34,31 @@ export async function retrySecondUpload(page: Page) {
   );
   await input.setInputFiles(second);
   await completed;
+  await expect(page.getByText('retry.pdf', { exact: true }).locator('..')).toContainText('application/pdf');
   await remove.click();
   await expect(page.getByText('retry.pdf')).toHaveCount(0);
 }
 
-export async function checkDownload(page: Page, fileId: string, key: string, localBytes?: Buffer) {
+export async function checkDownload(page: Page, fileId: string, key: string, expected: Buffer) {
+  // The app creates a blank popup before requesting the attachment. Register
+  // the download listener before the signed location arrives.
+  const attachment = page.waitForEvent('popup').then((popup) => popup.waitForEvent('download', { timeout: 10000 }));
   const signed = page.waitForResponse((response) =>
     response.url().endsWith(`/files/${fileId}/download`),
-  );
-  const opened = page.waitForEvent('popup');
-  // Chromium's PDF viewer replaces the document. Read the actual navigation
-  // response before handing the unchanged bytes to the viewer.
-  let received: Buffer | undefined;
-  if (localBytes) {
-    await page.context().route(/^http:\/\/127\.0\.0\.1:\d+\/classroom-test\/uploads\//, async (route) => {
-      const result = await route.fetch({ maxRedirects: 0 });
-      received = await result.body();
-      await route.fulfill({ response: result });
-    }, { times: 1 });
-  }
-  const navigation = page.context().waitForEvent('response', (response) =>
-    response.request().isNavigationRequest() && new URL(response.url()).pathname.endsWith('/' + key),
   );
   await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
   const response = await signed;
   expect(response.status()).toBe(200);
   const location = await response.json();
   expect(Date.parse(location.expiresAt)).toBeGreaterThan(Date.now());
-  const popup = await opened;
-  const download = await navigation;
-  expect(download.frame().page() === popup).toBe(true);
+  const download = await attachment;
   expect(download.url() === location.url).toBe(true);
-  expect(download.status()).toBe(200);
-  if (localBytes) {
-    expect(new URL(download.url()).hostname).toBe('127.0.0.1');
-    expect(received).toEqual(localBytes);
-    await popup.close();
-  }
+  expect(new URL(download.url()).pathname.endsWith('/' + key)).toBe(true);
+  expect(await download.failure()).toBeNull();
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  expect(Buffer.concat(chunks)).toEqual(expected);
+  await download.delete();
+  await download.page().close();
 }
