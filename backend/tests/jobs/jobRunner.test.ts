@@ -4,6 +4,7 @@
  * Why: The NOINHERIT application login must never access owner-only job tables.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deferred } from '../setup/deferred.js'
 
 const mocks = vi.hoisted(() => ({
   boss: {
@@ -105,9 +106,9 @@ describe('job runner database identity', () => {
 
   it('keeps the pool open through a final fetch, write and completion on stop', async () => {
     const { startJobRunner, stopJobRunner } = await import('../../src/jobs/jobRunner.js')
-    const fetched = Promise.withResolvers<void>()
-    const written = Promise.withResolvers<void>()
-    const acknowledged = Promise.withResolvers<void>()
+    const fetched = deferred()
+    const written = deferred()
+    const acknowledged = deferred()
     const db = mocks.boss.getDb()
     const sql = db.executeSql
       .mockReturnValueOnce(fetched.promise)
