@@ -217,6 +217,7 @@ export const aiFeedbackCriterionSuggestionSchema = z
 export const aiWritingFeedbackApprovalBodySchema = z
   .object({
     feedbackMd: z.string().trim().min(1),
+    expectedGradeUpdatedAt: z.iso.datetime().optional(),
     normalizedCriterionSuggestions: z
       .array(aiFeedbackCriterionSuggestionSchema)
       .optional(),
@@ -313,6 +314,7 @@ export const writingFeedbackResponseSchema = z.object({
 })
 
 export const writingFeedbackReviewResponseSchema = writingFeedbackResponseSchema.extend({
+  gradeUpdatedAt: z.iso.datetime().optional(),
   decision: aiFeedbackDraftDecisionSchema.nullable().optional(),
   gradeId: z.string().uuid().nullable().optional(),
   decidedAt: z.string().datetime().nullable().optional(),
