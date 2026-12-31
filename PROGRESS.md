@@ -45,7 +45,7 @@ and
 
 - **2026-12-30 worker drain** Tested paused HTTP startup, disconnected requests, interrupted gzip bodies, password reset cleanup and worker startup. On isolated PostgreSQL 17 a blocked pg-boss fetch spanned SIGTERM. The runner finished the newly visible job, exited zero and left no writers. Hosted drain evidence remains open.
 
-- **2026-12-31 Provider monitoring.** [Synthetic budget tests](deploy/monitor/budget.md) verified 80% warnings for R2 storage, both operation classes and daily mail, including pending recovery and test traffic. Live usage and Oracle notice delivery remain open.
+- **2026-12-31 Provider monitoring.** [Synthetic budget tests](deploy/monitor/budget.md) verified 80% warnings for current and next-period R2 storage, both operation classes and daily mail. A 12 GB recovery copy on day 30 triggered the next-period warning. Live usage and Oracle notice delivery remain open.
 
 - **2026-12-30 proxy trust** Verified the actual registration limiter with an isolated connector address, conflicting forwarding claims, two clients and an untrusted peer. [Live client checks](deploy/tunnel/client-ip.md) remain pending.
 
