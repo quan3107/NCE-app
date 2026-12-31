@@ -398,3 +398,26 @@ function SubmissionInfoPanel({ submission }: { submission: Submission }) {
     </Card>
   );
 }
+
+export function StatusCard({
+  destructive = false,
+  message,
+  title,
+}: {
+  destructive?: boolean;
+  message: string;
+  title?: string;
+}) {
+  return (
+    <div className="p-4 sm:p-6 lg:p-8">
+      <Card>
+        <CardContent className="py-12 text-center">
+          {title && (
+            <p className={destructive ? 'text-destructive font-medium' : 'font-medium'}>{title}</p>
+          )}
+          <p className="text-sm text-muted-foreground mt-2">{message}</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
