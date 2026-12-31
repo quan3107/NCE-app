@@ -34,6 +34,12 @@ export const pointJson: RequestHandler = (req, res, next) => {
   })
   parse(req, res, (error) => {
     if (error) return next(error)
+    // The grade service knows the assignment type. A valid IELTS
+    // half-band can be expressed as 7.500 or 7.5e0 in JSON.
+    if (req.method === 'PUT') {
+      res.locals.invalidPointTokens = invalid
+      return next()
+    }
     if (invalid)
       return next(
         createHttpError(400, 'Use decimal scores with at most two decimal places.'),
