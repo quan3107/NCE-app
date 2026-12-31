@@ -80,7 +80,7 @@ export function validateGradePoints(
     const rows = z.array(z.object({ delta: z.number() })).safeParse(adjustments)
     if (!rows.success) throw createHttpError(400, 'Invalid grade adjustments.')
     // Individual bonuses and deductions may offset one another.
-    let cents = 0
+    let cents = 0n
     for (const { delta } of rows.data) {
       // At 2^46 adjacent doubles are 0.015625 apart, so distinct
       // hundredths can parse identically. Avoid a second rounding on * 100.
@@ -88,14 +88,15 @@ export function validateGradePoints(
         throw createHttpError(400, 'Adjustment too large to preserve hundredths.')
       }
       const decimal = delta.toFixed(2)
-      cents += Number(decimal.replace('.', ''))
-      if (delta !== Number(decimal) || !Number.isSafeInteger(cents)) {
+      if (delta !== Number(decimal)) {
         throw createHttpError(400, 'Use adjustments with at most two decimal places.')
       }
+      // Large offsets can cancel after the intermediate sum exceeds safe integers.
+      cents += BigInt(decimal.replace('.', ''))
     }
     const raw = payload.rawScore ?? previous?.rawScore
-    if (raw == null) check(Math.abs(cents) / 100)
-    else check((Math.round(Number(raw) * 100) + cents) / 100)
+    if (raw == null) check(Math.abs(Number(cents)) / 100)
+    else check(Number(BigInt(Math.round(Number(raw) * 100)) + cents) / 100)
   }
   // Accumulate hundredths so 0.1 + 0.2 stays within a 0.30 limit.
   const breakdown = retainedRubric.safeParse(
