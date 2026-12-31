@@ -39,3 +39,33 @@ export async function checkLoweredLimit(teacher: Page, apiBase: string, id: stri
   await expect(teacher.getByText('70/75', { exact: true })).toBeVisible();
   await expect(feedback).toHaveValue('Retain through a limit change.');
 }
+
+// The saved total fits the assignment but one row exceeds its own maximum.
+export async function checkLinkedRepair(teacher: Page, apiBase: string, id: string) {
+  const url = apiBase + '/submissions/' + id + '/grade';
+  await teacher.route(url, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.rubricBreakdown[0].points = 11;
+    await route.fulfill({ response, json: data });
+  }, { times: 1 });
+  await teacher.goto('/teacher/grade/' + id);
+  const evidence = teacher.getByLabel('Evidence', { exact: true });
+  await expect(evidence).toHaveValue('11');
+  await expect(evidence).toHaveAttribute('max', '10');
+  await evidence.fill('10');
+  await expect(teacher.getByText('15/20', { exact: true })).toBeVisible();
+  const write = teacher.waitForResponse((response) =>
+    response.url() === url && response.request().method() === 'PUT');
+  await teacher.getByRole('button', { name: 'Update Grade' }).click();
+  const response = await write;
+  expect(response.status()).toBe(200);
+  const payload = response.request().postDataJSON();
+  expect(payload).not.toHaveProperty('rawScore');
+  expect(payload).not.toHaveProperty('finalScore');
+  const grade = await response.json();
+  expect(grade.rubricBreakdown[0].points).toBe(10);
+  expect(Number(grade.rawScore)).toBe(15);
+  expect(Number(grade.finalScore)).toBe(15);
+  await expect(teacher).toHaveURL(/\/teacher\/submissions$/);
+}
