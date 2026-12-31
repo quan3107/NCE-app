@@ -6,7 +6,7 @@
 
 import { expect, test, type Page, type Request } from '@playwright/test';
 
-import { checkDashboard } from './classroom-dashboard';
+import { checkDashboard, checkDestinations, checkWorkspaceLinks, type WorkspaceItem } from './classroom-dashboard';
 import { checkHome } from './classroom-home';
 import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
 
@@ -67,8 +67,6 @@ test.beforeAll(async ({ request, baseURL }) => {
 });
 
 // Remember a transient render even if a later redirect replaces the DOM.
-type WorkspaceItem = { label: string; badgeSource: string | null };
-
 async function watchWorkspace(
   page: Page, { email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
 ) {
@@ -95,8 +93,9 @@ async function watchWorkspace(
       const account = document.querySelector('header button:has([data-slot="avatar"]) > div');
       for (const label of document.querySelectorAll('nav[aria-label="Workspace"] button .truncate')) {
         const item = expected.items.find((candidate) => candidate.label === label.textContent);
-        if (!item) report('unexpected navigation item');
-        const badge = label.closest('button')?.querySelector('[data-slot="badge"]');
+        const button = label.closest('button');
+        if (!item || button?.dataset.navigationPath !== item.path) report('unexpected navigation destination');
+        const badge = button?.querySelector('[data-slot="badge"]');
         if (badge && !item?.badgeSource) report('unexpected workspace badge');
       }
       if (account && (account.firstElementChild?.textContent !== expected.name ||
@@ -123,7 +122,7 @@ async function watchWorkspace(
         report('anonymous shell');
       }
     }).observe(document, {
-      childList: true, subtree: true, characterData: true, attributeFilter: ['value'],
+      childList: true, subtree: true, characterData: true, attributeFilter: ['value', 'data-navigation-path'],
     });
     performance.mark('workspace-observer-ready');
   }, { email, role, name: fullName, items });
@@ -131,6 +130,7 @@ async function watchWorkspace(
     const ready = await page.evaluate(() =>
       performance.getEntriesByName('workspace-observer-ready', 'mark').length);
     expect(ready, 'Workspace monitoring must start in this document').toBe(1);
+    await checkWorkspaceLinks(page, items);
     expect(unexpected).toEqual([]);
   };
 }
@@ -240,7 +240,9 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         for (const request of profileRequests) {
           const response = await request.response();
           expect(response?.status()).toBe(200);
-          expect((await response!.json()).profile).toMatchObject({
+          const restored = await response!.json();
+          checkDestinations(user.role, restored.navigation.items);
+          expect(restored.profile).toMatchObject({
             id: user.id, email: user.email, role: user.role, fullName: user.fullName,
           });
         }
@@ -372,11 +374,10 @@ for (const account of accounts) {
       await checkDashboard(page, auth.user);
 
       // A dashboard redirect alone cannot prove that the API protects its data.
-      const items: WorkspaceItem[] = profile.navigation.items.map(({ label, badgeSource }: WorkspaceItem) =>
-        ({ label, badgeSource }));
-      expect(items.length).toBeGreaterThan(0);
+      const items = checkDestinations(account.role, profile.navigation.items);
       const workspace = page.locator('nav[aria-label="Workspace"] button .truncate');
       await expect(workspace.first()).toBeVisible();
+      await checkWorkspaceLinks(page, items);
       expect(await notices.evaluate((stop) => stop())).toBe(1);
       await notices.dispose();
       const checkWorkspace = await watchWorkspace(page, auth.user, items);
@@ -391,7 +392,14 @@ for (const account of accounts) {
         }
         expect(response.status()).toBe(403);
         expect(await response.json()).toEqual({ message: 'Forbidden' });
-        await page.goto(target.landingPath);
+        const [navigation] = await Promise.all([
+          page.waitForResponse(apiBaseURL + '/me'),
+          page.goto(target.landingPath),
+        ]);
+        expect(navigation.status()).toBe(200);
+        const restored = await navigation.json();
+        expect(restored.profile).toMatchObject({ id: auth.user.id, role: account.role });
+        checkDestinations(account.role, restored.navigation.items);
         await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
         await checkDashboard(page, auth.user);
         await expect(workspace.first()).toBeVisible();
