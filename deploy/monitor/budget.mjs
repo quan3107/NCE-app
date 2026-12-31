@@ -70,6 +70,8 @@ export function warnings(input, now = Math.floor(Date.now() / 1000)) {
     .slice(0, -1)
     .reduce((sum, n) => sum + BigInt(n), 0n);
   check("storage", past + today * BigInt(31 - days), 300_000_000_000n);
+  // A copy made on the final day can carry a full month of storage forward.
+  check("storage-next", today * 30n, 300_000_000_000n);
   check("class-a", BigInt(classA) + BigInt(extraA), 1_000_000n);
   check("class-b", BigInt(classB) + BigInt(extraB), 10_000_000n);
   const mail = [
