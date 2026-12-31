@@ -93,7 +93,8 @@ async function watchWorkspace(
     unexpected.push(view);
   });
   await page.addInitScript((expected) => {
-    const report = (window as Window & { reportForeignView: (name: string) => void }).reportForeignView;
+    const report = (window as Window & { reportForeignView?: (name: string) => void }).reportForeignView;
+    if (!report) throw new Error('Missing workspace observer binding.');
     const markers = {
       admin: 'Admin Dashboard',
       teacher: "Welcome back! Here's your overview.",
@@ -150,10 +151,28 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
   const me = `${apiBaseURL}/me`;
   try {
     const unexpected = await watchWorkspace(tab, user, items);
-    // Keep a per-document clock for the whole restore, including the gap
-    // between releasing intercepted requests and receiving their bodies.
-    await tab.addInitScript(() => {
-      performance.setResourceTimingBufferSize(2000);
+    // Navigation and the profile module both fetch /me. In the Vite
+    // browser suite identify the profile caller explicitly and hold only
+    // its first real response. Fail closed if the source cannot be identified.
+    await tab.addInitScript((url) => {
+      const fetch = window.fetch.bind(window);
+      let held = false;
+      window.fetch = async (input, init) => {
+        const target = input instanceof window.Request ? input.url : String(input);
+        if (held || new URL(target, location.href).href !== url ||
+            !new Error().stack?.includes('/src/features/profile/api.ts')) {
+          return fetch(input, init);
+        }
+        held = true;
+        const response = await fetch(input, init);
+        await response.clone().arrayBuffer();
+        await new Promise<void>((resolve) => {
+          window.addEventListener('resume-identity', () => resolve(), { once: true });
+          performance.mark('identity-held');
+        });
+        performance.mark('identity-released');
+        return response;
+      };
       let loadingStarted = false;
       let profileSeen = false;
       let loadingEnded = false;
@@ -172,53 +191,44 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
       new MutationObserver(observeRestore).observe(document, {
         childList: true, subtree: true, characterData: true,
       });
-    });
+    }, me);
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
       const profileRequests: Request[] = [];
-      const delays = [refresh, me].map((url) => {
-        let resume!: () => void;
-        const pending = new Promise<void>((resolve) => { resume = resolve; });
-        return { url, resume, pending };
-      });
+      const collect = (request: Request) => {
+        if (request.url() === me && request.method() === 'GET') profileRequests.push(request);
+      };
+      tab.on('request', collect);
+      let resume!: () => void;
+      const pending = new Promise<void>((resolve) => { resume = resolve; });
       try {
-        for (const { url, pending } of delays) {
-          await tab.route(url, async (route) => {
-            if (url === me) profileRequests.push(route.request());
-            await pending;
-            await route.continue();
-          }, { times: url === refresh ? 1 : undefined });
-        }
-        const requests = delays.map(({ url }) => tab.waitForRequest(url));
+        await tab.route(refresh, async (route) => {
+          await pending;
+          await route.continue();
+        }, { times: 1 });
+        const refreshing = tab.waitForRequest(refresh);
         await navigate();
-        for (const [index, delay] of delays.entries()) {
-          await requests[index];
-          const loading = tab.getByRole('status').filter({ hasText: 'Loading...' });
-          if (delay.url === refresh) {
-            await expect(loading).toBeVisible();
-            await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
-          } else {
-            // AUTH-11 tracks early rendering separately from wrong-user exposure.
-            const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
-            const early = await heading.waitFor({ timeout: 500 }).then(() => true, (error) => {
-              if (error.name !== 'TimeoutError') throw error;
-              return false;
-            });
-            if (early) {
-              await expect(tab.locator('#profile-email')).toHaveValue(user.email);
-              await expect(tab.locator('#profile-role')).toHaveValue(user.role);
-              await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
-            } else {
-              await expect(loading).toBeVisible();
-            }
-          }
-          const response = delay.url === refresh ? tab.waitForResponse(refresh) : undefined;
-          delay.resume();
-          if (response) {
-            const result = await response;
-            expect(result.status()).toBe(200);
-            expect((await result.json()).user).toMatchObject(user);
-          }
+        await refreshing;
+        const loading = tab.getByRole('status').filter({ hasText: 'Loading...' });
+        await expect(loading).toBeVisible();
+        await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
+        const rotated = tab.waitForResponse(refresh);
+        resume();
+        const result = await rotated;
+        expect(result.status()).toBe(200);
+        expect((await result.json()).user).toMatchObject(user);
+        await tab.waitForFunction(() => performance.getEntriesByName('identity-held').length === 1,
+          undefined, { timeout: 10000 });
+        const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
+        if (await heading.isVisible()) {
+          await expect(tab.locator('nav[aria-label="Workspace"] button .truncate').first()).toBeVisible();
+          await expect(tab.locator('#profile-email')).toHaveValue(user.email);
+          await expect(tab.locator('#profile-role')).toHaveValue(user.role);
+          await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
+          await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeDisabled();
+        } else {
+          await expect(loading).toBeVisible();
         }
+        await tab.evaluate(() => window.dispatchEvent(new Event('resume-identity')));
         // Navigation and the editor may fetch independently. A successful
         // navigation request alone cannot prove the editor received /me.
         await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeEnabled();
@@ -230,24 +240,17 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
             id: user.id, email: user.email, role: user.role, fullName: user.fullName,
           });
         }
-        const timing = await tab.evaluate((url) => {
-          const reads = performance.getEntriesByName(url, 'resource') as PerformanceResourceTiming[];
-          // The first /me is the restore boundary. Later requests made
-          // by the mounted editor still need identity checks, but must
-          // never extend the loading requirement.
-          const [restore] = reads.sort((a, b) => a.startTime - b.startTime);
-          if (!restore?.responseEnd) throw new Error('Missing initial profile request timing.');
-          const finished = restore.responseEnd;
-          const early = performance.getEntriesByType('mark')
-            .filter((mark) => mark.name.startsWith('restore-') && mark.startTime < finished)
+        const early = await tab.evaluate(() => {
+          const [release] = performance.getEntriesByName('identity-released');
+          if (!release) throw new Error('Profile response was not released.');
+          return performance.getEntriesByType('mark')
+            .filter((mark) => mark.name.startsWith('restore-') && mark.startTime < release.startTime)
             .map((mark) => mark.name);
-          return { count: reads.length, early };
-        }, me);
-        expect(timing.count).toBeGreaterThanOrEqual(profileRequests.length);
-        if (timing.early.length) {
+        });
+        if (early.length) {
           test.info().annotations.push({ type: 'AUTH-11 defect', description:
-            user.role + ' before /me finished: ' + timing.early.join(', ') });
-          console.warn('AUTH-11 FAILED', user.role, timing.early);
+            user.role + ' before profile response: ' + early.join(', ') });
+          console.warn('AUTH-11 FAILED', user.role, early);
         }
         const identity = tab.locator('header button:has([data-slot="avatar"]) > div');
         await expect(identity.getByText(user.fullName, { exact: true })).toBeVisible();
@@ -258,8 +261,8 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         await expect(tab).toHaveURL(path);
         expect(unexpected).toEqual([]);
       } finally {
-        for (const delay of delays) delay.resume();
-        await tab.unroute(me);
+        resume();
+        tab.off('request', collect);
       }
     }
   } finally {
