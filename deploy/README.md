@@ -337,9 +337,13 @@ rehearsal_sql -c "SELECT count(*) FROM pgboss.job
 coursework_snapshot() (
   set -euo pipefail
   rehearsal_sql -f - < deploy/database/coursework.sql
-  for table in submissions grades nce_lessons nce_exercises; do
-    test "$(rehearsal_sql -c "SELECT count(*) FROM public.$table")" = 2
-    rehearsal_sql -c "SELECT to_jsonb(t) FROM public.$table t ORDER BY id" | sha256sum
+  for table in courses enrollments assignments submissions grades \
+    nce_lessons nce_exercises nce_course_lesson_assignments; do
+    expected=2
+    if [[ $table == enrollments ]]; then expected=5; fi
+    test "$(rehearsal_sql -c "SELECT count(*) FROM public.$table")" = "$expected"
+    # Sort full rows so the same check covers composite keys too.
+    rehearsal_sql -c "SELECT to_jsonb(t) FROM public.$table t ORDER BY 1" | sha256sum
   done
   test "$(rehearsal_sql -c 'SELECT count(*) FROM rehearsal.marker')" = 1
   rehearsal_sql -c 'SELECT val FROM rehearsal.marker'
@@ -348,8 +352,9 @@ coursework_snapshot() (
 
 4. From the non-root API verify the two Ogg files are read-only. Use
    [protected playback](database/fixtures.md#check-protected-playback)
-   to request fresh signed links as the enrolled student. Compare both
-   HTTP 200 bodies byte for byte with the mounted files and their original
+   to request fresh signed links as the enrolled student. Require HTTP 200
+   with JSON from each lookup, then HTTP 200 with `audio/ogg` from each
+   signed URL. Compare both downloads with the mounted files and original
    SHA-256 digests. Require denial for the unenrolled peer and 401 for
    unsigned audio. Keep tokens, addresses, URLs and responses private.
 
@@ -390,7 +395,11 @@ passed within 16 seconds and two fresh jobs were verified within 49 seconds.
 No manual starts were needed. Both interruptions preserved the cluster,
 marker, two submissions, two grades, two lessons, two exercises and both
 read-only audio files. Signed downloads matched and peer and unsigned
-access remained denied. These timings describe one local run.
+access remained denied. These timings describe one local run. The run
+used full-row hashes for submissions, grades, lessons and exercises.
+The procedure now also hashes courses, enrollments, assignments and
+course-to-lesson links. Those four additional comparisons remain to be
+verified across a future approved reboot.
 
 The guest had no public ingress, connector or external storage access.
 Keep [hosted recovery](https://github.com/quan3107/NCE-app/issues/279)
