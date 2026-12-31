@@ -376,11 +376,21 @@ including a job started after the new API start. Keep the boot ID unchanged.
 
 ### Observe one supervised reboot
 
-Obtain fresh approval for the named guest before rebooting it once. Follow
-[supervised acceptance](#supervised-clean-host-acceptance) for boot identity
-and observation without manual starts. Require a changed boot ID and the
-same containers. Verify the API start time is after boot and repeat every
-baseline check. Docker may reset restart counts across a daemon restart.
+The prerequisites in #159 apply to clean-host acceptance. This offline
+drill uses the private baseline above and leaves that acceptance open.
+
+1. Confirm the guest name and save its `/proc/sys/kernel/random/boot_id`.
+   Obtain fresh approval for one reboot of that guest. Start the timer
+   and reboot only the disposable guest. Leave the workstation running.
+2. Reconnect to the same guest and require a changed boot ID. Restore
+   only shell variables and functions. Observe Docker and the two saved
+   container IDs without issuing `up`, `start` or `restart` commands.
+   Docker may reset restart counts across a daemon restart.
+3. Compare the API's new `.State.StartedAt` with the guest boot time
+   (`btime` in `/proc/stat`, in Unix seconds). Require a start after boot.
+   Repeat every baseline check, including the job query with the new
+   start time. Record elapsed times and redacted results.
+
 If recovery fails, preserve private evidence and stop. Manual recovery
 or a second reboot cannot count as a pass.
 
