@@ -50,8 +50,16 @@ export async function checkDistinctInboxes(
 // on each document before comparing the UI to the independent API count.
 export function trackInboxes(page: Page) {
   const pending: Request[] = [];
+  // A document response precedes its scripts. Drop requests queued by
+  // the previous page, including any whose responses are still in flight.
+  // Client-side redirects do not start another document.
+  page.on('response', (response) => {
+    const request = response.request();
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) pending.length = 0;
+  });
   page.on('request', (request) => {
-    if (request.method() === 'GET' && request.url() === apiBaseURL + '/notifications') {
+    if (request.method() === 'GET' && request.url() === apiBaseURL + '/notifications' &&
+        request.frame() === page.mainFrame()) {
       pending.push(request);
     }
   });
