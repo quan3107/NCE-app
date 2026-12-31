@@ -26,6 +26,7 @@ import { AiFeedbackReviewPanel, type AiFeedbackPendingDecision } from './AiFeedb
 import { TeacherGradePanels } from './TeacherGradePanels';
 import {
   addPoints,
+  adjustmentCorrection,
   calculateRawScore,
   getAssignmentRubricIds,
   getExistingGradeFormState,
@@ -44,6 +45,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const { navigate } = useRouter();
   const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [rawScoreInput, setRawScoreInput] = useState('');
+  const [adjustmentEdits, setAdjustmentEdits] = useState<Record<number, string>>({});
   const [scoresEdited, setScoresEdited] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       Object.entries(initialScores).map(([key, value]) => [key, String(value)]),
     ));
     setRawScoreInput(nextFormState.rawScoreInput?.toString() ?? '');
+    setAdjustmentEdits({});
     setScoresEdited(false);
     setScoreError(null);
     setFeedback(nextFormState.feedback);
@@ -201,18 +204,25 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     parseScore(rawScoreInput),
     ieltsGradingMode ? 'ieltsBand' : 'sum',
   );
-  const adjustments = ieltsGradingMode
-    ? 0
-    : existingGrade
-      ? existingGrade.adjustments
-      : 0;
+  const correction = adjustmentCorrection(conventional ? existingGrade : null, assignment.maxScore, adjustmentEdits);
+  const adjustments = ieltsGradingMode ? 0 : conventional ? correction.total : existingGrade?.adjustments ?? 0;
   // A feedback edit must not invent missing scores or recalculate an
   // existing final score from a partial or historical rubric.
-  const feedbackOnly = conventional && existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
+  const feedbackOnly = (conventional || ieltsGradingMode) && existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
   const finalScore = conventional ? addPoints(rawScore, adjustments) : rawScore + adjustments;
   const pointsError = conventional
     ? pointError(rawScore, finalScore, assignment.maxScore, gradeCriteria, scores)
     : null;
+
+  // Until a score is edited the summary should match the student's grade,
+  // even when the rubric contains points but no score has been published.
+  let previewRaw = pointsError ? Number.NaN : rawScore;
+  let previewFinal = pointsError ? Number.NaN : finalScore;
+  if (feedbackOnly) {
+    previewRaw = existingGrade.rawScore ?? Number.NaN;
+    previewFinal = existingGrade.scoreDisplay?.kind === 'unavailable'
+      ? Number.NaN : existingGrade.scoreDisplay?.value ?? existingGrade.finalScore;
+  }
 
   const handleSubmit = async () => {
     if (pending.current) return;
@@ -235,7 +245,11 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       setScoreError('Raw score must be a valid non-negative number.');
       return;
     }
-    if (feedbackOnly) {
+    if (!feedbackOnly && correction.invalid) {
+      setScoreError(`Correct the adjustment between -${assignment.maxScore} and ${assignment.maxScore} using at most two decimal places.`);
+      return;
+    }
+    if (feedbackOnly && conventional) {
       // Omitted points stay absent in the request. Only check saved values.
       const retainedError = pointError(
         existingGrade.rawScore ?? 0, existingGrade.finalScore, assignment.maxScore, [], {},
@@ -249,7 +263,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       return;
     }
     if (
-      ieltsGradingMode &&
+      !feedbackOnly && ieltsGradingMode &&
       !gradeCriteria.every((criterion) => isValidIeltsBandScore(scores[criterion.key]))
     ) {
       setScoreError('IELTS criteria must use bands from 0 to 9 in 0.5 increments.');
@@ -262,7 +276,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
           points: scores[criterion.key],
         }))
       : undefined;
-    // Existing adjustments stay in storage; never invent or relabel a late deduction.
+    // Omit untouched adjustments so their original reasons stay in storage.
 
     const feedbackForGrade = pendingAiDecision?.feedbackMd ?? feedback.trim();
     const feedbackMdForGrade = existingGrade ? feedbackForGrade : feedbackForGrade || undefined;
@@ -281,7 +295,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         payload: {
           expectedSubmissionVersion: reviewedSubmissionVersion,
           ...(!feedbackOnly && { rubricBreakdown, rawScore, finalScore }),
-          band: ieltsGradingMode ? finalScore : undefined,
+          band: ieltsGradingMode && !feedbackOnly ? finalScore : undefined,
+          ...(correction.replacement && { adjustments: correction.replacement }),
           feedbackMd: feedbackMdForGrade,
         },
       });
@@ -335,10 +350,15 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       <TeacherGradePanels
         scoreError={scoreError}
         adjustments={adjustments}
+        adjustmentFields={correction.fields}
+        onAdjustmentChange={(index, value) => {
+          setAdjustmentEdits((current) => ({ ...current, [index]: value }));
+          setScoresEdited(true);
+          setScoreError(null);
+        }}
         assignment={assignment}
         feedback={feedback}
-        finalScore={feedbackOnly && existingGrade.scoreDisplay?.kind === 'points'
-          ? existingGrade.scoreDisplay.value : pointsError ? Number.NaN : finalScore}
+        finalScore={previewFinal}
         gradeCriteria={gradeCriteria}
         hasExistingGrade={Boolean(existingGrade)}
         ieltsGradingMode={ieltsGradingMode}
@@ -361,7 +381,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
           setScoreError(null);
           setScoreInputs((current) => ({ ...current, [criterionKey]: score }));
         }}
-        rawScore={pointsError ? Number.NaN : rawScore}
+        rawScore={previewRaw}
         rawScoreInput={rawScoreInput}
         reviewPanel={
           <AiFeedbackReviewPanel
