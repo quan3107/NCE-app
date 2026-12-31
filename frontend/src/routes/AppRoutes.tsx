@@ -146,10 +146,13 @@ function AppLayout() {
 }
 
 function HomeGate() {
-  const { currentUser } = useAuthStore();
-  // Switching actors clears the query cache. Reconnect the homepage to
-  // the new scope even when its previous content request is still pending.
-  return <HomeRoute key={`${currentUser.id}:${currentUser.role}`} />;
+  const { currentUser, isRestoringSession, isAuthenticated } = useAuthStore();
+  // The public heading can render immediately. Wait for optional credentials
+  // before starting the course query so it runs once in the right scope.
+  const courseScope = isRestoringSession && !isAuthenticated
+    ? null
+    : `${currentUser.id}:${currentUser.role}`;
+  return <HomeRoute courseScope={courseScope} />;
 }
 
 function CourseDetailWrapper() {
