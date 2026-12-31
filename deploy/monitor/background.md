@@ -44,7 +44,13 @@ Keep schedule and backup alarms independent and repeat while unresolved.
   of five minutes and active leases at expiry or 15 minutes. Inspect
   individual errors privately. Check locks and available workers. A
   completed poll can hide delivery failures and stranded AI rows.
-- Check notification and AI state independently. AI finalization can
+- Check notification and AI state independently. A read receipt changes
+  the general modification time. Use the delivery deadline when present
+  and fingerprint delivery state independently of reads. For a new send
+  or manual resend without a retry deadline, the schema only provides
+  the latest update as an enqueue estimate. Marking it read can postpone
+  that first warning. Inspect unresolved work independently.
+  AI finalization can
   mark a row failed while scheduling another attempt. Alert immediately
   for an exhausted failure and after five minutes overdue for a retry.
   Reconcile uncertain
@@ -71,8 +77,11 @@ Supply a private JSON object on stdin to
 - `captures` lists objects with `startedAt`, `completedAt` and `slot` for the last eight
   due slots (24 hours), plus any newer captures and the verified point.
   Preserve independently confirmed slot evidence after pruning. Count
-  only scheduled captures started in the first 30 minutes of their UTC
-  slot and completed by that deadline. Set `slot` to the scheduled UTC
+  only successful scheduled captures that finish within 30 minutes of
+  service launch and by minute 31 of their UTC slot. The [timer](../recovery/nce-backup.timer)
+  permits one minute of jitter before the [service](../recovery/nce-backup.service)
+  starts. Verify dispatch within that minute and successful service exit
+  independently. Snapshot start may follow dispatch. Set `slot` to the scheduled UTC
   boundary only when independent protected records tie that timer
   invocation to that exact repository and snapshot. Host, tag and time
   alone cannot establish provenance. Use null for manual, unverified or
@@ -88,19 +97,19 @@ Supply a private JSON object on stdin to
   the restore time.
 
 Reject observations over five minutes old. Evaluate a UTC slot on the
-first fresh observation at least 30 minutes after its boundary. Allow at
+first fresh observation at least 31 minutes after its boundary. Allow at
 most one five-minute polling interval for observation, then page even on
 missing evidence. A 03:29 completion observed at 03:32 counts for 03:00.
 
 On a separate watchdog outside the observer and VM, pre-schedule a
-deadline for **each UTC slot plus 35 minutes**. Require authenticated
+deadline for **each UTC slot plus 36 minutes**. Require authenticated
 evidence of a passing check for that target and slot with `checkedAt`
-at or after slot plus 30 minutes and received by the deadline. Keep
+at or after slot plus 31 minutes and received by the deadline. Keep
 the receipt private. Reject future times and replays from earlier slots.
 Page at the deadline on a missing receipt even if a regular heartbeat
 arrived recently. Never wait for the observer to resume or extend this
 deadline on restart. A 03:29 observation followed by silence must page
-at 03:35. Confirm the watchdog's own schedule and delivery independently.
+at 03:36. Confirm the watchdog's own schedule and delivery independently.
 
 Alert at five hours of verified data age independently. The six-hour
 objective remains proposed. Preserve the last verified copy, check the
