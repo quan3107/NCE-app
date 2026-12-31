@@ -279,7 +279,14 @@ test('validate the complete overlay offline without starting containers', (t) =>
       continue
     }
     assert.equal(check.status, 0, check.stderr)
-    const { api, postgres } = JSON.parse(check.stdout).services
+    const { api, postgres, cloudflared } = JSON.parse(check.stdout).services
+    for (const service of [api, postgres]) {
+      assert.deepEqual(service.logging, {
+        driver: 'local',
+        options: { 'max-size': '10m', 'max-file': '3' },
+      })
+    }
+    assert.equal(cloudflared.logging.driver, 'none')
     assert.equal(api.image, env.NCE_RELEASE_IMAGE)
     assert.equal(api.environment.NCE_WORKERS_PAUSED, mode)
     assert.equal(api.environment.DIRECT_URL, undefined)
