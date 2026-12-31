@@ -4,6 +4,8 @@
  * Why: Validates browser workflows against an environment-selected real backend.
  */
 
+import { existsSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 
 import { defineConfig, devices } from '@playwright/test';
@@ -17,6 +19,37 @@ const frontendHost = frontendURL.hostname.replace(/^\[(.*)\]$/, '$1');
 const frontendPort = frontendURL.port || '80';
 const apiBaseURL =
   process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+// Validate grading targets before Playwright starts either server.
+function checkGradeTargets(apiBase: string) {
+  if (process.env.PLAYWRIGHT_CLASSROOM_GRADES !== 'true') return;
+  const env = process.env;
+  // npm start binds all interfaces. A local URL alone does not restrict
+  // incoming connections to the temporary server.
+  const addresses = Object.values(networkInterfaces()).flat();
+  if (!addresses.some((item) => item?.address === '127.0.0.1') ||
+      addresses.some((item) => !item?.internal)) {
+    throw new Error('Grading requires a network namespace with loopback only.');
+  }
+  if (env.PLAYWRIGHT_R2_ENABLED === 'true' || Object.keys(env).some((key) => key.startsWith('R2_')) ||
+      existsSync(path.resolve(__dirname, '../backend/.env')) || existsSync(path.resolve(__dirname, '.env'))) {
+    throw new Error('Grading requires a clean CI environment without storage credentials or dotenv.');
+  }
+  if (!env.CI || env.NODE_ENV !== 'test' || env.PLAYWRIGHT_BACKEND_COMMAND !== 'npm start' ||
+      env.PLAYWRIGHT_BACKEND_HEALTH_URL || env.DIRECT_URL || env.NCE_WORKERS_PAUSED !== 'true' ||
+      (env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3010') !== 'http://127.0.0.1:3010' ||
+      apiBase !== 'http://127.0.0.1:4000/api/v1') {
+    throw new Error('Grading requires the isolated CI browser setup.');
+  }
+  for (const [name, role] of [['DATABASE_URL', 'nce_runtime'], ['JOB_DATABASE_URL', 'nce_job_runner']]) {
+    const url = new URL(env[name] ?? '');
+    if (url.protocol !== 'postgresql:' || url.host !== '127.0.0.1:5432' ||
+        url.username !== role || url.pathname !== '/nce_test' || url.search || url.hash) {
+      throw new Error('Expected the disposable grading database.');
+    }
+  }
+}
+
+checkGradeTargets(apiBaseURL);
 const backendCommand = process.env.PLAYWRIGHT_BACKEND_COMMAND;
 const backendEnvironment = process.env.CI
   ? {

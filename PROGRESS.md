@@ -17,6 +17,8 @@ and
 
 - **2026-12-31 External readiness.** The [offline probe tests](deploy/monitor/readiness.md) cover challenges, stale readiness, timeout and denial. External IP and alert delivery remain open.
 
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** The teacher post, learner read and PostgreSQL agreed on 60 points. The peer got 404 and an empty batch. Verified a rubric breakdown, official zero and missing scores. GRADE-03 failed on another submission. The API stored 76/75 and marked it graded. Hosted verification remains open.
+
 - **2026-12-31 termination signals** Both SIGINT and SIGTERM passed [shutdown sequencing](backend/tests/server.test.ts) with HTTP, job drain and Prisma completion held separately. The existing pg-boss drain checks also passed. Hosted checks remain open.
 
 - **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
@@ -423,6 +425,8 @@ and
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
 
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
+
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** Confirmed 60/75 and 80% with feedback, label, grader and time after #319. Chromium verified band 7.5, linked rubric points, zero, unavailable, empty and failed list recovery. GRADE-03 failed when incomplete input attempted a zero grade (intercepted) and the form sent 76/75. Physical phone verification remains open.
 
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
 

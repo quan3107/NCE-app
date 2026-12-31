@@ -5,13 +5,14 @@
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { checkEmptyGrades, checkExamples, checkGrade, restrictGradingContext } from './classroom-grades';
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { checkDownload, retrySecondUpload } from './classroom-files';
 
 type AuthResponse = {
   accessToken: string;
-  user: { id: string; email: string; role: 'teacher' | 'student' };
+  user: { fullName: string; id: string; email: string; role: 'teacher' | 'student' };
 };
 
 type AssignmentResponse = {
@@ -148,8 +149,13 @@ async function openStudentAssignment(page: Page, title: string): Promise<void> {
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 
-test('generic assignments enforce real submission and storage contracts', async ({ page, request }) => {
+test('generic assignments enforce real submission and storage contracts', async ({ browser, page, request }) => {
   test.setTimeout(120_000);
+  const runGrades = process.env.PLAYWRIGHT_CLASSROOM_GRADES === 'true';
+  if (runGrades) await restrictGradingContext(page);
+  if (!runGrades) test.info().annotations.push({
+    type: 'grading omitted', description: 'Requires PLAYWRIGHT_CLASSROOM_GRADES=true on disposable CI.',
+  });
   await mkdir(evidenceDir, { recursive: true });
   const createdAssignments: AssignmentResponse[] = [];
 
@@ -241,7 +247,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     const linkAssignment = await createGenericAssignment(page, {
       type: 'link',
       title: `E2E Generic Link ${suffix}`,
-      maxScore: 40,
+      maxScore: runGrades ? 75 : 40,
       publish: true,
     });
     const fileAssignment = await createGenericAssignment(page, {
@@ -320,6 +326,32 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-04-link-submission.png'),
     });
+
+    // Grade only the disposable local demo assignment. Use separate sessions.
+    if (runGrades) {
+      const teacher = await browser.newPage();
+      try {
+        await restrictGradingContext(teacher);
+        const grader = await loginThroughBrowser(teacher, teacherEmail);
+        const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
+        await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
+          studentAuth.accessToken, peer.accessToken, grader.user, linkSubmission.id);
+        await checkExamples(page, apiBaseURL, textAssignment.courseId, studentAuth.accessToken, grader.accessToken, async (kind) => {
+          const example = await createGenericAssignment(teacher, {
+            type: 'text', title: `E2E Generic ${kind} ${suffix}`, maxScore: 20, publish: true,
+          });
+          createdAssignments.push(example);
+          return example;
+        });
+        await logoutThroughBrowser(teacher);
+        await loginThroughBrowser(teacher, 'sofia.mendes@ielts.local');
+        await checkEmptyGrades(teacher);
+        await logoutThroughBrowser(teacher);
+      } finally {
+        await teacher.close();
+      }
+      return; // Never enter storage or select a file in grading mode.
+    }
 
     // STU-05: the real sign/complete APIs back a browser upload; canonical metadata is submitted.
     await openStudentAssignment(page, fileAssignment.title);
