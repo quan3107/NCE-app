@@ -1,0 +1,111 @@
+<!-- deploy/recovery/media.md binds independent protected copies to the database point. -->
+# Recover lesson assets and accepted objects
+
+Use only approved private targets and synthetic data for rehearsal.
+Keep workers stopped, email blocked and traffic closed. Freeze all media
+and reference changes before database capture. Finish or reject uploads,
+block cleanup, retain object versions and keep the freeze through verified
+media capture. A database-only point cannot establish media recovery.
+For online capture use immutable versions and the exact database snapshot
+inventory from an isolated restore. Stop if any required version is missing.
+
+## Independent copy
+
+1. On a trusted collector outside Oracle use new 0700 directories on
+   protected storage, umask 077, no tracing and a **separate** Restic
+   repository and escrowed key. Verify the repository ID independently.
+   Keep the backup account and deletion authority unavailable to the app.
+   Record the database snapshot ID, UTC cutoff, asset version, bucket,
+   media snapshot ID, inventory digest and repository ID together in the
+   independent ledger. Retain media at least as long as any dependent
+   database point. Verify retrieval before allowing lifecycle deletion.
+2. From the release root export `rehearsal_sql -f - < deploy/recovery/media.sql`
+   to `$stage/files.json` using the verified database point. Include all
+   accepted objects and tombstones, never pending uploads. Check the
+   published lesson and exercise audio references against the complete
+   protected tree. Copy **all** of `NCE_ASSET_ROOT/.` to `$stage/assets`,
+   including hidden files. Reject symlinks and special files. Compare
+   the sorted relative paths and SHA-256 of every file independently
+   against the frozen source. Keep both inventories private.
+3. For each accepted row validate the approved bucket, UUID, owner and
+   exact `uploads/<owner>/<id>/<filename>` key before retrieval. Use an
+   authorized read-only object client to fetch that exact version privately
+   to `$stage/objects/<id>`. Use only a validated UUID as a filename.
+   Require the recorded MIME type, length and SHA-256. Never infer accepted
+   keys from a bucket listing. Stop on an unsupported legacy row, missing
+   file, duplicate, empty inventory or inconsistent metadata.
+4. Set absolute private paths, export the independent Restic configuration
+   and set `bucket` to the approved source name. Run from the release root.
+   The comparator checks all staged files, not the completeness of an
+   external export. Keep the independent source checks above.
+
+```bash
+set -euo pipefail
+umask 077
+digest=$(node deploy/recovery/media.mjs "${stage:?}" "${bucket:?}")
+[[ $digest =~ ^[a-f0-9]{64}$ ]]
+media=$(cd "$stage" && restic backup --tag media --json . |
+  jq -ser 'map(select(.message_type=="summary")) | select(length==1) | .[0].snapshot_id')
+[[ $media =~ ^[a-f0-9]{64}$ ]]
+```
+
+## Isolated recovery
+
+Use only an empty private target and new directories. Never remove
+source objects to simulate loss. In a disposable working copy omit one
+lesson file and one accepted object. Require the inventory check to fail
+or its digest to differ. Restore independently using the full snapshot ID
+and digest from the protected ledger.
+
+```bash
+set -euo pipefail
+umask 077
+restic restore "${media:?}" --target "${recovered:?}" --verify
+actual=$(node deploy/recovery/media.mjs "$recovered" "${bucket:?}")
+test "$actual" = "${digest:?}"
+rehearsal_sql -f - < deploy/recovery/media.sql | cmp -s - "$recovered/files.json"
+```
+
+Compare the new cluster's original file inventory **before** remapping.
+Mount the recovered assets read-only. Restore each object to the approved
+private target with the exact original key, content type and create-only
+writes. Verify an independent readback by size and SHA-256. Reject an
+existing conflicting object. Never overwrite a mismatched target.
+
+If the bucket changes, require explicit target approval and an offline
+transaction. Lock `public.files`, require every source ID, owner, key,
+bucket and checksum to match the authenticated inventory and update only
+those IDs from the old bucket to the approved replacement. Check affected
+counts including tombstones. Reconcile embedded submission metadata
+(`files[].bucket`, object keys and speaking references) against canonical
+IDs. Preserve file IDs and keys. Stop and roll back on any key change,
+ambiguous mapping or missing reference. Review the exact row changes
+before committing. Set the API's storage account, jurisdiction, bucket
+and credentials to the verified destination. Export the updated rows into
+a separate copy of the readback tree. Require the same digest with the
+new approved bucket. The comparator validates the bucket separately and
+excludes only its name from the digest. Never edit the backup.
+
+Before reopening, use fresh synthetic sessions on a fenced test copy.
+[Verify protected lesson playback](../database/fixtures.md#check-protected-playback).
+Request `GET /api/v1/files/{id}/content` as the enrolled student for the
+published listening recording. Require a successful signed GET, exact
+bytes, correct MIME and successful audio decoding. Require 403 for the
+unenrolled peer and 401 for anonymous metadata requests on both routes.
+Check attachment and speaking references using the
+[continuity procedure](../storage/continuity.md) when present. Discard
+test sessions, keep credentials quarantined and observe the signed-link
+expiry gate. Account for reads, writes, storage and retention before
+approving any provider check.
+
+## Local results
+
+Run `node --test deploy/recovery/media.test.mjs` for loss, corruption,
+symlink and bucket controls. On 2026-12-31 the offline drill restored a
+missing dictation asset and listening object from a separate encrypted
+Restic archive. Both recovered Ogg files decoded with FFmpeg. Against
+restored PostgreSQL the API returned matching bytes through the signed
+lesson route and an SDK-signed loopback object URL. The local endpoint
+served only the expected URL. Peer and anonymous checks passed. This
+does not verify provider signatures, browser playback, physical backup
+separation or a live bucket migration.
