@@ -1,6 +1,6 @@
 // frontend/e2e/classroom-unread.ts checks the same notification counts
 // the workspace displays, including transient values during restoration.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse, type Page, type Request, type Response } from '@playwright/test';
 
 import { apiBaseURL } from './classroom-targets';
 
@@ -12,6 +12,10 @@ export async function unreadCount(request: APIRequestContext, token: string, use
   const response = await request.get(apiBaseURL + '/notifications', {
     headers: { authorization: 'Bearer ' + token }, maxRedirects: 0,
   });
+  return countOwned(response, userId);
+}
+
+async function countOwned(response: APIResponse | Response, userId: string) {
   expect(response.status()).toBe(200);
   const rows: Notification[] = await response.json();
   expect(rows.every((row) => row.userId === userId)).toBe(true);
@@ -40,6 +44,25 @@ export async function checkDistinctInboxes(
     }
   }
   expect(counts.size, 'Use a fresh demo seed with distinct notification counts').toBe(2);
+}
+
+// A failed inbox read also renders zero. Require the browser's own GET
+// on each document before comparing the UI to the independent API count.
+export function trackInboxes(page: Page) {
+  const pending: Request[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && request.url() === apiBaseURL + '/notifications') {
+      pending.push(request);
+    }
+  });
+  return async (userId: string, expected: number) => {
+    await expect.poll(() => pending.length).toBeGreaterThan(0);
+    for (const request of pending.splice(0)) {
+      const response = await request.response();
+      expect(response).not.toBeNull();
+      expect(await countOwned(response!, userId)).toBe(expected);
+    }
+  };
 }
 
 export async function checkUnread(page: Page, role: Role, count: number) {
