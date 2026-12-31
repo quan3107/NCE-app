@@ -2,6 +2,48 @@
 // account identity after password and local provider sign-in.
 import { expect, type Page } from '@playwright/test';
 
+export type WorkspaceItem = { label: string; path: string; badgeSource: string | null };
+
+// Independent of /me. The seeded workspaces share labels but have different
+// destinations. A correct redirect must not conceal a foreign menu.
+const destinations = {
+  student: {
+    Dashboard: 'dashboard', Assignments: 'assignments', 'NCE Path': 'nce',
+    Grades: 'grades', Notifications: 'notifications', Profile: 'profile',
+  },
+  teacher: {
+    Dashboard: 'dashboard', Courses: 'courses', Assignments: 'assignments',
+    Submissions: 'submissions', Notifications: 'notifications', 'NCE Lessons': 'nce-lessons',
+    Rubrics: 'rubrics', Analytics: 'analytics', Profile: 'profile',
+  },
+  admin: {
+    Dashboard: 'dashboard', Users: 'users', Courses: 'courses', Enrollments: 'enrollments',
+    'Audit Logs': 'logs', Content: 'content', Settings: 'settings', Profile: 'profile', Analytics: 'analytics',
+  },
+};
+
+export function checkDestinations(
+  role: keyof typeof destinations,
+  items: (WorkspaceItem & { children: unknown[] })[],
+) {
+  const expected = Object.entries(destinations[role]).map(([label, suffix]) => ({
+    label, path: '/' + role + '/' + suffix,
+  }));
+  expect(items).toHaveLength(expected.length);
+  expect(items.map(({ label, path }) => ({ label, path }))).toEqual(expect.arrayContaining(expected));
+  for (const item of items) expect(item.children).toEqual([]);
+  return items.map(({ label, path, badgeSource }) => ({ label, path, badgeSource }));
+}
+
+export async function checkWorkspaceLinks(page: Page, items: WorkspaceItem[]) {
+  const rows = page.locator('nav[aria-label="Workspace"] button[data-navigation-path]');
+  await expect(rows).toHaveCount(items.length);
+  for (const item of items) {
+    const entry = page.locator('nav[aria-label="Workspace"] button[data-navigation-path="' + item.path + '"]');
+    await expect(entry.locator('.truncate')).toHaveText(item.label);
+  }
+}
+
 export async function checkDashboard(
   page: Page,
   user: { fullName: string; role: 'student' | 'teacher' | 'admin' },
