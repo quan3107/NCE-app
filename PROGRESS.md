@@ -420,7 +420,7 @@ and
 
 ## Frontend
 
-- **2026-12-31 Homepage restoration.** A session change cleared the pending homepage query. The home route now reconnects when the user or role changes. On isolated loopback the heading appeared for all three roles on direct visits and reloads in both response orders. Anonymous visitors still load content independently of sign-in.
+- **2026-12-31 Homepage restoration.** Session restoration used to clear a pending homepage query. Public content now stays available across account changes while featured courses wait for the correct credentials. On isolated loopback all 12 combinations of role, visit and response order displayed the heading with a single CMS request per visit. Anonymous access also passed.
 
 - **2026-12-31 Grade scale.** The grade list now maps server results with current assignment metadata. Two delayed-load tests reproduced the stale 100-point scale. Local Chromium showed 60/75 and 80% on initial load and reload after the fix. No stored grade changed.
 
