@@ -44,6 +44,7 @@ async function main() {
       new Set(users.map((u) => u.email)).size === 50,
     "Unexpected workload",
   );
+  const issued = new Set();
   const actors = users.map((user, index) => {
     const reference = fixture.users[index < 48 ? index : index + 52];
     check(
@@ -54,7 +55,7 @@ async function main() {
         /^[a-f0-9]{48}$/.test(user.password),
       "Unexpected account",
     );
-    return { index, user, origin };
+    return { index, user, origin, issued };
   });
   save("started", { run, mode });
   const writes = [];
