@@ -417,7 +417,7 @@ downloads and returned the correct first 32 bytes on range requests.
 Peer lookups returned 403. Anonymous lookups and unsigned audio returned 401.
 
 Neither guest had public ingress, a connector or external storage access.
-Keep [hosted recovery](https://github.com/quan3107/NCE-app/issues/279)
+Keep [hosted Tunnel recovery](https://github.com/quan3107/NCE-app/issues/215)
 open. On a separately approved host repeat the
 [Tunnel recovery checks](tunnel/README.md#verify-isolation-privacy-and-recovery),
 including automatic reconnection, external health, direct-port isolation,
