@@ -22,7 +22,7 @@ export type Grade = {
   assignmentId: string;
   studentId: string;
   rubricBreakdown: GradeRubricBreakdownItem[];
-  rawScore: number;
+  rawScore: number | null;
   adjustments: number;
   finalScore: number;
   band?: number;
