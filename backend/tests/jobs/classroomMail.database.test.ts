@@ -99,20 +99,38 @@ it.runIf(enabled)(
           },
         })
         const reminders = () =>
-          prisma.notification.count({
-            where: {
-              type: 'due_soon',
-              channel: 'email',
-              userId: { in: [student, revoked] },
+          prisma.notification.findMany({
+            where: { payload: { path: ['assignmentId'], equals: assignment.id } },
+            select: {
+              userId: true,
+              channel: true,
+              status: true,
+              type: true,
+              payload: true,
             },
           })
         await job(handleDueSoonJob)
-        expect(await reminders()).toBe(0)
+        expect(await reminders()).toEqual([])
         const dueAt = new Date(Date.now() + 23 * hour)
         await prisma.assignment.update({ where: { id: assignment.id }, data: { dueAt } })
         await job(handleDueSoonJob)
         await job(handleDueSoonJob)
-        expect(await reminders()).toBe(2)
+        const queued = await reminders()
+        expect(queued).toHaveLength(4)
+        for (const userId of [student, revoked]) {
+          for (const channel of ['inapp', 'email']) {
+            expect(queued).toContainEqual({
+              userId,
+              channel,
+              type: 'due_soon',
+              status: 'queued',
+              payload: expect.objectContaining({
+                assignmentId: assignment.id,
+                dueAt: dueAt.toISOString(),
+              }),
+            })
+          }
+        }
         await prisma.enrollment.updateMany({
           where: { courseId, userId: revoked },
           data: { deletedAt: new Date() },
