@@ -412,7 +412,7 @@ and
 
 ## Frontend
 
-- **2026-12-31 [Classroom access](deploy/classroom/README.md).** All six foreign dashboard and API combinations were denied. Seven local OAuth cases passed. AUTH-11 remains open. Each role showed its own profile after refresh while the profile request was pending, on both fresh tab and reload. Hosted and phone checks remain open.
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** All six foreign dashboard and API combinations were denied. Seven local OAuth cases passed. For AUTH-11 each role showed its own profile while the profile request was pending, on both fresh tab and reload. AUTH-12 direct home navigation was inconclusive after ten seconds despite HTTP 200. The NCE button worked. Recheck both on the host and phone.
 
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
 
