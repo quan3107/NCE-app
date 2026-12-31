@@ -124,6 +124,12 @@ export async function checkGrade(
   });
   expect(denied.status()).toBe(404);
   expect((await denied.text()).includes(feedback)).toBe(false);
+  const peerBatch = await learner.request.post(apiBase + '/submissions/grades', {
+    headers: { authorization: 'Bearer ' + peerToken },
+    data: { submissionIds: [submissionId] }, maxRedirects: 0,
+  });
+  expect(peerBatch.status()).toBe(200);
+  expect(await peerBatch.json()).toEqual({ items: [] });
   const time = await learner.evaluate((iso) => {
     const date = new Date(iso);
     const day = date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -200,4 +206,99 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, token: st
   expect(official.status()).toBe(200);
   expect(Number((await official.json()).finalScore)).toBe(76);
   recordDefect('The API published 76 on a 75-point assignment.');
+}
+
+export async function checkEmptyGrades(learner: Page) {
+  await learner.goto('/student/grades');
+  await expect(learner.getByRole('heading', { name: 'No Grades Yet' })).toBeVisible();
+  await expect(learner.getByText(/Graded by /)).toHaveCount(0);
+  await learner.getByRole('button', { name: 'View Assignments' }).click();
+  await expect(learner).toHaveURL(/\/student\/assignments$/);
+}
+
+// Keep edge cases independent of the posted score and bounds probes.
+export async function checkExamples(
+  page: Page, base: string, owner: string, grader: string,
+  create: (kind: string) => Promise<{ id: string; title: string }>,
+) {
+  const batchURL = base + '/submissions/grades';
+  const card = (name: string) => page.locator('[data-slot="card"]').filter({
+    has: page.getByRole('heading', { name, exact: true }),
+  });
+  const examples = [
+    { kind: 'Rubric', points: 15, expected: '15/20', percentage: '75%' },
+    { kind: 'Zero', points: 0, expected: '0/20', percentage: '0%' },
+    { kind: 'Unavailable', points: undefined, expected: 'Score unavailable', percentage: null },
+  ];
+  const checks = [];
+  const rubric = [{ criterion: 'Evidence', points: 8 }, { criterion: 'Organization', points: 7 }];
+  for (const example of examples) {
+    const assignment = await create(example.kind);
+    const submitted = await page.request.post(base + '/assignments/' + assignment.id + '/submissions', {
+      headers: { authorization: 'Bearer ' + owner },
+      data: { status: 'submitted', payload: { content: 'Example paragraph for feedback.' } },
+    });
+    expect(submitted.ok()).toBe(true);
+    const submission = await submitted.json();
+    const url = base + '/submissions/' + submission.id + '/grade';
+    const written = await page.request.put(url, {
+      headers: { authorization: 'Bearer ' + grader },
+      data: {
+        expectedSubmissionVersion: 1, rawScore: example.points, finalScore: example.points,
+        rubricBreakdown: example.kind === 'Rubric' ? rubric : undefined,
+        feedbackMd: '## Revision\n- Explain <strong>why</strong> in the next draft.',
+      },
+    });
+    expect(written.status()).toBe(200);
+    const official = await page.request.get(url, { headers: { authorization: 'Bearer ' + owner } });
+    expect(official.status()).toBe(200);
+    const result = await official.json();
+    expect(result.submissionId).toBe(submission.id);
+    if (example.points === undefined) {
+      expect(result.rawScore).toBeNull();
+      expect(result.finalScore).toBeNull();
+    } else {
+      expect(Number(result.finalScore)).toBe(example.points);
+    }
+    if (example.kind === 'Rubric') expect(result.rubricBreakdown).toEqual(rubric);
+    checks.push({ ...example, title: assignment.title });
+  }
+  // Block only this browser's list read, then retry against the live local API.
+  await page.route(batchURL, (route) => route.fulfill({ status: 503, json: { message: 'Try later' } }));
+  await page.reload();
+  await expect(page.getByText('Unable to load grades.')).toBeVisible({ timeout: 20000 });
+  await page.unroute(batchURL);
+  const retried = page.waitForResponse((r) => r.url() === batchURL && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  const grades = await retried;
+  expect(grades.status()).toBe(200);
+  const { items } = await grades.json();
+  expect(items).toContainEqual(expect.objectContaining({
+    feedback: expect.stringContaining('Excellent progression and precise vocabulary.'),
+    finalScore: expect.stringMatching(/^7\.50?$/),
+  }));
+  for (const view of ['retry', 'reload']) {
+    if (view === 'reload') await page.reload();
+    const essay = card('Academic Essay: Technology and Society');
+    await expect(essay.getByText('7.5', { exact: true })).toBeVisible();
+    await expect(essay.getByText('IELTS band', { exact: true })).toBeVisible();
+    await expect(essay.getByText(/Excellent progression and precise vocabulary/)).toBeVisible();
+    for (const check of checks) {
+      const result = card(check.title);
+      await expect(result.getByText(check.expected, { exact: true })).toBeVisible();
+      if (check.percentage) {
+        await expect(result.getByText(check.percentage, { exact: true })).toBeVisible();
+      } else {
+        await expect(result.getByText(/\d+%/)).toHaveCount(0);
+      }
+      await expect(result.getByText('Explain <strong>why</strong> in the next draft.')).toBeVisible();
+      await expect(result.locator('strong').filter({ hasText: 'why' })).toHaveCount(0);
+      if (check.kind === 'Rubric') {
+        for (const item of rubric) {
+          const row = result.getByText(item.criterion, { exact: true }).locator('..');
+          await expect(row.getByText(item.points + ' points')).toBeVisible();
+        }
+      }
+    }
+  }
 }
