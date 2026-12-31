@@ -37,6 +37,7 @@ test('large grade lists retain every result across batches of at most 100 IDs', 
   expect(apiClient).toHaveBeenCalledTimes(3);
   expect(vi.mocked(apiClient).mock.calls.map(([, options]) => (options!.body as { submissionIds: string[] }).submissionIds.length)).toEqual([100, 100, 1]);
   expect(result.current.data!.map(grade => grade.submissionId)).toEqual(submissions.map(row => row.id));
+  expect(result.current.data![0]).toMatchObject({ rawScore: null, finalScore: 75 });
   client.clear();
 });
 
