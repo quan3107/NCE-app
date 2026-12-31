@@ -83,6 +83,10 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   request,
 }) => {
   test.setTimeout(120_000);
+  if (process.env.PLAYWRIGHT_CLASSROOM_LESSON === "true" &&
+      (apiBaseURL !== "http://127.0.0.1:4000/api/v1" || !process.env.CI || !process.env.PLAYWRIGHT_BACKEND_COMMAND)) {
+    throw new Error("Use only a disposable CI server for lesson completion.");
+  }
   await mkdir(evidenceDir, { recursive: true });
 
   const owner = await apiLogin(request, ownerEmail);
@@ -246,4 +250,55 @@ test("seeded NCE audio plays and remains course-scoped", async ({
       await request.get(new URL(revocableLocation.url, apiOrigin).toString())
     ).status(),
   ).toBe(403);
+
+  // This changes lesson progress. Opt in only on a fresh disposable seed.
+  if (process.env.PLAYWRIGHT_CLASSROOM_LESSON !== "true") return;
+  const next = pathPayload.lessons[1];
+  expect(pathPayload.lessons[0].id).toBe(lesson!.id);
+  expect(next.title).toBe("Is This Your...?");
+  const complete = `${apiBaseURL}/courses/${courseId}/nce-lessons/${lesson!.id}/complete`;
+  const finish = page.getByRole("button", { name: "Mark lesson complete" });
+  await expect(finish).toBeDisabled();
+  expect((await request.post(complete, { headers: authorization(student) })).status()).toBe(400);
+  const submit = page.getByRole("button", { name: "Submit attempt" });
+  await expect(submit).toHaveCount(5);
+  for (const button of await submit.all()) await expect(button).toBeDisabled();
+  await page.getByLabel("Match handbag").selectOption("a small bag");
+  await page.getByLabel("Match pardon").selectOption("please repeat");
+  await page.getByLabel("Match excuse me").selectOption("polite interruption");
+  await page.getByLabel(/Answer for Complete/).fill("this");
+  await page.getByLabel(/Answer for Listen/).selectOption("Excuse me");
+  await page.getByLabel(/Answer for Record/).fill("Excuse me. Is this your handbag?");
+  await page.getByLabel(/Answer for Choose/).selectOption("Yes, it is.");
+  for (let index = 0; index < 5; index++) {
+    const button = submit.nth(index);
+    const result = page.waitForResponse((response) =>
+      response.request().method() === "POST" && /\/nce-attempts\/[^/]+\/submit$/.test(response.url()),
+    );
+    await button.click();
+    const saved = await result;
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({ courseId, lessonId: lesson!.id, status: "submitted" });
+    await expect(button).toBeDisabled();
+  }
+  await finish.click();
+  await expect(page.getByText("Lesson completed", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Lesson completed", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Match handbag")).toHaveValue("a small bag");
+  await expect(page.getByLabel(/Answer for Complete/)).toHaveValue("this");
+  const pathURL = `${apiBaseURL}/courses/${courseId}/nce-path`;
+  const persisted = await request.get(pathURL, { headers: authorization(student) });
+  expect(persisted.status()).toBe(200);
+  const { lessons } = await persisted.json();
+  expect(lessons[0]).toMatchObject({
+    id: lesson!.id, progress: { status: "completed", completedAt: expect.any(String) },
+  });
+  expect(lessons[1]).toMatchObject({ id: next.id, progress: null });
+  expect((await request.get(pathURL, { headers: authorization(unrelatedStudent) })).status()).toBe(403);
+  expect((await request.post(complete, { headers: authorization(unrelatedStudent) })).status()).toBe(403);
+  await page.getByRole("button", { name: "Next lesson" }).click();
+  await expect(page).toHaveURL(`/student/nce/courses/${courseId}/lessons/${next.id}`);
+  await expect(page.getByRole("heading", { name: next.title, exact: true })).toBeVisible();
+  await expect(page.getByText("Lesson completed", { exact: true })).toHaveCount(0);
 });
