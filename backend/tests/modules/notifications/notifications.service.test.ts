@@ -207,6 +207,22 @@ describe('notifications.service', () => {
     expect(prisma.notification.updateMany).not.toHaveBeenCalled()
   })
 
+  it('keeps restored email on hold even for an administrator', async () => {
+    const notificationId = '7f6c9f72-1e95-4f36-8f06-0f0a9ed0b1c2'
+    prisma.notification.findFirst.mockResolvedValueOnce({
+      id: notificationId,
+      type: 'graded',
+      channel: 'email',
+      status: 'delivery_unknown',
+      failureReason: 'restore_delivery_unverified',
+      deletedAt: null,
+    })
+    await expect(resendNotification({ notificationId })).rejects.toMatchObject({
+      statusCode: 409,
+    })
+    expect(prisma.notification.updateMany).not.toHaveBeenCalled()
+  })
+
   it('allows admin resend for unknown delivery state', async () => {
     prisma.notification.findFirst.mockResolvedValueOnce({
       id: '7f6c9f72-1e95-4f36-8f06-0f0a9ed0b1c2',
