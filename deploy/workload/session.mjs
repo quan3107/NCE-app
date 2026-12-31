@@ -71,6 +71,7 @@ function refreshCookie(headers) {
   return active;
 }
 
+export class TransientRead extends Error {}
 export async function request(
   vu,
   path,
@@ -100,6 +101,15 @@ export async function request(
       signal: AbortSignal.timeout(30000),
     });
     status = response.status;
+    if (
+      method === "GET" &&
+      !response.headers.has("cf-mitigated") &&
+      [408, 500, 502, 503, 504].includes(status) &&
+      response.headers.get("content-type")?.split(";")[0] === "application/json"
+    ) {
+      await bounded(response);
+      throw new TransientRead();
+    }
     check(
       !response.headers.has("cf-mitigated") && expected.includes(status),
       "Unexpected API status",
@@ -136,6 +146,15 @@ export async function request(
         data: status === 200 ? undefined : data,
       };
     return data;
+  } catch (e) {
+    if (
+      method === "GET" &&
+      !status &&
+      (e.name === "TimeoutError" ||
+        ["ECONNRESET", "UND_ERR_SOCKET", "ETIMEDOUT"].includes(e.cause?.code))
+    )
+      throw new TransientRead();
+    throw e;
   } finally {
     vu.record?.({
       start,
