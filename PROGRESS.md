@@ -35,7 +35,7 @@ and
 
 - **2026-12-30 release SSH** Exercised the [restricted command](deploy/release/transport.md) with local doubles. Hosted Access, key and tunnel checks remain open.
 
-- **2026-12-31 Background monitoring.** [Local checks](deploy/monitor/background.md) flagged missing schedules, overdue retries, expired leases, failed jobs and stranded mail and AI work on disposable PostgreSQL 17 with the installed pg-boss schema and synthetic application tables. Future retries stayed quiet. Synthetic backup age and stale evidence tests passed. Hosted evidence and alerting remain open.
+- **2026-12-31 Background monitoring.** [Local checks](deploy/monitor/background.md) flagged missing schedules, overdue retries, expired leases, failed jobs and stranded mail and AI work on disposable PostgreSQL 17 with the installed pg-boss schema and synthetic application tables. Future retries stayed quiet. Synthetic backup age and stale evidence tests passed. Six SQL checks verified read receipts leave stall timing intact and a manual resend starts a new five-minute interval. Hosted evidence and alerting remain open.
 
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
