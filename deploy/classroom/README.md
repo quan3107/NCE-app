@@ -31,19 +31,18 @@ CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 
 
 Three Chromium password session checks, twelve independent homepage checks and
 seven local OAuth cases passed. **AUTH-11 remains a defect.** Open
-a fresh profile tab with refresh held, then release it. Hold the first profile response
-independently of navigation. Starting at that hold, watch for early
-rendering for up to three seconds. Continuous loading is expected
-until release. Then require navigation, the correct profile and an
-enabled editor. Treat missing observation evidence or a route that
-never settles after release as a failed check. The test
-uses the Vite profile module's browser stack frame to distinguish two
-callers of the same endpoint and fails if the frame is unavailable.
-On both the initial navigation and reload each role showed its own
-profile before `/me` settled. The catalog expects loading until both
-checks finish. Playwright annotates this separately from identity
-failures. After release the rendered email, profile and refresh identity
-agreed. No foreign view was observed.
+a fresh profile tab with refresh held, then release it. Hold both
+`/me` responses. Release navigation first, then repeat with the editor
+first. Test fresh tabs and reloads in each order. Allow up to three
+seconds for the first response to update the UI. Monitor loading
+through the last release. Then require the correct route, navigation,
+identity and enabled editor. Missing Vite caller frames, missing
+responses and failures to settle fail the check.
+
+Each role showed its own profile before both reads settled. Playwright
+records that defect separately. The editor stayed disabled while its
+own response was held. After release the rendered email, profile and
+refresh identity agreed. No foreign view was observed.
 
 **AUTH-12 passed locally after [the homepage fix](https://github.com/quan3107/NCE-app/pull/324).**
 Before the fix, fresh tabs and reloads stayed on “Loading homepage
@@ -170,8 +169,16 @@ login. After logout reload the protected route and require sign-in.
    learning activity. With the owner's authorization
    require 200 for `GET /api/v1/submissions/{submissionId}/grade`.
    As the other enrolled student require 404 without feedback, grade
-   or identity. Reverse roles using the peer's submission. Both
-   directions must pass before closing #309.
+   or identity. With approved read-only inspection follow the
+   [grade reconciliation steps](grades.md) for the existing results.
+   Match each owner's GET and reloaded Grades card to the active grade,
+   assignment maximum, feedback, grader and time. Do not post a grade.
+   For each student call `POST /api/v1/submissions/grades` with both
+   submission IDs in `submissionIds`. Require 200 and exactly the
+   caller's matching grade in `items`. With only the peer's ID require
+   200 and empty `items`. Fail on any peer data in the responses or UI.
+   Reverse roles for the single read too. Both directions must pass
+   before closing #309.
 3. **AUTH-09** — Run the approved Google steps for each supported role
    with its own approved test identity and no concurrent activity.
    Require cleared temporary cookies, an allowed return and the
