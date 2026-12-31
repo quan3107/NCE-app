@@ -13,7 +13,7 @@ import type { Assignment, Grade, Submission } from '@domain';
 import { queryClient } from '@lib/queryClient';
 import { isIeltsAssignmentType } from '@lib/ielts';
 import { STAFF_SUBMISSIONS_KEY } from '../assignments/staff-api';
-import { adjustmentCents, parsePointInput } from '../assignments/components/teacherGrade.points';
+import { adjustmentTotal, parsePointInput } from '../assignments/components/teacherGrade.points';
 
 const GRADES_KEY = 'grades:list';
 
@@ -236,9 +236,9 @@ export const toGrade = (
   // Sum ordinary deltas in hundredths, but keep any historical higher
   // precision visible to validation instead of rounding it away.
   const deltas = (grade.adjustments ?? []).map((item) => item.delta ?? 0);
-  const cents = deltas.map(adjustmentCents);
-  const adjustments = cents.every(Number.isFinite)
-    ? cents.reduce((sum, amount) => sum + amount, 0) / 100
+  const net = adjustmentTotal(deltas);
+  const adjustments = Number.isFinite(net)
+    ? net
     : deltas.reduce((sum, delta) => sum + delta, 0);
   const scoreDisplay: Grade['scoreDisplay'] = isIeltsBand
     ? resolvedBand === undefined
@@ -486,7 +486,13 @@ export function useUpsertGradeMutation() {
       submissionId: string;
       payload: UpsertGradeRequest;
     }) => upsertGrade(submissionId, payload),
-    onError: refreshGradesOnConflict,
+    onError: (error) => {
+      // A lower assignment limit can invalidate previously valid saved rows.
+      if (error instanceof ApiError && error.status === 400) {
+        return queryClient.invalidateQueries({ queryKey: [STAFF_SUBMISSIONS_KEY, 'detail'] });
+      }
+      return refreshGradesOnConflict(error);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [GRADES_KEY] });
     },
