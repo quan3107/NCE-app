@@ -30,11 +30,10 @@ import {
   getAssignmentRubricIds,
   getExistingGradeFormState,
   getIeltsManualGradeCriteria,
-  invalidSavedCriteria,
   isValidIeltsBandScore,
   parsePointInput,
   pointError,
-  repairCriteria,
+  conventionalCriteria,
   toGradeCriteria,
   uniqueRubricValues,
 } from './teacherGrade.logic';
@@ -98,20 +97,15 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     [assignment?.assignmentConfig, assignment?.type],
   );
   const ieltsGradingMode = ieltsGradeCriteria.length > 0;
-  const savedCriteria = useMemo(
-    () => assignment && !isIeltsAssignmentType(assignment.type)
-      ? invalidSavedCriteria(existingGrade, assignment.maxScore) : [],
-    [assignment, existingGrade],
-  );
+  const gradeKey = `${submissionId}:${assignment?.id}:${existingGrade?.id ?? 'empty'}`;
+  const scoresEdited = scoreDraft?.key === gradeKey;
+  const keepRepair = scoresEdited && scoreDraft.criteria[0]?.savedRowIndex !== undefined;
   const loadedCriteria = useMemo(() => {
     if (ieltsGradingMode) return ieltsGradeCriteria;
     const linked = toGradeCriteria(selectedRubric?.criteria ?? []);
-    return savedCriteria.length ? repairCriteria(savedCriteria, linked) : linked;
-  }, [ieltsGradeCriteria, ieltsGradingMode, selectedRubric, savedCriteria]);
-  // Keep edited inputs bound to the labels the teacher saw. A background
-  // rubric retry must not shift entered points onto different criteria.
-  const gradeKey = `${submissionId}:${assignment?.id}:${existingGrade?.id ?? 'empty'}`;
-  const scoresEdited = scoreDraft?.key === gradeKey;
+    if (!assignment || isIeltsAssignmentType(assignment.type)) return linked;
+    return conventionalCriteria(existingGrade, assignment.maxScore, linked, keepRepair);
+  }, [assignment, existingGrade, ieltsGradeCriteria, ieltsGradingMode, selectedRubric, keepRepair]);
   const gradeCriteria = scoresEdited ? scoreDraft.criteria : loadedCriteria;
   const rubricDrivenMode = gradeCriteria.length > 0;
   // A retry must not turn an in-progress historical repair into a live rubric rescore.
@@ -125,6 +119,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       loadedCriteria,
     );
     setScoreInputs(Object.fromEntries(loadedCriteria.map((item) => {
+      if (repairingRows && item.savedRowIndex !== undefined) return [item.key, scoreInputs[item.key] ?? ''];
       const saved = item.savedRowIndex === undefined ? undefined : existingGrade?.rubricBreakdown[item.savedRowIndex]?.points;
       return [item.key, prior(item.label) ?? (Number.isFinite(saved) ? String(saved) : '')];
     })));
