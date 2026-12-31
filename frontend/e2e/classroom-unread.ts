@@ -1,0 +1,97 @@
+// frontend/e2e/classroom-unread.ts checks the same notification counts
+// the workspace displays, including transient values during restoration.
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+
+import { apiBaseURL } from './classroom-targets';
+
+type Role = 'admin' | 'teacher' | 'student';
+type Seed = { role: Role; email: string; passwordEnvironment: string };
+type Notification = { userId: string; readAt: string | null; status: string };
+
+export async function unreadCount(request: APIRequestContext, token: string, userId: string) {
+  const response = await request.get(apiBaseURL + '/notifications', {
+    headers: { authorization: 'Bearer ' + token }, maxRedirects: 0,
+  });
+  expect(response.status()).toBe(200);
+  const rows: Notification[] = await response.json();
+  expect(rows.every((row) => row.userId === userId)).toBe(true);
+  return rows.filter((row) => !row.readAt && row.status !== 'read').length;
+}
+
+// A fresh demo seed has one read student message and one unread teacher
+// message. Earlier assignment cases may have added more. Require that
+// swapping actors is still observable without changing either inbox.
+export async function checkDistinctInboxes(
+  request: APIRequestContext, accounts: Seed[], passwordFor: (name: string) => string,
+) {
+  const counts = new Set<number>();
+  for (const { role, email, passwordEnvironment } of accounts) {
+    if (role === 'admin') continue;
+    const login = await request.post(apiBaseURL + '/auth/login', {
+      data: { email, password: passwordFor(passwordEnvironment) }, maxRedirects: 0,
+    });
+    expect(login.status()).toBe(200);
+    try {
+      const { user, accessToken } = await login.json();
+      expect(user).toMatchObject({ role, email });
+      counts.add(await unreadCount(request, accessToken, user.id));
+    } finally {
+      expect((await request.post(apiBaseURL + '/auth/logout', { data: {} })).status()).toBe(204);
+    }
+  }
+  expect(counts.size, 'Use a fresh demo seed with distinct notification counts').toBe(2);
+}
+
+export async function checkUnread(page: Page, role: Role, count: number) {
+  const bell = page.locator('header button[aria-label^="Notifications,"]');
+  if (role === 'admin') {
+    await expect(bell).toHaveCount(0);
+    return;
+  }
+  await expect(bell).toHaveAttribute('aria-label', 'Notifications, ' + count + ' unread');
+  const badge = page.locator('nav[aria-label="Workspace"] button[data-navigation-path="/' +
+    role + '/notifications"] [data-slot="badge"]');
+  const display = count > 99 ? '99+' : String(count);
+  if (count) {
+    await expect(badge).toHaveText(display);
+    await expect(bell.locator('span')).toHaveText(display);
+  } else {
+    await expect(badge).toHaveCount(0);
+    await expect(bell.locator('span')).toHaveCount(0);
+  }
+}
+
+export async function watchUnread(page: Page, role: Role, count: number) {
+  await page.addInitScript(({ role, count }) => {
+    const report = (window as Window & { reportForeignView?: (view: string) => void }).reportForeignView;
+    if (!report) throw new Error('Missing workspace observer binding.');
+    const display = count > 99 ? '99+' : String(count);
+    let loaded = false;
+    function inspect() {
+      const bell = document.querySelector('header button[aria-label^="Notifications,"]');
+      const badge = document.querySelector('nav[aria-label="Workspace"] button[data-navigation-path="/' +
+        role + '/notifications"] [data-slot="badge"]');
+      const visibleCount = bell?.querySelector('span');
+      if (badge && (!count || badge.textContent !== display)) report('foreign sidebar count');
+      if (!bell) return;
+      const label = bell.getAttribute('aria-label');
+      // A pending request starts at zero with no badge. Once the actual
+      // count appears, even a temporary return to zero is a regression.
+      if (role !== 'admin' && !loaded && !badge && !visibleCount && label === 'Notifications, 0 unread') return;
+      if (role === 'admin' || label !== 'Notifications, ' + count + ' unread' ||
+          (visibleCount?.textContent ?? '') !== (count ? display : '')) {
+        report('foreign header count');
+      }
+      loaded = true;
+    }
+    new MutationObserver(inspect).observe(document, {
+      childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label', 'data-slot'],
+    });
+    function frame() {
+      inspect();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    performance.mark('unread-observer-ready');
+  }, { role, count });
+}
