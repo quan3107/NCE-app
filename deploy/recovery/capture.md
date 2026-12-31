@@ -16,9 +16,9 @@ Bind these inputs independently before scheduling any run.
   at bootstrap. Require the private rehearsal marker. Freeze DDL, role,
   grant and configuration changes throughout. Ordinary row writes can
   continue. Follow the separate release drain for deployment points.
-- Set `RESTIC_REPOSITORY` to the dedicated encrypted database repository,
+- Set `RESTIC_REPOSITORY` to the absolute path of the dedicated encrypted database repository,
   `NCE_REPOSITORY_ID` to its independently recorded full ID and
-  `RESTIC_PASSWORD_FILE` to a private 0600 file outside that repository.
+  `RESTIC_PASSWORD_FILE` to the absolute path of a private 0600 file outside it.
   Escrow the random password independently of both the VM and repository.
   Never initialize a missing destination during a scheduled run.
 
@@ -26,7 +26,8 @@ The exporter holds one read-only snapshot across the custom dump, row
 counts and full-row fingerprints, [role inventory](../rollback/role-evidence.sql)
 and [database settings](../rollback/database-settings.sql). The inventory
 includes membership options and grantors, omitting password verifiers.
-Keep secrets out of role settings. Recreate passwords independently.
+The capture rejects any role configuration entries before copying roles.
+Recreate passwords independently.
 The dump includes user data and credentials. Restrict access to the entire
 point. Do not use a database receipt as a release verification receipt.
 
@@ -48,7 +49,9 @@ restic restore "$point" --target "${recovered:?}" --verify
 
 With a different password file, require a nonzero restore result. Change
 the pinned source cluster or repository ID and require capture to fail
-without a receipt. The capture timestamp is Unix seconds at snapshot
+without a receipt. Repeat with each path relative. In a separate synthetic
+cluster add a custom setting to a role and require rejection before the
+inventory is written. The capture timestamp is Unix seconds at snapshot
 start. Record the ID, source, timestamp and successful verification in an
 independent private ledger. Require an isolated database restore, media
 checks and external custody before counting a point as recoverable.
