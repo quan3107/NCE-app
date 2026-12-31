@@ -223,10 +223,12 @@ export const toGrade = (
       scale: isIeltsBand ? ('ielts_band' as const) : ('points' as const),
     };
   });
-  const adjustments = (grade.adjustments ?? []).reduce(
-    (total, item) => total + (item.delta ?? 0),
-    0,
-  );
+  // Sum ordinary deltas in hundredths, but keep any historical higher
+  // precision visible to validation instead of rounding it away.
+  const deltas = (grade.adjustments ?? []).map((item) => item.delta ?? 0);
+  const adjustments = deltas.every((delta) => delta === Number(delta.toFixed(2)))
+    ? deltas.reduce((sum, delta) => sum + Math.round(delta * 100), 0) / 100
+    : deltas.reduce((sum, delta) => sum + delta, 0);
   const scoreDisplay: Grade['scoreDisplay'] = isIeltsBand
     ? resolvedBand === undefined
       ? { kind: 'unavailable', label: 'Score unavailable' }
