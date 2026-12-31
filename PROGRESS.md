@@ -418,7 +418,7 @@ and
 
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
 
-- **2026-12-31 [Submission files](deploy/classroom/files.md).** Seven component checks passed. Chromium observed failed signing and the real API rejected an uncompleted reference without saving a submission. Authorized downloads and phone checks remain open.
+- **2026-12-31 [Submission files](deploy/classroom/files.md).** Seven component checks passed. Chromium verified failed signing and a loopback upload, persisted metadata, matching owner bytes, teacher authorization and classmate denial. Live R2 and phone checks remain open.
 
 - **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
 
