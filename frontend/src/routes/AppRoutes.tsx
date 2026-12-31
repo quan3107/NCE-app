@@ -146,8 +146,10 @@ function AppLayout() {
 }
 
 function HomeGate() {
-  // Allow authenticated users to revisit the marketing homepage.
-  return <HomeRoute />;
+  const { currentUser } = useAuthStore();
+  // Switching actors clears the query cache. Reconnect the homepage to
+  // the new scope even when its previous content request is still pending.
+  return <HomeRoute key={`${currentUser.id}:${currentUser.role}`} />;
 }
 
 function CourseDetailWrapper() {
