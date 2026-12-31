@@ -20,7 +20,26 @@ empty private temporary directory. Remove artifacts after inspection.
 (cd backend && NODE_ENV=test npm exec --offline -- vitest run tests/modules/files tests/modules/submissions/submissions.generic-files.test.ts)
 ```
 
-The uploader checks use simulated requests. The backend uses synthetic
+For successful local transport, use Node 24.22 with the compiled backend
+and no dotenv files. Require an isolated network namespace with only
+loopback, no existing servers and a disposable CI database. Unset
+`DIRECT_URL`, all R2 settings and `PLAYWRIGHT_R2_ENABLED`. In `frontend/`
+with the same CI browser fixtures run the following separately.
+
+```bash
+NODE_ENV=test CI=true PLAYWRIGHT_STORAGE_FIXTURE=true \
+  PLAYWRIGHT_BACKEND_COMMAND='node --experimental-test-module-mocks tests/fixtures/classroom-storage.mjs' \
+  npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list
+```
+
+The [loopback fixture](../../backend/tests/fixtures/classroom-storage.mjs)
+replaces the storage endpoint only. Chromium exercised upload, promotion,
+PostgreSQL readback, popup recovery, identical owner bytes, authorized
+teacher download issuance and both denials for an enrolled classmate.
+Its in-memory HTTP service does not authenticate signatures or simulate
+expiry. Dispose of the entire test database and evidence after the run.
+
+The uploader component checks use simulated requests. The backend uses synthetic
 file records and in-memory storage for promotion, canonical metadata,
 retries and denial of both peer reads. The separate restore-only case
 needs its own fixture. The real bucket success branch did not run.
