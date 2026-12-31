@@ -6,7 +6,7 @@
 
 import type { Grade } from '@domain';
 import { addPoints } from './teacherGrade.points';
-export { addPoints, adjustmentCorrection, invalidSavedCriteria, parsePointInput, pointError } from './teacherGrade.points';
+export { addPoints, adjustmentCorrection, parsePointInput, pointError } from './teacherGrade.points';
 
 export type GradeCriterion = {
   key: string;
@@ -300,6 +300,28 @@ export function repairCriteria(saved: GradeCriterion[], linked: GradeCriterion[]
     ...row,
     max: Math.min(row.max, limit(row.label) ?? row.max),
   }));
+}
+
+export function conventionalCriteria(
+  grade: Grade | null,
+  maximum: number,
+  linked: GradeCriterion[],
+  repairing: boolean,
+) {
+  const rows = grade?.rubricBreakdown ?? [];
+  if (!rows.length) return linked;
+  const saved = repairCriteria(rows.map((row, index) => ({
+    key: 'saved-' + index,
+    label: row.criteria,
+    max: maximum,
+    savedRowIndex: index,
+  })), linked);
+  const total = rows.reduce((sum, row) => addPoints(sum, row.points), 0);
+  const valid = Number.isFinite(total) && total <= maximum &&
+    rows.every((row, index) => row.points >= 0 && row.points <= saved[index].max);
+  // A higher limit can make the original rows valid again mid-repair.
+  // Keep the teacher's draft separate from ordinary rubric scoring.
+  return repairing || !valid ? saved : linked;
 }
 
 export type ExistingGradeFormState = {
