@@ -17,11 +17,15 @@ NODE_ENV=test RUN_DATABASE_TESTS=true npm exec --offline -- vitest run --no-file
 ```
 
 The on-time case saves and reads each draft through the API, submits
-once and checks student, teacher, peer and PostgreSQL results. Each
+changed work once and checks student, teacher, peer and PostgreSQL results. Each
 objective fixture has one question. The listening section has no audio.
 The three speaking file rows represent completed uploads without bytes.
 Run the [offline recording checks](../storage/media.md) too. Local results
 cover component behavior, scoring, metadata and playback separately.
+From `frontend/` run `npm run e2e:mocked -- classroom-workflow.spec.ts`
+on isolated loopback. Chromium played the original dialogue through
+the learner's actual listening controls with a simulated file response.
+This checks the visible limit label and playback progress only.
 
 ## Hosted checks pending
 
