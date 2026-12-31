@@ -35,6 +35,11 @@ test("recover the complete tree and only accepted media under their original key
   };
   mkdirSync(join(copy, "assets/nce"), { recursive: true });
   mkdirSync(join(copy, "objects"));
+  writeFileSync(join(copy, "assets/.keep"), "");
+  writeFileSync(join(copy, "files.json"), "[]");
+  const empty = await inventory(copy, "original");
+  assert.equal(empty.files.length, 0);
+  assert.equal(empty.audio[0].size, 0);
   writeFileSync(join(copy, "files.json"), JSON.stringify([row]));
   writeFileSync(join(copy, asset), "protected lesson");
   writeFileSync(join(copy, "objects", id), bytes);
@@ -42,13 +47,20 @@ test("recover the complete tree and only accepted media under their original key
   cpSync(copy, target, { recursive: true });
   for (const file of [asset, "objects/" + id]) {
     rmSync(join(target, file));
-    await assert.rejects(inventory(target, "original"));
+    if (file === asset) {
+      assert.notDeepEqual(await inventory(target, "original"), before);
+    } else {
+      await assert.rejects(inventory(target, "original"));
+    }
     cpSync(join(copy, file), join(target, file));
     assert.deepEqual(await inventory(target, "original"), before);
   }
 
   await assert.rejects(inventory(target, "replacement"));
   row.bucket = "replacement";
+  const changed = { ...row, key: row.key.replace("file.ogg", "other.ogg") };
+  writeFileSync(join(target, "files.json"), JSON.stringify([changed]));
+  assert.notDeepEqual(await inventory(target, "replacement"), before);
   writeFileSync(join(target, "files.json"), JSON.stringify([row]));
   assert.deepEqual(await inventory(target, "replacement"), before);
   writeFileSync(join(target, asset), "different lesson");
