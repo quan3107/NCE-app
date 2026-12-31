@@ -48,6 +48,13 @@ drill. Do not assume the proposed six-hour production objective is approved.
 Export these variables. Run `bash deploy/recovery/restore.sh` from the
 reviewed checkout. Stop unless it exits zero and reports the age.
 
+Before creating roles and again after restoring objects, the script
+compares the archived and target database definitions using PostgreSQL
+17 tools. Require identical encoding, locale provider, collation,
+character classification and database owner. Use the same image and
+locale libraries because an identical name alone cannot prove identical
+sorting behavior across library versions.
+
 The script verifies the archive, creates the restricted roles and request
 roles **before** object restore and compares memberships, grantors and
 database privileges. It retains normal owner and ACL restoration and
@@ -81,5 +88,7 @@ PGDATA elsewhere failed before role creation. The final data and WAL
 checks passed on a fresh restore at 730 seconds of snapshot age. Both an
 active client and a prepared transaction in `postgres` blocked the drill
 before role creation. A separate clean target passed the cluster-wide
-checks at a snapshot age of 939 seconds. No application
+checks at a snapshot age of 939 seconds. A fresh UTF-8 target with
+`C` instead of `en_US.utf8` failed before role creation. A matching
+target passed at a snapshot age of 1,087 seconds. No application
 or sender ran during the restore. Hosted recovery remains open.
