@@ -58,26 +58,34 @@ The same student's seeded essay showed 7.5 as an IELTS band. A
 classmate received 404 for the single read and an empty grade batch
 for the posted work. The teacher read back the historical assignment
 and course rubric and verified the link and levels before grading.
-On three additional disposable submissions,
-teacher API writes and learner reads distinguished 15/20 with an
-8 + 7 point breakdown, 0/20 and feedback without a numeric score.
+On five additional disposable submissions, teacher API writes and
+learner reads distinguished 15/20 with an 8 + 7 point breakdown,
+0/20, feedback without a numeric score, 1,234.56/10,000 and
+10,000/10,000.
 Chromium showed the matching results after retrying a simulated
 batch outage and after reload. Markup in the feedback remained
 literal. A separate empty account saw no results and could navigate
 to assignments. These checks cover presentation of stored results.
 The historical fixture does not exercise new rubric authoring.
 
-**GRADE-03 failed.** On a separate ungraded 75-point link submission,
-replacing 8 with an incomplete exponent (`e`) attempted a zero grade.
-The test intercepted the PUT and confirmed no grade existed. On
-reload, entering 76 and posting sent a real PUT to the local API.
-It returned 200. The learner read and PostgreSQL both showed 76
-and the submission was graded. Neither invalid input should send
-a PUT. The check reports each defect in the list output and test
-annotations. Successful reproduction does not clear GRADE-03.
-After a fix require zero writes and no grade for each invalid input.
-Dispose of artifacts
-and database after inspection. Never use this seed on a hosted system.
+**GRADE-03 passed locally after #325.** Before the fix, replacing 8
+with an incomplete exponent (`e`) attempted a zero grade and the API
+published 76/75. The browser check now fails if incomplete, blank,
+over-limit or over-precision input sends a PUT. It requires an inline
+error, retained feedback and no grade on the separate link submission.
+Direct invalid raw and final scores must return 400. Correcting the
+form to 75 must publish once. A rejected edit must preserve the entire
+student result. Dispose of artifacts and the database after inspection.
+Never use this seed on a hosted system.
+
+Apply [the precision migration](../../backend/src/prisma/migrations/20261231095000_widen_grade_points/migration.sql)
+before enabling larger scores. It widens both point columns to
+`DECIMAL(7,2)`. In the local PostgreSQL 17 upgrade check all 13
+pre-existing rows matched in both directions with `EXCEPT ALL`.
+The migration leaves historical scores unchanged, including any
+over-limit grades. Review those separately. For application rollback
+leave the wider columns in place. Narrowing them would reject values
+above 999.99.
 
 ## Hosted verification pending
 
@@ -88,7 +96,7 @@ ungraded submission. Use only controlled recipients.
 
 1. Check that the learner's Grades page excludes ungraded work. As the
    teacher, check that pending and failed grade loads block posting.
-   Retest the invalid cases locally first. Until fixed, block any
+   Retest the invalid cases locally first. Block any
    invalid PUT in the hosted browser and use a separate disposable
    submission. Stop on an attempted write or loss of retry state.
    On the original submission post 60 with synthetic
