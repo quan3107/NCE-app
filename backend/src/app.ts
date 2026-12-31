@@ -35,12 +35,14 @@ app.use(
     credentials: true,
   }),
 );
-// Inspect numeric tokens only on grade and assignment writes. The
-// general parser skips bodies already consumed by these route handlers.
-const points = trackedBodyParser(pointJson);
-app.put("/api/v1/submissions/:submissionId/grade", points);
-app.post("/api/v1/courses/:courseId/assignments", points);
-app.patch("/api/v1/courses/:courseId/assignments/:assignmentId", points);
+// Mirror the API router mounts so the parser covers every accepted
+// trailing slash variant before the general JSON parser consumes it.
+const pointRoutes = express.Router();
+pointRoutes.use(
+  ["/submissions/:submissionId/grade", "/courses/:courseId/assignments"],
+  trackedBodyParser(pointJson),
+);
+app.use("/api/v1", pointRoutes);
 app.use(trackedBodyParser(express.json({ limit: "1mb" })));
 app.use(trackedBodyParser(express.urlencoded({ extended: true })));
 
