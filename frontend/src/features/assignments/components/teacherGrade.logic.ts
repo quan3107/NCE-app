@@ -377,7 +377,8 @@ const normalizeLegacyGradeCriterion = (criterion: string): string =>
     .toLowerCase()
     .replace(/&/g, 'and')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^task ([12]) *- */, 'task $1 - ');
 
 const getLegacyGradeCriterionAliases = (normalizedCriterion: string): string[] => {
   if (['task achievement', 'task response', 'task achievement / task response'].includes(normalizedCriterion)) {
