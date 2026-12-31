@@ -14,7 +14,13 @@ export async function putGrade(req: Request, res: Response): Promise<void> {
   const payload = gradePayloadSchema
     .required({ expectedSubmissionVersion: true })
     .parse(req.body)
-  const grade = await upsertGrade(req.params, payload, req.user)
+  const grade = await upsertGrade(
+    req.params,
+    payload,
+    req.user,
+    undefined,
+    res.locals.invalidPointTokens,
+  )
   res.status(200).json(grade)
 }
 
