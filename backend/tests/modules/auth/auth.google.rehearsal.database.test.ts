@@ -12,9 +12,10 @@ const callback = 'https://api.example.test' + path + '/callback'
 const origin = 'https://app.example.test'
 const returnTo = origin + '/auth/oauth'
 
-it.runIf(enabled)(
-  'requires a password link before Google sign-in restores the original student',
-  async () => {
+it.runIf(enabled).each(['student', 'teacher', 'admin'])(
+  'requires a password link before Google restores the original %s',
+  async (role) => {
+    vi.resetModules()
     const id = randomUUID()
     const email = id + '@example.invalid'
     const password = randomUUID()
@@ -69,8 +70,8 @@ it.runIf(enabled)(
     try {
       await owner.query(
         `INSERT INTO users(id,email,password_hash,full_name,role,status,"updatedAt")
-       VALUES($1,$2,$3,'Original Student','student','active',now())`,
-        [id, email, await bcrypt.hash(password, 4)],
+       VALUES($1,$2,$3,'Original User',$4,'active',now())`,
+        [id, email, await bcrypt.hash(password, 4), role],
       )
       await authorize('link_required')
       const refresh = () => browser.post('/api/v1/auth/refresh').send({})
@@ -96,6 +97,7 @@ it.runIf(enabled)(
       const restored = await refresh()
       expect(restored.status).toBe(200)
       expect(restored.body.user.id).toBe(id)
+      expect(restored.body.user.role).toBe(role)
       expect(await sessions()).toEqual({ total: 2, families: 1 })
       const { rows } = await owner.query(
         'SELECT user_id FROM identities WHERE user_id=$1',
