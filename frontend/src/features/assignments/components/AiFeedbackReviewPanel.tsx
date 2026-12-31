@@ -50,7 +50,7 @@ type AiFeedbackReviewPanelProps = {
   hasExistingGrade: boolean;
   submissionVersion?: number;
   editorState?: [WritingDraftEdit | null, (edit: WritingDraftEdit | null) => void];
-  onDecisionConflict?: () => void;
+  onConflictRefresh?: (active: boolean) => void;
   decisionBlocked?: boolean;
   expectedGradeUpdatedAt?: string;
   onGradeSaved?: (revision: string, committedFeedback: string) => void;
@@ -98,7 +98,7 @@ export function AiFeedbackReviewPanel({
   hasExistingGrade,
   submissionVersion,
   editorState,
-  onDecisionConflict,
+  onConflictRefresh,
   decisionBlocked = false,
   expectedGradeUpdatedAt,
   onGradeSaved,
@@ -112,8 +112,8 @@ export function AiFeedbackReviewPanel({
   const historyQuery = useWritingFeedbackHistoryQuery(submissionId, enabled);
   const requestMutation = useRequestWritingFeedbackMutation(submissionId);
   const regenerateMutation = useRegenerateWritingFeedbackMutation(submissionId);
-  const approveMutation = useApproveWritingFeedbackMutation(submissionId);
-  const finalizeMutation = useFinalizeWritingFeedbackMutation(submissionId);
+  const approveMutation = useApproveWritingFeedbackMutation(submissionId, onConflictRefresh);
+  const finalizeMutation = useFinalizeWritingFeedbackMutation(submissionId, onConflictRefresh);
   const rejectMutation = useRejectWritingFeedbackMutation(submissionId);
   const localEditor = useState<WritingDraftEdit | null>(null);
   const [edit, setEdit] = editorState ?? localEditor;
@@ -240,7 +240,6 @@ export function AiFeedbackReviewPanel({
         ? 'AI feedback approved into grade feedback.'
         : 'AI feedback finalized as teacher feedback.');
     } catch (error) {
-      if (error instanceof Error && 'status' in error && error.status === 409) onDecisionConflict?.();
       toast.error(mutationErrorMessage(error));
     }
   };
