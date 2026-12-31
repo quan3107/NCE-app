@@ -33,7 +33,8 @@ startup. Verify the actual disposable cluster independently. Keep
 workers paused and external networking disabled. From `frontend/` run
 
 ```bash
-CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true PLAYWRIGHT_BACKEND_COMMAND='npm start' \
+CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 \
+  PLAYWRIGHT_BACKEND_COMMAND='npm start' \
   PLAYWRIGHT_CLASSROOM_LESSON=true npm run e2e -- real-backend-nce-protected-audio.spec.ts --workers=1 --retries=0 --reporter=list --output="${PLAYWRIGHT_EVIDENCE_DIR:?}/results"
 npm run test:components -- tests/nceLearning.component.test.tsx
 ```

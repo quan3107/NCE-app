@@ -4,7 +4,13 @@
  * Why: The default E2E command must exercise and depend on a live backend.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
+
+import { checkDashboard, checkDestinations, checkWorkspaceLinks, type WorkspaceItem } from './classroom-dashboard';
+import { checkHome } from './classroom-home';
+import { holdIdentityReads, settleIdentity } from './classroom-restore';
+import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
+import { checkDistinctInboxes, checkUnread, type Inbox, readInbox, trackInboxes, watchUnread } from './classroom-unread';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -18,23 +24,6 @@ type AuthResponse = {
   };
 };
 
-const apiBaseURL = (
-  process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1'
-).replace(/\/$/, '');
-const apiURL = new URL(apiBaseURL);
-const usesLocalBackend = ['127.0.0.1', 'localhost', '::1'].includes(apiURL.hostname);
-
-function testCredential(name: string, localDefault: string): string {
-  const configured = process.env[name];
-  if (configured) {
-    return configured;
-  }
-  if (usesLocalBackend) {
-    return localDefault;
-  }
-  throw new Error(`${name} is required when Playwright targets a non-local backend.`);
-}
-
 function testPassword(name: string): string {
   const configured = process.env[name] ?? process.env.PLAYWRIGHT_TEST_PASSWORD;
   if (configured) {
@@ -46,36 +35,232 @@ function testPassword(name: string): string {
 const accounts = [
   {
     role: 'admin',
-    email: testCredential('PLAYWRIGHT_ADMIN_EMAIL', 'rosa.admin@ielts.local'),
+    email: process.env.PLAYWRIGHT_ADMIN_EMAIL || 'rosa.admin@ielts.local',
     passwordEnvironment: 'PLAYWRIGHT_ADMIN_PASSWORD',
     landingPath: '/admin/dashboard',
+    restrictedRead: '/users',
   },
   {
     role: 'teacher',
-    email: testCredential('PLAYWRIGHT_TEACHER_EMAIL', 'sarah.tutor@ielts.local'),
+    email: process.env.PLAYWRIGHT_TEACHER_EMAIL || 'sarah.tutor@ielts.local',
     passwordEnvironment: 'PLAYWRIGHT_TEACHER_PASSWORD',
     landingPath: '/teacher/dashboard',
+    restrictedRead: '/me/notification-preferences',
   },
   {
     role: 'student',
-    email: testCredential('PLAYWRIGHT_STUDENT_EMAIL', 'amelia.chan@ielts.local'),
+    email: process.env.PLAYWRIGHT_STUDENT_EMAIL || 'amelia.chan@ielts.local',
     passwordEnvironment: 'PLAYWRIGHT_STUDENT_PASSWORD',
     landingPath: '/student/dashboard',
+    restrictedRead: '/assignments/pending-count',
   },
 ] satisfies Array<{
   role: TestRole;
   email: string;
   passwordEnvironment: string;
   landingPath: string;
+  restrictedRead: string;
 }>;
 
-test.beforeAll(async ({ request }) => {
-  const healthURL = new URL('/health', apiURL.origin);
-  const response = await request.get(healthURL.toString(), { timeout: 5_000 });
+test.beforeAll(async ({ request, baseURL }) => {
+  expect(baseURL === classroomOrigin).toBe(true);
+  const response = await request.get(healthURL, { timeout: 5_000 });
   expect(response.ok(), `Backend health check failed at ${healthURL}`).toBeTruthy();
+  await checkDistinctInboxes(request, accounts, testPassword);
 });
 
+// Remember a transient render even if a later redirect replaces the DOM.
+async function watchWorkspace(
+  page: Page, { id, email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
+  inbox: Inbox,
+  verifyInbox?: Awaited<ReturnType<typeof trackInboxes>>,
+) {
+  const checkInbox = verifyInbox ?? await trackInboxes(page);
+  // Keep the evidence outside the document across full-page redirects.
+  const unexpected: string[] = [];
+  await page.exposeFunction('reportForeignView', (view: string) => {
+    unexpected.push(view);
+  });
+  await watchUnread(page, role, inbox.unread);
+  await page.addInitScript((expected) => {
+    const report = (window as Window & { reportForeignView?: (name: string) => void }).reportForeignView;
+    if (!report) throw new Error('Missing workspace observer binding.');
+    const markers = {
+      admin: 'Admin Dashboard',
+      teacher: "Welcome back! Here's your overview.",
+      student: "Welcome back! Here's an overview of your assignments and progress.",
+    };
+    // Check both DOM commits and visible frames. A property-only input
+    // update need not trigger a mutation or last until /me returns.
+    function checkIdentity() {
+      for (const field of ['email', 'role', 'name'] as const) {
+        const input = document.querySelector<HTMLInputElement>('#profile-' + field);
+        if (input && input.value !== expected[field]) report('unexpected profile ' + field);
+      }
+      const account = document.querySelector('header button:has([data-slot="avatar"]) > div');
+      for (const label of document.querySelectorAll('nav[aria-label="Workspace"] button .truncate')) {
+        const item = expected.items.find((candidate) => candidate.label === label.textContent);
+        const button = label.closest('button');
+        if (!item || button?.dataset.navigationPath !== item.path) report('unexpected navigation destination');
+        const badge = button?.querySelector('[data-slot="badge"]');
+        if (badge && !item?.badgeSource) report('unexpected workspace badge');
+      }
+      if (account && (account.firstElementChild?.textContent !== expected.name ||
+          account.lastElementChild?.textContent !== expected.role)) report('unexpected header identity');
+    }
+    function onFrame() {
+      checkIdentity();
+      requestAnimationFrame(onFrame);
+    }
+    requestAnimationFrame(onFrame);
+    new MutationObserver(() => {
+      checkIdentity();
+      const text = document.body?.textContent ?? '';
+      for (const [name, marker] of Object.entries(markers)) {
+        if (name !== expected.role && text.includes(marker)) {
+          report(name);
+        }
+      }
+      if (document.querySelector('input[type="password"]')) {
+        report('login');
+      }
+      if (Array.from(document.querySelectorAll('nav button')).some((button) =>
+        ['Login', 'Get Started'].includes(button.textContent?.trim() ?? ''))) {
+        report('anonymous shell');
+      }
+    }).observe(document, {
+      childList: true, subtree: true, characterData: true, attributeFilter: ['value', 'data-navigation-path'],
+    });
+    performance.mark('workspace-observer-ready');
+  }, { email, role, name: fullName, items });
+  return async () => {
+    const ready = await page.evaluate(() =>
+      performance.getEntriesByName('workspace-observer-ready', 'mark').length);
+    expect(ready, 'Workspace monitoring must start in this document').toBe(1);
+    await checkWorkspaceLinks(page, items);
+    await checkInbox(id, inbox);
+    await checkUnread(page, role, inbox.unread);
+    expect(await page.evaluate(() => performance.getEntriesByName('unread-observer-ready').length)).toBe(1);
+    expect(unexpected).toEqual([]);
+  };
+}
+
+async function checkDeepLink(
+  page: Page, user: AuthResponse['user'], items: WorkspaceItem[], inbox: Inbox, first: 'profile' | 'navigation',
+) {
+  const tab = await page.context().newPage();
+  const path = `/${user.role}/profile`;
+  const refresh = `${apiBaseURL}/auth/refresh`;
+  const me = `${apiBaseURL}/me`;
+  try {
+    const checkWorkspace = await watchWorkspace(tab, user, items, inbox);
+    await holdIdentityReads(tab, me, refresh);
+    for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
+      const profileRequests: Request[] = [];
+      const collect = (request: Request) => {
+        if (request.url() === me && request.method() === 'GET') profileRequests.push(request);
+      };
+      tab.on('request', collect);
+      let resume!: () => void;
+      const pending = new Promise<void>((resolve) => { resume = resolve; });
+      try {
+        await tab.route(refresh, async (route) => {
+          await pending;
+          await route.continue();
+        }, { times: 1 });
+        const refreshing = tab.waitForRequest(refresh);
+        await navigate();
+        await refreshing;
+        const loading = tab.getByRole('status').filter({ hasText: /^Loading\.\.\.$/ });
+        await expect(loading).toBeVisible();
+        await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
+        const rotated = tab.waitForResponse(refresh);
+        resume();
+        const result = await rotated;
+        expect(result.status()).toBe(200);
+        expect((await result.json()).user).toMatchObject(user);
+        await settleIdentity(tab, first, user);
+        expect(profileRequests.length).toBeGreaterThanOrEqual(2);
+        for (const request of profileRequests) {
+          const response = await request.response();
+          expect(response?.status()).toBe(200);
+          const restored = await response!.json();
+          checkDestinations(user.role, restored.navigation.items);
+          expect(restored.profile).toMatchObject({
+            id: user.id, email: user.email, role: user.role, fullName: user.fullName,
+          });
+        }
+        const identity = tab.locator('header button:has([data-slot="avatar"]) > div');
+        await expect(identity.getByText(user.fullName, { exact: true })).toBeVisible();
+        await expect(identity.getByText(user.role, { exact: true })).toBeVisible();
+        await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
+        await expect(tab.locator('#profile-email')).toHaveValue(user.email);
+        await expect(tab.locator('#profile-role')).toHaveValue(user.role);
+        await expect(tab).toHaveURL(path);
+        await checkWorkspace();
+      } finally {
+        resume();
+        tab.off('request', collect);
+      }
+    }
+  } finally {
+    await tab.close();
+  }
+}
+
+// Track distinct notices through dashboard settlement. Looking only at
+// the final DOM can miss a duplicate that has already disappeared.
+async function observeSignIn(page: Page) {
+  return page.evaluateHandle(() => {
+    const notices = new Set<Element>();
+    const selector = '[data-sonner-toast]';
+    function inspect(node: Node) {
+      const element = node instanceof Element ? node : node.parentElement;
+      if (!element) return;
+      const candidates = [element.closest(selector), ...element.querySelectorAll(selector)];
+      for (const toast of candidates) {
+        if (toast?.querySelector('[data-title]')?.textContent === 'Signed in successfully.') {
+          notices.add(toast);
+        }
+      }
+    }
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        inspect(record.target);
+        record.addedNodes.forEach(inspect);
+      }
+    });
+    observer.observe(document, { childList: true, characterData: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      return notices.size;
+    };
+  });
+}
+
 for (const account of accounts) {
+  // Both request orders must pass independently of rotation and logout.
+  const orders = ['content-first', 'refresh-first'] as const;
+  for (const visit of ['direct', 'reload'] as const) {
+    for (const order of orders) {
+      test('AUTH-12 ' + account.role + ' public home ' + order + ' ' + visit, async ({ page }) => {
+        // Use the context's cookie without first loading the application.
+        const login = await page.request.post(apiBaseURL + '/auth/login', {
+          data: { email: account.email, password: testPassword(account.passwordEnvironment) },
+        });
+        expect(login.status()).toBe(200);
+        try {
+          const { user } = await login.json() as AuthResponse;
+          expect(user).toMatchObject({ role: account.role, email: account.email });
+          await checkHome(page, apiBaseURL, user, order, visit);
+        } finally {
+          const logout = await page.request.post(apiBaseURL + '/auth/logout', { data: {} });
+          expect(logout.status()).toBe(204);
+        }
+      });
+    }
+  }
+
   test(`${account.role} test account reaches its live session`, async ({ page }) => {
     let auth: AuthResponse | undefined;
     let loggedOut = false;
@@ -87,9 +272,11 @@ for (const account of accounts) {
           response.url() === `${apiBaseURL}/auth/login`,
       );
 
+      const verifyInbox = await trackInboxes(page);
       await page.goto('/login');
       await page.getByLabel('Email').fill(account.email);
       await page.getByLabel('Password').fill(testPassword(account.passwordEnvironment));
+      const notices = await observeSignIn(page);
       await page.getByRole('button', { name: 'Sign In' }).click();
 
       const loginResponse = await loginResponsePromise;
@@ -99,18 +286,69 @@ for (const account of accounts) {
       ).toBeTruthy();
       auth = (await loginResponse.json()) as AuthResponse;
       expect(auth.user).toMatchObject({ email: account.email, role: account.role });
+      await expect(page.getByText('Signed in successfully.', { exact: true }).first()).toBeVisible();
       const authenticatedProfile = await page.request.get(`${apiBaseURL}/me`, {
         headers: { authorization: `Bearer ${auth.accessToken}` },
       });
       expect(authenticatedProfile.status()).toBe(200);
-      expect(await authenticatedProfile.json()).toMatchObject({
+      const profile = await authenticatedProfile.json();
+      expect(profile).toMatchObject({
         profile: {
           id: auth.user.id,
+          fullName: auth.user.fullName,
           email: account.email,
           role: account.role,
         },
       });
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      await checkDashboard(page, auth.user);
+
+      // A dashboard redirect alone cannot prove that the API protects its data.
+      const items = checkDestinations(account.role, profile.navigation.items);
+      const workspace = page.locator('nav[aria-label="Workspace"] button .truncate');
+      await expect(workspace.first()).toBeVisible();
+      await checkWorkspaceLinks(page, items);
+      expect(await notices.evaluate((stop) => stop())).toBe(1);
+      await notices.dispose();
+      const inbox = await readInbox(page.request, auth.accessToken, auth.user.id);
+      await verifyInbox(auth.user.id, inbox);
+      await checkUnread(page, account.role, inbox.unread);
+      const checkWorkspace = await watchWorkspace(page, auth.user, items, inbox, verifyInbox);
+      for (const target of accounts) {
+        const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
+          headers: { authorization: `Bearer ${auth.accessToken}` },
+          maxRedirects: 0,
+        });
+        if (target.role === account.role) {
+          expect(response.status()).toBe(200);
+          continue;
+        }
+        expect(response.status()).toBe(403);
+        expect(await response.json()).toEqual({ message: 'Forbidden' });
+        const [navigation] = await Promise.all([
+          page.waitForResponse(apiBaseURL + '/me'),
+          page.goto(target.landingPath),
+        ]);
+        expect(navigation.status()).toBe(200);
+        const restored = await navigation.json();
+        expect(restored.profile).toMatchObject({ id: auth.user.id, role: account.role });
+        checkDestinations(account.role, restored.navigation.items);
+        await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+        await checkDashboard(page, auth.user);
+        await expect(workspace.first()).toBeVisible();
+        await checkWorkspace();
+      }
+
+      for (const first of ['navigation', 'profile'] as const) {
+        await test.step('Restore with ' + first + ' first', () =>
+          checkDeepLink(page, auth!.user, items, inbox, first));
+      }
+      await page.getByRole('button', { name: 'NCE', exact: true }).click();
+      await expect(page).toHaveURL('/');
+      await expect(page.locator('section:has(picture) h1')).toBeVisible();
+      await page.goto(account.landingPath);
+      await checkDashboard(page, auth.user);
+      await checkWorkspace();
 
       const restoredResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/refresh`,
@@ -118,6 +356,8 @@ for (const account of accounts) {
       await page.reload();
       expect((await restoredResponse).ok()).toBeTruthy();
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      await checkDashboard(page, auth.user);
+      await checkWorkspace();
 
       const profileResponse = await page.request.get(`${apiBaseURL}/me`);
       expect(profileResponse.status()).toBe(401);
@@ -141,6 +381,8 @@ for (const account of accounts) {
       await page.reload();
       expect((await rotatedRestore).ok()).toBeTruthy();
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      await checkDashboard(page, auth.user);
+      await checkWorkspace();
 
       const logoutResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/logout`,

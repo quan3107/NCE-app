@@ -5,6 +5,8 @@
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
+import { checkDashboard } from './classroom-dashboard';
+
 const frontendOrigin = 'http://127.0.0.1:3010';
 const backendOrigin = 'http://127.0.0.1:4000';
 const apiBaseURL = `${backendOrigin}/api/v1`;
@@ -16,8 +18,18 @@ const temporaryCookieNames = new Set([
 ]);
 
 async function expectTemporaryCookiesCleared(context: BrowserContext) {
-  const cookies = await context.cookies(`${apiBaseURL}/auth/google/callback`);
-  expect(cookies.filter((cookie) => temporaryCookieNames.has(cookie.name))).toEqual([]);
+  const cookies = await context.cookies();
+  expect(cookies.some((cookie) => temporaryCookieNames.has(cookie.name))).toBe(false);
+}
+
+// Compare only in memory. Never print cookie values in failed assertions.
+async function sessionCookie(context: BrowserContext) {
+  const matches = (await context.cookies(`${apiBaseURL}/auth/refresh`))
+    .filter((cookie) => cookie.name === 'refreshToken');
+  expect(matches.length).toBe(1);
+  const [cookie] = matches;
+  expect(cookie.httpOnly && cookie.value.length > 0 && cookie.expires > Date.now() / 1000).toBe(true);
+  return cookie.value;
 }
 
 async function revokeContextSession(context: BrowserContext) {
@@ -64,9 +76,9 @@ async function finishProviderLogin(page: Page, role: string, landing: string) {
 }
 
 for (const account of [
-  { role: 'Student', landing: '/student/dashboard' },
-  { role: 'Teacher', landing: '/teacher/dashboard' },
-  { role: 'Admin', landing: '/admin/dashboard' },
+  { role: 'Student', landing: '/student/dashboard', email: 'amelia.chan@ielts.local' },
+  { role: 'Teacher', landing: '/teacher/dashboard', email: 'sarah.tutor@ielts.local' },
+  { role: 'Admin', landing: '/admin/dashboard', email: 'rosa.admin@ielts.local' },
 ] as const) {
   test(`local OAuth creates one ${account.role.toLowerCase()} session`, async ({
     browser,
@@ -91,15 +103,36 @@ for (const account of [
 
     try {
       await beginGoogleSignIn(page);
+      const profile = page.waitForResponse(`${apiBaseURL}/me`);
       await finishProviderLogin(page, account.role, account.landing);
-      expect(remoteProviderRequests).toEqual([]);
-      expect(callbackUrl).toContain('state=');
       await expectTemporaryCookiesCleared(context);
-
-      const refreshCookies = (
-        await context.cookies(`${apiBaseURL}/auth/refresh`)
-      ).filter((cookie) => cookie.name === 'refreshToken');
-      expect(refreshCookies).toHaveLength(1);
+      const original = await sessionCookie(context);
+      const response = await profile;
+      expect(response.status()).toBe(200);
+      const { profile: identity } = await response.json();
+      expect(identity).toMatchObject({
+        id: expect.any(String),
+        fullName: expect.any(String),
+        email: account.email,
+        role: account.role.toLowerCase(),
+      });
+      await checkDashboard(page, identity);
+      const rotation = page.waitForResponse(`${apiBaseURL}/auth/refresh`);
+      await page.reload();
+      const refreshed = await rotation;
+      expect(refreshed.status()).toBe(200);
+      expect((await refreshed.json()).user).toMatchObject({
+        id: identity.id,
+        fullName: identity.fullName,
+        role: identity.role,
+        email: identity.email,
+      });
+      await expect(page).toHaveURL(new RegExp(`${account.landing}$`));
+      await checkDashboard(page, identity);
+      expect(remoteProviderRequests).toEqual([]);
+      expect(callbackUrl.includes('state=')).toBe(true);
+      await expectTemporaryCookiesCleared(context);
+      expect(await sessionCookie(context) !== original).toBe(true);
       const replay = await context.request.get(callbackUrl, { maxRedirects: 0 });
       expect(replay.status()).toBe(400);
       await logoutFromShell(page);

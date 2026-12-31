@@ -37,7 +37,8 @@ Grading mode exits before file selection. Set `PLAYWRIGHT_EVIDENCE_DIR`
 to a new private temporary directory before running.
 
 ```bash
-CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true PLAYWRIGHT_BACKEND_COMMAND='npm start' \
+CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 \
+  PLAYWRIGHT_BACKEND_COMMAND='npm start' \
   PLAYWRIGHT_CLASSROOM_GRADES=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list --output="${PLAYWRIGHT_EVIDENCE_DIR:?}/results"
 npm run test:components -- tests/gradesBatch.component.test.tsx tests/studentOfficialGrades.component.test.tsx tests/teacherDeadlineGrading.component.test.tsx
 ```

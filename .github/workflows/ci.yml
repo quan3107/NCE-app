@@ -479,7 +479,8 @@ jobs:
           npm --prefix backend run seed:demo:nce-content
           unset DIRECT_URL DEMO_SEED_CONFIRM_DATABASE
           cd frontend
-          npm run e2e -- --workers=2
+          # Only the seeded browser checks rotate repeatedly from a single IP.
+          AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 npm run e2e -- --workers=2
         env:
           DEMO_SEED_CONFIRM_DATABASE: nce_test
           PLAYWRIGHT_BACKEND_COMMAND: npm start

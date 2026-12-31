@@ -10,15 +10,14 @@ import path from 'node:path';
 
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3010';
+import { apiBaseURL, baseURL, healthURL } from './e2e/classroom-targets';
+
 const frontendURL = new URL(baseURL);
 if (frontendURL.protocol !== 'http:') {
   throw new Error('PLAYWRIGHT_BASE_URL must use http for the local Vite server.');
 }
 const frontendHost = frontendURL.hostname.replace(/^\[(.*)\]$/, '$1');
 const frontendPort = frontendURL.port || '80';
-const apiBaseURL =
-  process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
 // Validate grading targets before Playwright starts either server.
 function checkGradeTargets(apiBase: string) {
   if (process.env.PLAYWRIGHT_CLASSROOM_GRADES !== 'true') return;
@@ -51,12 +50,9 @@ function checkGradeTargets(apiBase: string) {
 
 checkGradeTargets(apiBaseURL);
 const backendCommand = process.env.PLAYWRIGHT_BACKEND_COMMAND;
-const backendEnvironment = process.env.CI
-  ? {
-      // Two workers exceed the test backend's three-attempt refresh allowance.
-      AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS:
-        process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS ?? '100',
-    }
+// Only forward an explicit allowance from the isolated browser job.
+const backendEnvironment = process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS
+  ? { AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS: process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS }
   : undefined;
 const reuseExistingServer = !process.env.CI;
 
@@ -67,9 +63,7 @@ const webServer = [
         {
           command: backendCommand,
           cwd: path.resolve(__dirname, '../backend'),
-          url:
-            process.env.PLAYWRIGHT_BACKEND_HEALTH_URL ??
-            'http://127.0.0.1:4000/health',
+          url: healthURL,
           env: { ...backendEnvironment, ...lessonSettings },
           reuseExistingServer,
           timeout: 120_000,
@@ -81,7 +75,8 @@ const webServer = [
     cwd: __dirname,
     env: { VITE_API_BASE_URL: apiBaseURL },
     url: baseURL,
-    reuseExistingServer,
+    // An existing Vite process can point login at a different API.
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 ];
@@ -142,6 +137,9 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      // The mutation spec changes the very same seeded administrator
+      // observed across reloads. Keep this project serial even in CI.
+      workers: 1,
       use: { ...devices['Desktop Chrome'] },
     },
   ],

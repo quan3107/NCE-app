@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** Verified one Google session family per role locally. Chromium checked intercepted recovery, refresh rejection, reuse denial and replacement login. All 11 recovery database cases passed, including expired links and revocation of two rotated sessions and one unrotated session. Hosted Google and inbox checks remain open.
+
 - **2026-12-31 Encrypted capture.** The [PostgreSQL 17 drill](deploy/recovery/capture.md) uses a shared snapshot for the dump, cluster role evidence and row fingerprints. Restic restored the synthetic bundle locally. Hosted custody remains open.
 
 - **2026-12-31 External readiness.** The [offline probe tests](deploy/monitor/readiness.md) cover challenges, stale readiness, timeout and denial. External IP and alert delivery remain open.
@@ -425,6 +427,8 @@ and
 - **2026-12-31 Grade scale.** The grade list now maps server results with current assignment metadata. Two delayed-load tests reproduced the stale 100-point scale. Local Chromium showed 60/75 and 80% on initial load and reload after the fix. No stored grade changed.
 
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
+
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** All six foreign dashboard and API combinations were denied. Initial and restored headers matched the API identity. Seven local OAuth cases passed. For AUTH-11 each role showed its own profile while the profile request was pending, on both fresh tab and reload. After #324 all 12 AUTH-12 home checks passed with one content request each. The NCE button also worked for every role. DG-01 showed reset confirmation and returned to login via Back to sign in. Recheck on the host and phone. For #309 both student grade checks remain open. Each student must see their own grade and receive 404 for the other's submission.
 
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 

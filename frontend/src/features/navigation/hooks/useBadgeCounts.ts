@@ -125,6 +125,7 @@ export function useBadgeCounts() {
 
   return {
     counts: badgeCounts,
+    notificationsLoading: notificationsQuery.isLoading,
     isLoading:
       notificationsQuery.isLoading || assignmentsQuery.isLoading || submissionsQuery.isLoading,
     error,

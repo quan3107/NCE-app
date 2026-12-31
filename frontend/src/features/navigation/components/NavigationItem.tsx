@@ -27,6 +27,7 @@ export function NavigationItem({
   className,
 }: NavigationItemProps) {
   const Icon = getIcon(item.iconName);
+  const destination = item.path;
 
   return (
     <Button
@@ -36,7 +37,8 @@ export function NavigationItem({
         isActive && 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground',
         className,
       )}
-      onClick={() => onClick(item.path)}
+      data-navigation-path={destination}
+      onClick={() => onClick(destination)}
       type="button"
     >
       <Icon className="size-5 shrink-0" />
