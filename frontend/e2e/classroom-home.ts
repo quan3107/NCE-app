@@ -1,6 +1,6 @@
 // frontend/e2e/classroom-home.ts controls the order of two real requests
 // so a restore race cannot randomly prevent session and logout coverage.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
 
 import { getProfileInitials } from '../src/features/profile/profileInitials';
 import { checkDashboard } from './classroom-dashboard';
@@ -32,6 +32,23 @@ async function checkMenu(page: Page, user: HomeUser) {
   }
 }
 
+async function checkCourses(page: Page, responses: Response[], token: string) {
+  await expect.poll(() => responses.length).toBe(1);
+  const [response] = responses;
+  expect(response.status()).toBe(200);
+  const authorization = await response.request().headerValue('authorization');
+  expect(authorization === 'Bearer ' + token).toBe(true);
+  const { courses }: { courses: { title: string }[] } = await response.json();
+  const titles = courses.map((course) => course.title);
+  expect(titles).toContain('IELTS Academic Writing Bootcamp');
+  const section = page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'Featured IELTS Courses', exact: true }),
+  });
+  await expect(section.getByText('Featured courses are currently unavailable.')).toHaveCount(0);
+  await expect(section.locator('[data-slot="card-title"]')).toHaveText(titles);
+  await expect(section.getByRole('button', { name: 'Learn More' })).toHaveCount(titles.length);
+}
+
 function gate() {
   let release!: () => void;
   const ready = new Promise<void>((resolve) => { release = resolve; });
@@ -50,6 +67,12 @@ export async function checkHome(
   const sessionGate = gate();
   const contentGate = gate();
   let contentRequests = 0;
+  let token = '';
+  const courses: Response[] = [];
+  const collect = (response: Response) => {
+    if (response.url() === api + '/courses' && response.request().method() === 'GET') courses.push(response);
+  };
+  page.on('response', collect);
   await page.route(refresh, async (route) => {
     await sessionGate.ready;
     await route.continue();
@@ -66,7 +89,10 @@ export async function checkHome(
     sessionGate.release();
     const response = await result;
     expect(response.status()).toBe(200);
-    expect((await response.json()).user).toMatchObject(user);
+    const restored = await response.json();
+    expect(restored.user).toMatchObject(user);
+    token = restored.accessToken;
+    expect(Boolean(token)).toBe(true);
     await expect(menu).toBeVisible();
   }
   async function loadContent() {
@@ -94,8 +120,11 @@ export async function checkHome(
     await expect(page).toHaveURL('/');
     // Still fail the test, but collect reload evidence after a direct stall.
     await expect.soft(hero, 'AUTH-12 ' + order + ' ' + visit).toBeVisible({ timeout: 10_000 });
+    await expect(hero).toHaveText('Achieve Your Target IELTS Band Score');
+    await checkCourses(page, courses, token);
     expect(contentRequests).toBe(1);
   } finally {
+    page.off('response', collect);
     sessionGate.release();
     contentGate.release();
     await page.unrouteAll({ behavior: 'wait' });
