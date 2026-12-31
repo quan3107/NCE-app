@@ -268,6 +268,19 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   };
   await checkOtherCourse();
   expect(pathPayload.lessons[0].id).toBe(lesson!.id);
+  // Force a fresh location failure without modifying the protected file.
+  const location = `${apiBaseURL}/courses/${courseId}/nce-assets/content?**`;
+  await page.route(location, (route) => route.fulfill({
+    status: 404, json: { message: "Missing audio" },
+  }));
+  await page.reload();
+  await expect(page.getByText("Audio is unavailable.")).toBeVisible({ timeout: 20000 });
+  await expect(audio).toHaveCount(0);
+  await page.unroute(location);
+  await page.reload();
+  await expect(audio).toBeVisible();
+  await expect.poll(() => audio.evaluate((player) => (player as HTMLAudioElement).readyState))
+    .toBeGreaterThan(0);
   expect(next.title).toBe("Is This Your...?");
   const complete = `${apiBaseURL}/courses/${courseId}/nce-lessons/${lesson!.id}/complete`;
   const finish = page.getByRole("button", { name: "Mark lesson complete" });
@@ -299,11 +312,24 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   await page.reload();
   await expect(page.getByText("Lesson completed", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Match handbag")).toHaveValue("a small bag");
+  await expect(page.getByLabel("Match pardon")).toHaveValue("please repeat");
+  await expect(page.getByLabel("Match excuse me")).toHaveValue("polite interruption");
   await expect(page.getByLabel(/Answer for Complete/)).toHaveValue("this");
   const pathURL = `${apiBaseURL}/courses/${courseId}/nce-path`;
   const persisted = await request.get(pathURL, { headers: authorization(student) });
   expect(persisted.status()).toBe(200);
   const { lessons } = await persisted.json();
+  const matching = lesson!.exercises.find((item) => item.prompt === "Match each classroom object to its meaning.");
+  expect(matching).toBeDefined();
+  expect(lessons[0].exercises).toContainEqual(expect.objectContaining({
+    id: matching!.id,
+    latestAttempt: expect.objectContaining({
+      courseId, lessonId: lesson!.id, exerciseId: matching!.id, status: "submitted",
+      response: { matches: {
+        handbag: "a small bag", pardon: "please repeat", "excuse me": "polite interruption",
+      } },
+    }),
+  }));
   expect(lessons[0]).toMatchObject({
     id: lesson!.id, progress: { status: "completed", completedAt: expect.any(String) },
   });
