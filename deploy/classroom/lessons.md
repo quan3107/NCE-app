@@ -34,14 +34,20 @@ workers paused and external networking disabled. From `frontend/` run
 
 ```bash
 CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true PLAYWRIGHT_BACKEND_COMMAND='npm start' \
-  PLAYWRIGHT_CLASSROOM_LESSON=true npm run e2e -- real-backend-nce-protected-audio.spec.ts --workers=1 --retries=0 --reporter=list
+  PLAYWRIGHT_CLASSROOM_LESSON=true npm run e2e -- real-backend-nce-protected-audio.spec.ts --workers=1 --retries=0 --reporter=list --output="${PLAYWRIGHT_EVIDENCE_DIR:?}/results"
 npm run test:components -- tests/nceLearning.component.test.tsx
 ```
 
 This one-shot path changes enrollment and progress. Use a fresh seed
 for every run and discard the database and captures afterwards.
 [Chromium](../../frontend/e2e/real-backend-nce-protected-audio.spec.ts)
-played and refreshed course audio. Early completion failed. All five
+played and refreshed course audio. A simulated 404 showed the
+unavailable state, then reloading restored real local media. In
+`backend/` run `npm exec --offline -- vitest run tests/modules/nce-attempts/nce-attempts.controller.test.ts`.
+Advancing only the test clock by 16 minutes rejected the expired
+token with 401 before file lookup. Natural expiry during device
+playback remains open. All three matching answers survived reload
+and agreed with the saved exercise by ID. Early completion failed. All five
 attempts submitted, the completed state survived reload, and Next lesson
 opened the second lesson. The same first lesson in the second course
 had no progress or attempts before or after completion. Two distinct
