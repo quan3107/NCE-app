@@ -9,7 +9,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { checkDashboard, checkDestinations, checkWorkspaceLinks, type WorkspaceItem } from './classroom-dashboard';
 import { checkHome } from './classroom-home';
 import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
-import { checkDistinctInboxes, checkUnread, unreadCount, watchUnread } from './classroom-unread';
+import { checkDistinctInboxes, checkUnread, trackInboxes, unreadCount, watchUnread } from './classroom-unread';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -70,8 +70,9 @@ test.beforeAll(async ({ request, baseURL }) => {
 
 // Remember a transient render even if a later redirect replaces the DOM.
 async function watchWorkspace(
-  page: Page, { email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
+  page: Page, { id, email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
   unread: number,
+  verifyInbox = trackInboxes(page),
 ) {
   // Keep the evidence outside the document across full-page redirects.
   const unexpected: string[] = [];
@@ -135,6 +136,7 @@ async function watchWorkspace(
       performance.getEntriesByName('workspace-observer-ready', 'mark').length);
     expect(ready, 'Workspace monitoring must start in this document').toBe(1);
     await checkWorkspaceLinks(page, items);
+    await verifyInbox(id, unread);
     await checkUnread(page, role, unread);
     expect(await page.evaluate(() => performance.getEntriesByName('unread-observer-ready').length)).toBe(1);
     expect(unexpected).toEqual([]);
@@ -350,6 +352,7 @@ for (const account of accounts) {
       );
 
       await page.goto('/login');
+      const verifyInbox = trackInboxes(page);
       await page.getByLabel('Email').fill(account.email);
       await page.getByLabel('Password').fill(testPassword(account.passwordEnvironment));
       const notices = await observeSignIn(page);
@@ -387,8 +390,9 @@ for (const account of accounts) {
       expect(await notices.evaluate((stop) => stop())).toBe(1);
       await notices.dispose();
       const unread = await unreadCount(page.request, auth.accessToken, auth.user.id);
+      await verifyInbox(auth.user.id, unread);
       await checkUnread(page, account.role, unread);
-      const checkWorkspace = await watchWorkspace(page, auth.user, items, unread);
+      const checkWorkspace = await watchWorkspace(page, auth.user, items, unread, verifyInbox);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
