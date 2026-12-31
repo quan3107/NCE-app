@@ -44,7 +44,8 @@ async function main() {
     users = read("actors");
   check(
     run &&
-      ["session", "compare", "soak"].includes(mode) &&
+      ["session", "compare", "soak", "shared"].includes(mode) &&
+      (mode !== "shared" || env.X07_SHARED === "isolated-synthetic-address") &&
       users.length === 50 &&
       new Set(users.map((u) => u.id)).size === 50 &&
       new Set(users.map((u) => u.password)).size === 50 &&
@@ -68,7 +69,10 @@ async function main() {
   const writes = [];
   for (const vu of actors) await login(vu);
   await isolation(actors);
-  if (mode !== "session") {
+  if (mode === "shared") {
+    const { shared } = await import("./shared.mjs");
+    await shared({ actors, run, save });
+  } else if (mode !== "session") {
     const { paced } = await import("./paced.mjs");
     await paced({ actors, fixture, writes, mode, run, save });
   } else
