@@ -207,7 +207,7 @@ export const toGrade = (
   const resolvedBand = resolveGradeBand(grade, assignment);
   const maxScore = isIeltsBand ? IELTS_BAND_MAX : (assignment?.maxScore ?? 100);
   const rawScoreValue = toFiniteNumber(grade.rawScore);
-  const rawScore = rawScoreValue ?? 0;
+  const rawScore = rawScoreValue ?? null;
   const finalScoreValue = toFiniteNumber(grade.finalScore);
   const finalScore =
     finalScoreValue ??
