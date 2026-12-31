@@ -260,6 +260,32 @@ export function addPoints(left: number, right: number) {
   return (Math.round(left * 100) + Math.round(right * 100)) / 100;
 }
 
+// Keep historical reasons and valid deltas intact. Never silently round
+// a saved value or create an adjustment for an unadjusted submission.
+export function adjustmentCorrection(
+  grade: Grade | null,
+  maximum: number,
+  edits: Record<number, string>,
+) {
+  const rows = grade?.adjustmentRows ?? [];
+  const impossibleTotal = Math.abs(grade?.adjustments ?? 0) > maximum;
+  const fields = rows.flatMap(({ reason, delta }, index) => {
+    if (!impossibleTotal && precise(delta) && Math.abs(delta) <= maximum) return [];
+    return [{ index, reason, value: edits[index] ?? String(delta) }];
+  });
+  if (!fields.length) return { fields, total: grade?.adjustments ?? 0 };
+  const corrected = rows.map(({ reason, delta }, index) => ({
+    reason,
+    delta: edits[index] === undefined ? delta : parsePointInput(edits[index]),
+  }));
+  const total = corrected.reduce((sum, row) => addPoints(sum, row.delta), 0);
+  const invalid = corrected.some(({ delta }) => !precise(delta) || Math.abs(delta) > maximum);
+  return {
+    fields, total, invalid,
+    replacement: Object.keys(edits).length ? corrected : undefined,
+  };
+}
+
 export function pointError(
   raw: number,
   final: number,
@@ -366,7 +392,9 @@ export const getExistingGradeFormState = (
         breakdownByExactCriterion.get(criterion.label) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterion.label)) ??
-        breakdownByLegacyCriterion.get(toLegacyWritingCriterionName(criterionName));
+        // A four-row writing grade applies to both tasks. A task-scoped
+        // grade must never supply a missing score from the other task.
+        breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName).replace(/^task [12] - /, ''));
       return persistedScore === undefined ? [] : [[criterion.key, persistedScore]];
     }),
   );
@@ -382,19 +410,13 @@ const normalizeLegacyGradeCriterion = (criterion: string): string =>
   criterion
     .toLowerCase()
     .replace(/&/g, 'and')
-    .replace(/^task\s+[12]\s*-\s*/, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-const toLegacyWritingCriterionName = (criterion: string): string => {
-  const normalizedCriterion = normalizeLegacyGradeCriterion(criterion);
-  return normalizedCriterion === 'task response' ? 'task achievement' : normalizedCriterion;
-};
-
 const getLegacyGradeCriterionAliases = (criterion: string): string[] => {
   const normalizedCriterion = normalizeLegacyGradeCriterion(criterion);
-  if (normalizedCriterion === 'task achievement / task response') {
-    return [normalizedCriterion, 'task achievement', 'task response'];
+  if (['task achievement', 'task response', 'task achievement / task response'].includes(normalizedCriterion)) {
+    return ['task achievement', 'task response'];
   }
   return [normalizedCriterion];
 };
