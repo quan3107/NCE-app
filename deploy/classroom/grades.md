@@ -11,10 +11,15 @@ Use only the [disposable CI browser setup](../../.github/workflows/ci.yml)
 on isolated loopback with a new demo database, no provider credentials,
 paused workers and private temporary output and evidence directories.
 Check all database targets first. From `frontend/` with the CI test
-environment, backend command and password and no owner URL, run
+environment, compiled backend, test password and no owner URL, run
+the explicit grading check. Export both CI database URLs for the
+respective runtime and job roles on `127.0.0.1:5432/nce_test` and
+use default loopback ports and no dotenv files. Without the opt-in
+the generic test omits grading.
 
 ```bash
-CI=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list
+CI=true NODE_ENV=test NCE_WORKERS_PAUSED=true PLAYWRIGHT_BACKEND_COMMAND='npm start' \
+  PLAYWRIGHT_CLASSROOM_GRADES=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list
 npm run test:components -- tests/gradesBatch.component.test.tsx tests/studentOfficialGrades.component.test.tsx tests/teacherDeadlineGrading.component.test.tsx
 ```
 
@@ -22,7 +27,20 @@ The text fixture has a 75-point maximum. Before #319, PostgreSQL held
 60 points and the correct maximum, but the student saw 60/100 and 60%.
 With the corrected assignment mapping, Chromium showed 60/75 and 80%
 on initial load and reload. The [browser check](../../frontend/e2e/classroom-grades.ts)
-compares the post, learner reads and peer denial. Dispose of artifacts
+compares the post, learner reads and peer denial, including the
+feedback label, grader and time on both renders. Held and failed
+grade loads blocked posting. Negative input sent no write.
+
+**GRADE-03 failed.** On a separate ungraded 75-point link submission,
+replacing 8 with an incomplete exponent (`e`) attempted a zero grade.
+The test intercepted the PUT and confirmed no grade existed. On
+reload, entering 76 and posting sent a real PUT to the local API.
+It returned 200. The learner read and PostgreSQL both showed 76
+and the submission was graded. Neither invalid input should send
+a PUT. The check reports each defect in the list output and test
+annotations. Successful reproduction does not clear GRADE-03.
+After a fix require zero writes and no grade for each invalid input.
+Dispose of artifacts
 and database after inspection. Never use this seed on a hosted system.
 
 ## Hosted verification pending
@@ -34,8 +52,10 @@ ungraded submission. Use only controlled recipients.
 
 1. Check that the learner's Grades page excludes ungraded work. As the
    teacher, check that pending and failed grade loads block posting.
-   Try negative, nonnumeric and excessive scores. Record an unexpected
-   write or loss of retry state as a failure. Post 60 with synthetic
+   Retest the invalid cases locally first. Until fixed, block any
+   invalid PUT in the hosted browser and use a separate disposable
+   submission. Stop on an attempted write or loss of retry state.
+   On the original submission post 60 with synthetic
    feedback once after loading succeeds.
 2. Compare the successful PUT and independent learner GET at
    `/api/v1/submissions/{submissionId}/grade`. Confirm exactly one
