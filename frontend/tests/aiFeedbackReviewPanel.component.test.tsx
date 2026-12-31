@@ -88,12 +88,16 @@ afterEach(() => cleanup());
 
 test('completed reviewable drafts support edit, use, reject, regenerate, and approve', async () => {
   const onFeedbackChange = vi.fn();
+  const onGradeSaved = vi.fn();
+  approve.mockResolvedValueOnce({ gradeUpdatedAt: '2026-01-02T00:00:00.000Z' });
   render(
     <AiFeedbackReviewPanel
       assignment={assignment}
       feedback=""
       hasExistingGrade
       onFeedbackChange={onFeedbackChange}
+      expectedGradeUpdatedAt="2026-01-01T00:00:00.000Z"
+      onGradeSaved={onGradeSaved}
       submissionId="submission-1"
     />,
   );
@@ -123,8 +127,9 @@ test('completed reviewable drafts support edit, use, reject, regenerate, and app
   await waitFor(() => assert.equal(approve.mock.calls.length, 1));
   assert.deepEqual(approve.mock.calls[0]?.[0], {
     draftId: 'draft-1',
-    payload: { feedbackMd: 'Teacher edited draft.' },
+    payload: { feedbackMd: 'Teacher edited draft.', expectedGradeUpdatedAt: '2026-01-01T00:00:00.000Z' },
   });
+  assert.equal(onGradeSaved.mock.calls[0]?.[0], '2026-01-02T00:00:00.000Z');
 });
 
 test('empty teacher edits disable approval and never submit a decision', async () => {
