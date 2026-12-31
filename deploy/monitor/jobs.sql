@@ -33,8 +33,8 @@ WITH required(name, cron, since) AS (
     FROM public.notifications WHERE "deletedAt" IS NULL AND (
       status IN ('failed','dead_letter','delivery_unknown') OR
       (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=now()-interval '15 minutes')) OR
-      -- A manual resend reuses the row and clears next_attempt_at.
-      (status='queued' AND coalesce(next_attempt_at,"updatedAt")<=now()-interval '5 minutes'))
+      -- Manual resends and retries set next_attempt_at. Reading changes neither clock.
+      (status='queued' AND coalesce(next_attempt_at,"createdAt")<=now()-interval '5 minutes'))
   UNION ALL
   SELECT CASE WHEN status='failed' AND next_retry_at IS NULL THEN 'ai-failed'
               ELSE 'ai-stalled' END, concat_ws('/',source,id,status,updated_at)
