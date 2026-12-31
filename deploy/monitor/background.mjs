@@ -2,6 +2,12 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+const cadence = 3 * 3600;
+const jitter = 60;
+const serviceLimit = 30 * 60;
+const cutoff = jitter + serviceLimit;
+const poll = 5 * 60;
+
 export function alerts(mode, data, now = Date.now()) {
   if (mode === "jobs") {
     const kinds = [
@@ -32,6 +38,27 @@ export function alerts(mode, data, now = Date.now()) {
       ...kinds.filter((kind) => Object.hasOwn(faults, kind)),
     ];
   }
+  if (mode === "watchdog") {
+    // Only the independent receiver supplies arrival time and selects this target.
+    const seconds = Math.floor(now / 1000);
+    const slot = Math.floor(seconds / cadence) * cadence;
+    const deadline = slot + cutoff + poll;
+    if (
+      !data ||
+      Object.keys(data).length !== 3 ||
+      data.slot !== slot ||
+      seconds < deadline ||
+      !Number.isSafeInteger(data.receivedAt) ||
+      data.receivedAt > deadline ||
+      !data.report ||
+      !Number.isSafeInteger(data.report.checkedAt) ||
+      data.report.checkedAt < slot + cutoff ||
+      data.report.checkedAt > data.receivedAt
+    )
+      return ["receipt"];
+    // Validate the original evidence, not a self-reported success flag.
+    return alerts("backup", data.report, data.receivedAt * 1000);
+  }
   if (mode !== "backup") return ["configuration"];
   // Integer UTC seconds, independently observed on the recovery host.
   const { checkedAt, captures, verifiedPointAt } = data;
@@ -42,16 +69,19 @@ export function alerts(mode, data, now = Date.now()) {
     ![checkedAt, verifiedPointAt].every(
       (n) => Number.isSafeInteger(n) && n > 0 && n <= seconds,
     ) ||
-    seconds - checkedAt > 300 ||
+    seconds - checkedAt > poll ||
     captures.some(
       (entry) =>
         !entry ||
-        Object.keys(entry).length !== 3 ||
+        Object.keys(entry).length !== 4 ||
+        (entry.slot === null && entry.dispatchedAt !== null) ||
         (entry.slot !== null &&
           (!Number.isSafeInteger(entry.slot) ||
             entry.slot <= 0 ||
-            entry.slot % 10800 !== 0 ||
-            entry.slot > entry.startedAt)) ||
+            entry.slot % cadence !== 0 ||
+            !Number.isSafeInteger(entry.dispatchedAt) ||
+            entry.slot > entry.dispatchedAt ||
+            entry.dispatchedAt > entry.startedAt)) ||
         !Number.isSafeInteger(entry.startedAt) ||
         !Number.isSafeInteger(entry.completedAt) ||
         entry.startedAt <= 0 ||
@@ -64,20 +94,17 @@ export function alerts(mode, data, now = Date.now()) {
     return ["evidence"];
   // Check slots whose deadline has passed at observation time. Allow one polling interval.
   // AccuracySec=1min permits dispatch jitter before TimeoutStartSec=30min.
-  const cutoff = 60 + 30 * 60;
-  const due = Math.floor((checkedAt - cutoff) / 10800) * 10800;
+  const due = Math.floor((checkedAt - cutoff) / cadence) * cadence;
   const result = [];
   // A later success cannot satisfy an earlier slot, even after pruning.
   for (let i = 0; i < 8; i++) {
-    const slot = due - i * 10800;
+    const slot = due - i * cadence;
     if (
       !captures.some(
-        ({ slot: scheduled, startedAt, completedAt }) =>
+        ({ slot: scheduled, dispatchedAt, completedAt }) =>
           scheduled === slot &&
-          startedAt >= slot &&
-          startedAt < slot + cutoff &&
-          completedAt - startedAt <= 1800 &&
-          completedAt <= slot + cutoff,
+          dispatchedAt <= slot + jitter &&
+          completedAt - dispatchedAt <= serviceLimit,
       )
     ) {
       result.push("missed-capture");
