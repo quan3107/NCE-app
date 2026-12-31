@@ -36,6 +36,7 @@ import {
   parsePointInput,
   pointError,
   toGradeCriteria,
+  uniqueRubricValues,
 } from './teacherGrade.logic';
 
 export function TeacherGradeFormPage({ submissionId }: { submissionId: string }) {
@@ -45,7 +46,10 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const { navigate } = useRouter();
   const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [rawScoreInput, setRawScoreInput] = useState('');
-  const [adjustmentEdits, setAdjustmentEdits] = useState<Record<number, string>>({});
+  const [adjustmentDraft, setAdjustmentDraft] = useState<{
+    source: string;
+    edits: Record<number, string>;
+  } | null>(null);
   const [scoreDraft, setScoreDraft] = useState<{
     key: string;
     criteria: ReturnType<typeof toGradeCriteria>;
@@ -111,21 +115,18 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
 
   function reviewCurrentRubric() {
     // Transfer matching draft values only. New criteria require an explicit score.
-    const prior = new Map(gradeCriteria.map((item) => [item.label, scoreInputs[item.key]]));
+    const prior = uniqueRubricValues(
+      gradeCriteria.map((item) => ({ label: item.label, value: scoreInputs[item.key] })),
+      loadedCriteria,
+    );
     setScoreInputs(Object.fromEntries(loadedCriteria.map((item) => [
-      item.key, prior.get(item.label) ?? '',
+      item.key, prior(item.label) ?? '',
     ])));
     if (!loadedCriteria.length) setRawScoreInput('');
     setScoreDraft({ key: gradeKey, criteria: loadedCriteria });
     setScoreError(null);
   }
-  const gradeCriteriaKey = useMemo(
-    () =>
-      gradeCriteria
-        .map((criterion) => `${criterion.key}:${criterion.payloadCriterion ?? criterion.label}`)
-        .join('|'),
-    [gradeCriteria],
-  );
+  const gradeCriteriaKey = JSON.stringify(gradeCriteria);
 
   useEffect(() => {
     if (!submission || !assignment) {
@@ -158,7 +159,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     // other edits and the submission version they actually reviewed.
     if (draftKey.current !== gradeKey) {
       draftKey.current = gradeKey;
-      setAdjustmentEdits({});
+      setAdjustmentDraft(null);
       setFeedback(nextFormState.feedback);
       setReviewedSubmissionVersion(submission.version);
     }
@@ -236,6 +237,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   );
   const keepScores = existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
   const rawScore = keepScores ? existingGrade.rawScore ?? Number.NaN : draftRaw;
+  const adjustmentSource = JSON.stringify([gradeKey, existingGrade?.rawScore, existingGrade?.adjustmentRows]);
+  const adjustmentsChanged = adjustmentDraft !== null && adjustmentDraft.source !== adjustmentSource;
+  const adjustmentEdits = adjustmentsChanged ? {} : adjustmentDraft?.edits ?? {};
   const correction = adjustmentCorrection(
     conventional ? existingGrade : null, assignment.maxScore, adjustmentEdits, draftRaw, rawScore,
   );
@@ -259,7 +263,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   }
 
   const handleSubmit = async () => {
-    if (pending.current || rubricChanged) return;
+    if (pending.current || rubricChanged || adjustmentsChanged) return;
     setScoreError(null);
     if (gradeQueryIsSettling) {
       toast.error('Wait for the existing grade to finish loading before submitting.');
@@ -393,13 +397,19 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
           <Button variant="outline" onClick={reviewCurrentRubric}>Review current rubric</Button>
         </div>
       )}
+      {adjustmentsChanged && (
+        <div role="alert" className="mx-auto max-w-5xl space-y-2 p-4">
+          <p>The saved grade changed. Review the latest adjustments before editing them again.</p>
+          <Button variant="outline" onClick={() => setAdjustmentDraft(null)}>Review current adjustments</Button>
+        </div>
+      )}
       <TeacherGradePanels
-        rubricChanged={rubricChanged}
+        reviewRequired={rubricChanged || adjustmentsChanged}
         scoreError={scoreError}
         adjustments={adjustments}
-        adjustmentFields={correction.fields}
+        adjustmentFields={adjustmentsChanged ? [] : correction.fields}
         onAdjustmentChange={(index, value) => {
-          setAdjustmentEdits((current) => ({ ...current, [index]: value }));
+          setAdjustmentDraft({ source: adjustmentSource, edits: { ...adjustmentEdits, [index]: value } });
           setScoreError(null);
         }}
         assignment={assignment}
