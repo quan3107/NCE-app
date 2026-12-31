@@ -179,7 +179,7 @@ test('blocks invalid scores and keeps feedback through correction', async () => 
   state.assignment.maxScore = 75;
   render(<TeacherGradeFormPage submissionId="s" />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
-  for (const value of ['', '-1', '76', '0.001', '1e']) {
+  for (const value of ['', '-1', '76', '0.001', '1e', '1e-400', '75.000000000000001']) {
     enter('Raw Score', value);
     post();
     expect(screen.getByLabelText('Raw Score').getAttribute('aria-invalid')).toBe('true');
@@ -214,7 +214,7 @@ test('checks rubric inputs and their sum without floating point drift', async ()
   post();
   expect(state.save).not.toHaveBeenCalled();
   enter('Organization', '1');
-  for (const value of ['11', '-1', '0.001', '']) {
+  for (const value of ['11', '-1', '0.001', '1e-400', '10.000000000000001', '']) {
     enter('Evidence', value);
     post();
     expect(state.save).not.toHaveBeenCalled();
