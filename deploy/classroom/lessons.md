@@ -47,8 +47,8 @@ unavailable state.
 **NCE-06 failed for a stream error.** Keep the location request
 successful but intercept the subsequent signed audio GET with 401.
 The browser reported a media error without the app explaining
-unavailability. Removing the interception and selecting Refresh
-audio fetched a new location and advanced playback. Retest for an
+unavailability. With the failed URL still blocked, selecting Refresh
+audio switched the player to the new URL and advanced playback. Retest for an
 explanation and successful retry after a fix.
 
 In
