@@ -69,8 +69,25 @@ export function validateGradePoints(
     const value = payload[key] ?? previous?.[key]
     if (value != null) check(Number(value))
   }
-  // Only newly supplied adjustments are subject to point precision.
-  for (const { delta } of payload.adjustments ?? []) check(Math.abs(delta))
+  // Individual bonuses and deductions can offset each other. Check the
+  // adjusted score, preserving omitted historical rows on partial edits.
+  if (payload.adjustments?.length) {
+    let cents = 0
+    for (const { delta } of payload.adjustments) {
+      const amount = Math.round(delta * 100)
+      cents += amount
+      if (
+        delta !== Number(delta.toFixed(2)) ||
+        !Number.isSafeInteger(amount) ||
+        !Number.isSafeInteger(cents)
+      ) {
+        throw createHttpError(400, 'Use adjustments with at most two decimal places.')
+      }
+    }
+    const raw = payload.rawScore ?? previous?.rawScore
+    if (raw == null) check(Math.abs(cents) / 100)
+    else check((Math.round(Number(raw) * 100) + cents) / 100)
+  }
   // Accumulate hundredths so 0.1 + 0.2 stays within a 0.30 limit.
   const breakdown = retainedRubric.safeParse(
     payload.rubricBreakdown ?? previous?.rubricBreakdown ?? [],
