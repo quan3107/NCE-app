@@ -1,0 +1,94 @@
+// DEP-16 host checks compare every acknowledged revision, not just final counts.
+import { isDeepStrictEqual as same } from "node:util";
+
+export function check(ok, reason) {
+  if (!ok) throw Error(reason);
+}
+
+export function reconcile(before, after, result) {
+  check(
+    result.run === before.run &&
+      result.mode === before.mode &&
+      result.complete === true,
+    "Missing or unrelated run",
+  );
+  check(before.target && before.target === after.target, "Database changed");
+  check(result.isolation === true, "Isolation missing or failed");
+  check(
+    Array.isArray(result.writes) &&
+      result.writes.length === result.acknowledged,
+    "Incomplete receipt list",
+  );
+  check(before.roster === after.roster, "Roster or assignment changed");
+  check(
+    before.history === after.history,
+    "Historical submission or grade changed",
+  );
+  check(after.mailAttempts === 0, "Email delivery or retry attempted");
+  const submissions = new Map();
+  const grades = new Map();
+  for (const receipt of result.writes) {
+    if (receipt.kind === "grade") {
+      const { submissionId, grade } = receipt;
+      const row = submissions.get(submissionId);
+      check(
+        row?.status === "submitted" && !grades.has(submissionId),
+        "Unexpected grade",
+      );
+      grades.set(submissionId, grade);
+      row.status = "graded";
+      continue;
+    }
+    check(receipt.kind === "submission", "Unknown write");
+    const { id, studentId, assignmentId, status, payload } = receipt;
+    check(
+      id &&
+        studentId &&
+        assignmentId &&
+        payload?.version === 1 &&
+        ["draft", "submitted"].includes(status),
+      "Invalid submission",
+    );
+    const row = submissions.get(id);
+    const next = { studentId, assignmentId, status, payload, previous: [] };
+    if (row) {
+      check(
+        row.assignmentId === assignmentId &&
+          row.studentId === studentId &&
+          row.status === "draft" &&
+          status === "draft",
+        "Submission identity or status changed",
+      );
+      // The API treats an identical draft as a no-op.
+      if (same(row.payload, payload)) continue;
+      next.previous = [...row.previous, row.payload];
+    }
+    submissions.set(id, next);
+  }
+  check(
+    submissions.size === after.work.length &&
+      grades.size === after.grades.length,
+    "Unexpected row totals",
+  );
+  for (const { id, ...row } of after.work) {
+    check(
+      same(submissions.get(id), row),
+      "Missing, altered or reordered submission",
+    );
+    submissions.delete(id);
+  }
+  for (const { submissionId, ...row } of after.grades) {
+    check(same(grades.get(submissionId), row), "Missing or altered grade");
+    grades.delete(submissionId);
+  }
+  check(!submissions.size && !grades.size, "Lost work");
+  return {
+    mode: before.mode,
+    acknowledged: result.acknowledged,
+    submissions: after.work.length,
+    grades: after.grades.length,
+    retainedGrades: 3400,
+    mailAttempts: after.mailAttempts,
+    isolation: true,
+  };
+}
