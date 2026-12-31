@@ -166,6 +166,10 @@ WritingFeedbackApprovalRequest:
   type: object
   required: [feedbackMd]
   properties:
+    expectedGradeUpdatedAt:
+      type: string
+      format: date-time
+      description: UTC updatedAt value of the grade the teacher reviewed. A stale revision returns 409 without publishing changes.
     feedbackMd:
       type: string
       description: Teacher-edited Markdown feedback to publish to the existing grade.
@@ -255,6 +259,10 @@ WritingFeedbackReviewResponse:
           type: string
           nullable: true
           enum: [accepted, approved, rejected, finalized]
+        gradeUpdatedAt:
+          type: string
+          format: date-time
+          description: Committed grade revision returned by approval and finalization.
         gradeId:
           type: string
           format: uuid
