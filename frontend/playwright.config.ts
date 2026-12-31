@@ -17,6 +17,26 @@ const frontendHost = frontendURL.hostname.replace(/^\[(.*)\]$/, '$1');
 const frontendPort = frontendURL.port || '80';
 const apiBaseURL =
   process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+// Validate grading targets before Playwright starts either server.
+function checkGradeTargets(apiBase: string) {
+  if (process.env.PLAYWRIGHT_CLASSROOM_GRADES !== 'true') return;
+  const env = process.env;
+  if (!env.CI || env.NODE_ENV !== 'test' || env.PLAYWRIGHT_BACKEND_COMMAND !== 'npm start' ||
+      env.PLAYWRIGHT_BACKEND_HEALTH_URL || env.DIRECT_URL || env.NCE_WORKERS_PAUSED !== 'true' ||
+      (env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3010') !== 'http://127.0.0.1:3010' ||
+      apiBase !== 'http://127.0.0.1:4000/api/v1') {
+    throw new Error('Grading requires the isolated CI browser setup.');
+  }
+  for (const [name, role] of [['DATABASE_URL', 'nce_runtime'], ['JOB_DATABASE_URL', 'nce_job_runner']]) {
+    const url = new URL(env[name] ?? '');
+    if (url.protocol !== 'postgresql:' || url.host !== '127.0.0.1:5432' ||
+        url.username !== role || url.pathname !== '/nce_test' || url.search || url.hash) {
+      throw new Error('Expected the disposable grading database.');
+    }
+  }
+}
+
+checkGradeTargets(apiBaseURL);
 const backendCommand = process.env.PLAYWRIGHT_BACKEND_COMMAND;
 const backendEnvironment = process.env.CI
   ? {
