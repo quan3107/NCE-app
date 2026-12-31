@@ -78,6 +78,11 @@ export function TeacherGenericAssignmentCreatePage({
       return;
     }
 
+    if (parsedScore !== Number(parsedScore.toFixed(2))) {
+      reportError('score', 'Maximum score must have at most two decimal places.');
+      return;
+    }
+
     const parsedDueAt = dueAt ? new Date(dueAt) : null;
     if (parsedDueAt && Number.isNaN(parsedDueAt.getTime())) {
       reportError('due', 'Enter a valid due date.');
