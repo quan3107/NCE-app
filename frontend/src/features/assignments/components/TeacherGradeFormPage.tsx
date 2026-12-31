@@ -119,6 +119,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       existingGrade,
       gradeCriteria,
       rubricDrivenMode,
+      ieltsGradingMode,
     );
     // Leave new conventional criteria unanswered until the teacher enters
     // points. A deliberate zero is different from an empty number field.
@@ -238,7 +239,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     }
     if (
       ieltsGradingMode &&
-      !gradeCriteria.every((criterion) => isValidIeltsBandScore(scores[criterion.key] ?? 0))
+      !gradeCriteria.every((criterion) => isValidIeltsBandScore(scores[criterion.key]))
     ) {
       setScoreError('IELTS criteria must use bands from 0 to 9 in 0.5 increments.');
       return;
@@ -247,7 +248,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     const rubricBreakdown = rubricDrivenMode
       ? gradeCriteria.map((criterion) => ({
           criterion: criterion.payloadCriterion ?? criterion.label,
-          points: scores[criterion.key] ?? 0,
+          points: scores[criterion.key],
         }))
       : undefined;
     // Existing adjustments stay in storage; never invent or relabel a late deduction.
