@@ -21,6 +21,10 @@ and delete local test artifacts after inspection.
 
 ```bash
 results=$(mktemp -d)
+unset PLAYWRIGHT_BACKEND_HEALTH_URL
+export PLAYWRIGHT_BASE_URL=http://127.0.0.1:3010
+export PLAYWRIGHT_API_BASE_URL=http://127.0.0.1:4000/api/v1
+export PLAYWRIGHT_BACKEND_COMMAND='npm start'
 CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 npm run e2e -- real-backend.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/roles"
 CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 --reporter=list --output="$results/oauth"
 ```
@@ -137,8 +141,12 @@ accounts.
   roster through `GET /api/v1/users`. Do not change any account.
 
 After sign-in and each refresh compare the original ID, name, email
-and role privately with `GET /api/v1/me`. Check the header name and
-role and the profile fields. Use each role's profile as the protected
+and role privately with `GET /api/v1/me`. On desktop compare the
+header name and role with the profile fields. On phones the header
+hides these labels. Open **Profile** from the avatar menu and compare
+the displayed name, email and role with `/me`. Confirm the original
+account ID in the response. Initials alone cannot verify identity.
+Use each role's profile as the protected
 deep link. Repeat the checks after Google sign-in and the later password
 login. After logout reload the protected route and require sign-in.
 
