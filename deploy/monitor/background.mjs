@@ -63,7 +63,9 @@ export function alerts(mode, data, now = Date.now()) {
   )
     return ["evidence"];
   // Check slots whose deadline has passed at observation time. Allow one polling interval.
-  const due = Math.floor((checkedAt - 1800) / 10800) * 10800;
+  // AccuracySec=1min permits dispatch jitter before TimeoutStartSec=30min.
+  const cutoff = 60 + 30 * 60;
+  const due = Math.floor((checkedAt - cutoff) / 10800) * 10800;
   const result = [];
   // A later success cannot satisfy an earlier slot, even after pruning.
   for (let i = 0; i < 8; i++) {
@@ -73,8 +75,9 @@ export function alerts(mode, data, now = Date.now()) {
         ({ slot: scheduled, startedAt, completedAt }) =>
           scheduled === slot &&
           startedAt >= slot &&
-          startedAt < slot + 1800 &&
-          completedAt <= slot + 1800,
+          startedAt < slot + cutoff &&
+          completedAt - startedAt <= 1800 &&
+          completedAt <= slot + cutoff,
       )
     ) {
       result.push("missed-capture");
