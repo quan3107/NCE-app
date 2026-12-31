@@ -27,7 +27,7 @@ const submission = {
 const grade = {
   id: "g",
   graderId: "t",
-  gradedAt: "2026-09-30T12:00:00Z",
+  gradedAt: "2026-10-01T12:00:00Z",
   raw: "70.00",
   final: "70.00",
   feedback: "Good",
@@ -143,6 +143,13 @@ test("check host permissions even if receipts and data agree", () => {
   ])
     assert.throws(() => matchWrites({ ...before, ...change }, after, result));
 });
+test("reject a grade predating its submission", () => {
+  const early = structuredClone(result);
+  const state = structuredClone(after);
+  early.writes[1].grade.gradedAt = state.grades[0].gradedAt =
+    "2026-09-29T12:00:00Z";
+  assert.throws(() => matchWrites(before, state, early), /Unexpected grade/);
+});
 test("reject empty bursts and unexpected changes on read-only runs", () => {
   const state = { ...after, work: [], grades: [] };
   const empty = { ...result, acknowledged: 0, writes: [] };
@@ -157,6 +164,15 @@ test("reject empty bursts and unexpected changes on read-only runs", () => {
       { ...empty, mode: "session" },
     );
   assert.equal(verify({}).run, "one");
+  assert.throws(
+    () =>
+      reconcile({ ...before, mode: "shared" }, state, {
+        ...empty,
+        mode: "shared",
+        files: [{}],
+      }),
+    /Unexpected files/,
+  );
   for (const change of [
     { history: "changed" },
     { mailAttempts: 1 },
