@@ -8,6 +8,7 @@ import {
   writeFileSync,
   readdirSync,
 } from "node:fs";
+import { monitor, resources } from "./resources.mjs";
 import { check, reconcile } from "./integrity.mjs";
 
 const require = createRequire(
@@ -277,6 +278,7 @@ async function main() {
       check(empty.ok, "Expected unused database");
       return await prepare(db);
     }
+    if (action === "monitor") return await monitor(db, dir, read("before"));
     const state = await snapshot(db);
     state.target = hash(database);
     if (action === "before") {
@@ -300,6 +302,25 @@ async function main() {
     }
     check(action === "after", "Unknown command");
     const report = reconcile(read("before"), state, read("receipts"));
+    if (["soak", "compare"].includes(report.mode)) {
+      const timing = read("timing");
+      check(
+        timing.complete === true &&
+          timing.api.n > 0 &&
+          timing.draft.n > 0 &&
+          timing.errors === 0 &&
+          timing.run === report.run &&
+          timing.mode === report.mode &&
+          timing.endUtc - timing.startUtc ===
+            (report.mode === "compare" ? 300000 : 3600000),
+        "Unexpected measurement",
+      );
+      const samples = readFileSync(dir + "/samples.jsonl", "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      report.resources = resources(samples, timing);
+    }
     write("verified", report);
     return report;
   } finally {
