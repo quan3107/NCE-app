@@ -1,17 +1,15 @@
 /** Teacher grading regressions: preserve earned scores and the reviewed version. */
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, test, expect, vi } from 'vitest';
+import type { Assignment, Submission } from '@domain';
+import { rubricScoreLabel } from '../src/features/grades/components/StudentGradePresentation';
 import { TeacherGradeFormPage } from '../src/features/assignments/components/TeacherGradeFormPage';
 const state = vi.hoisted(() => ({
   existingGrade: null as null | {
-    id: string;
-    submissionId: string;
-    rawScore: number | null;
-    scoreDisplay?: { kind: 'unavailable'; label: string };
+    id: string; submissionId: string; rawScore: number | null; finalScore: number;
+    scoreDisplay?: { kind: string; label?: string };
     rubricBreakdown?: { criteria: string; points: number }[];
-    finalScore: number;
-    adjustments: number;
-    adjustmentRows?: { reason: string; delta: number }[];
+    adjustments: number; adjustmentRows?: { reason: string; delta: number }[];
     feedback: string;
   },
   save: vi.fn(),
@@ -36,10 +34,7 @@ vi.mock('@features/assignments/staff-api', () => ({
   useStaffSubmission: () => ({ submission: state.submission, assignment: state.assignment }),
 }));
 vi.mock('@features/grades/api', () => ({
-  useGradesQuery: () => ({
-    data: state.existingGrade ? [state.existingGrade] : [],
-    isLoading: false,
-  }),
+  useGradesQuery: () => ({ data: state.existingGrade ? [state.existingGrade] : [], isLoading: false }),
   useUpsertGradeMutation: () => ({ mutateAsync: state.save }),
 }));
 vi.mock('@features/ai-feedback/api', () => ({
@@ -157,15 +152,18 @@ test.each(['rawScore', 'finalScore'])('checks retained %s before a feedback upda
   });
 });
 
-test.each([false, true])('corrects stale rubric totals without a loaded rubric (linked %s)', async (linked) => {
-  if (linked) state.assignment.assignmentConfig = { rubricId: 'missing' };
+test.each([40, '', '1e-400', '75.000000000000001'])('corrects saved rubric points (%s) without a loaded rubric', async (points) => {
+  const { toGrade } = await vi.importActual<typeof import('../src/features/grades/api')>('../src/features/grades/api');
+  if (points === 40) state.assignment.assignmentConfig = { rubricId: 'missing' };
   state.assignment.maxScore = 75;
-  state.existingGrade = {
-    id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70,
-    adjustments: 0, feedback: 'Original',
-    rubricBreakdown: [{ criteria: 'First', points: 40 }, { criteria: 'Second', points: 40 }],
-  };
+  const saved = toGrade({
+    id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70, feedback: 'Original',
+    rubricBreakdown: [{ criterion: 'First', points: '40' }, { criterion: 'Second', points }],
+  }, state.submission as Submission, new Map([['a', state.assignment as Assignment]]));
+  state.existingGrade = saved;
   render(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText('Second') as HTMLInputElement).value).toBe(points === 40 ? '40' : '');
+  if (points !== 40) expect(rubricScoreLabel(saved.rubricBreakdown[1])).toBe('Score unavailable');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
   post();
   expect(state.save).not.toHaveBeenCalled();
