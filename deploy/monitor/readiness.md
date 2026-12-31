@@ -16,7 +16,7 @@ Configure a trusted, lowercase HTTPS API origin without a path, port or
 trailing slash in `NCE_MONITOR_ORIGIN`. From the reviewed release run
 
 ```bash
-timeout --kill-after=2s 10s node deploy/monitor/readiness.mjs
+bash deploy/monitor/readiness.sh
 ```
 
 Schedule every minute as an unprivileged user on the monitor. Require
@@ -30,6 +30,9 @@ offline fixture before sign-off.
 On any other result notify the on-call owner immediately through an
 independent alert service outside NCE, Oracle and the application mail
 account. Forward only UTC time, environment alias and fixed failure label.
+The wrapper maps timeout or forced kill (124 or 137) to `timeout` and
+other missing or unexpected output to `probe-failed`. Apply the same
+fallbacks at the scheduler if the wrapper itself dies or never starts.
 Send successful heartbeats to a second independent service. Page on two
 missing intervals, test both delivery paths and escalate to the alternate
 operator if unacknowledged after five minutes. Keep incidents open until
