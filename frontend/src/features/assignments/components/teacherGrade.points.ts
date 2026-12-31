@@ -37,6 +37,17 @@ export function adjustmentCents(delta: number) {
   return Number(delta.toFixed(2).replace('.', ''));
 }
 
+// Sum before converting back to points so cancellation is independent of row order.
+export function adjustmentTotal(deltas: number[]) {
+  let total = 0n;
+  for (const delta of deltas) {
+    const cents = adjustmentCents(delta);
+    if (!Number.isFinite(cents)) return Number.NaN;
+    total += BigInt(cents);
+  }
+  return Number(total) / 100;
+}
+
 // Keep historical reasons and valid deltas intact. Never silently round
 // a saved value or create an adjustment for an unadjusted submission.
 export function adjustmentCorrection(
@@ -54,21 +65,12 @@ export function adjustmentCorrection(
   // An individual delta may exceed the maximum when another offsets it.
   // Accumulate in hundredths and validate the resulting score below.
   const validDelta = (delta: number) => Number.isFinite(adjustmentCents(delta));
-  let cents = 0;
-  for (const { delta } of corrected) {
-    cents += adjustmentCents(delta);
-    if (!Number.isSafeInteger(cents)) {
-      cents = Number.NaN;
-      break;
-    }
-  }
-  const total = rows.length ? cents / 100 : grade?.adjustments ?? 0;
+  const total = rows.length ? adjustmentTotal(corrected.map((row) => row.delta)) : grade?.adjustments ?? 0;
   const outsideRange = [draftRaw, raw].some((score) => {
     const adjusted = addPoints(score, total);
     return score >= 0 && score <= maximum && (adjusted < 0 || adjusted > maximum);
   });
-  const impossibleTotal = outsideRange || Math.abs(total) > maximum ||
-    (!Number.isFinite(total) && corrected.every(({ delta }) => validDelta(delta)));
+  const impossibleTotal = outsideRange || Math.abs(total) > maximum;
   const fields = rows.flatMap(({ reason, delta }, index) => {
     if (!impossibleTotal && edits[index] === undefined && validDelta(delta)) return [];
     return [{ index, reason, value: edits[index] ?? String(delta) }];
