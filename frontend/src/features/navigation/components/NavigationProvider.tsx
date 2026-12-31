@@ -73,6 +73,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
       isLoading: navigationState.isLoading || badgeState.isLoading,
       error: navigationState.error ?? badgeState.error,
       badgeCounts: badgeState.counts,
+      notificationsLoading: badgeState.notificationsLoading,
       hasPermission: permissionState.hasPermission,
       hasAnyPermission: permissionState.hasAnyPermission,
       hasAllPermissions: permissionState.hasAllPermissions,
@@ -81,6 +82,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     }),
     [
       badgeState.counts,
+      badgeState.notificationsLoading,
       badgeState.error,
       badgeState.isLoading,
       filteredItems,
