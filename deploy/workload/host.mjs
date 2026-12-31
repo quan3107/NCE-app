@@ -31,9 +31,7 @@ const hash = (value) =>
 async function snapshot(db) {
   await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const rows = async (sql) => (await db.query(sql)).rows;
-  const roster = await rows(
-    'SELECT id, full_name,email,role,status,"deletedAt" FROM users ORDER BY id',
-  );
+  const roster = await rows("SELECT * FROM users ORDER BY id");
   check(
     roster.length === 103 &&
       roster.every(
@@ -73,6 +71,31 @@ async function snapshot(db) {
       (action === "after" || activity.length === 100),
     "Missing historical activity",
   );
+  const coverage = await rows(
+    "SELECT * FROM learning_activity_coverage ORDER BY id",
+  );
+  const [{ today }] = await rows(
+    "SELECT (now() AT TIME ZONE 'UTC')::date::text AS today",
+  );
+  const active = fixture.users.slice(0, 48).map((u) => u.id);
+  if (action === "after") {
+    const { today: start } = read("before");
+    for (const row of activity) {
+      if (seeded.includes(row)) continue;
+      check(
+        row.calendar_day >= start &&
+          row.calendar_day <= today &&
+          active.includes(row.student_id) &&
+          enrollments.some(
+            (e) =>
+              e.user_id === row.student_id &&
+              e.course_id === row.course_id &&
+              !e.deletedAt,
+          ),
+        "Unexpected activity",
+      );
+    }
+  }
   const original =
     "id BETWEEN '70000000-0000-4000-8000-000000010000' AND '70000000-0000-4000-8000-000000014799'";
   const existing = await rows(
@@ -111,6 +134,7 @@ async function snapshot(db) {
       studentId: row.student_id,
       assignmentId: row.assignment_id,
       status: row.status,
+      submittedAt: row.submitted_at?.toISOString() ?? null,
       payload: row.payload,
       previous,
     };
@@ -141,7 +165,15 @@ async function snapshot(db) {
   await db.query("COMMIT");
   return {
     roster: hash([roster, courses, assignments, enrollments]),
-    history: hash([existing, gradesBefore, seeded]),
+    history: hash([existing, gradesBefore, seeded, coverage]),
+    today,
+    active,
+    due: Object.fromEntries(
+      assignments.map((a) => [a.id, a.due_at?.toISOString()]),
+    ),
+    draftAssignments: fixture.assignments
+      .filter((a) => /^Course [12] Essay 25$/.test(a.title))
+      .map((a) => a.id),
     mailAttempts: mail.attempts,
     work,
     grades,
@@ -170,6 +202,7 @@ async function prepare(db) {
     !state.mailAttempts && !state.work.length && !state.grades.length,
     "Dirty fixture",
   );
+  write("prepared", { roster: state.roster, history: state.history });
   write("actors", actors);
   return result;
 }
@@ -233,6 +266,11 @@ async function main() {
       check(
         !state.mailAttempts && !state.work.length && !state.grades.length,
         "Require a clean fixture copy",
+      );
+      const prepared = read("prepared");
+      check(
+        prepared.history === state.history && prepared.roster === state.roster,
+        "Fixture changed after setup",
       );
       const run = randomUUID();
       write("before", { ...state, run, mode });
