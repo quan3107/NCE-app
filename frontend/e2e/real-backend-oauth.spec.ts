@@ -110,21 +110,29 @@ for (const account of [
       const { profile: identity } = await response.json();
       expect(identity).toMatchObject({
         id: expect.any(String),
+        fullName: expect.any(String),
         email: account.email,
         role: account.role.toLowerCase(),
       });
-      await checkDashboard(page, account.role);
+      const header = page.locator('header button:has([data-slot="avatar"]) > div');
+      const checkIdentity = async () => {
+        await checkDashboard(page, account.role);
+        await expect(header.getByText(identity.fullName, { exact: true })).toBeVisible();
+        await expect(header.getByText(identity.role, { exact: true })).toBeVisible();
+      };
+      await checkIdentity();
       const rotation = page.waitForResponse(`${apiBaseURL}/auth/refresh`);
       await page.reload();
       const refreshed = await rotation;
       expect(refreshed.status()).toBe(200);
       expect((await refreshed.json()).user).toMatchObject({
         id: identity.id,
+        fullName: identity.fullName,
         role: identity.role,
         email: identity.email,
       });
       await expect(page).toHaveURL(new RegExp(`${account.landing}$`));
-      await checkDashboard(page, account.role);
+      await checkIdentity();
       expect(remoteProviderRequests).toEqual([]);
       expect(callbackUrl).toContain('state=');
       await expectTemporaryCookiesCleared(context);
