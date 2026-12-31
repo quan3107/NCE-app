@@ -53,7 +53,9 @@ three sustained samples and an interrupted sequence before enabling.
   memory once. Use the emitted labels before percentage rounding.
   Check container limits, swapping
   and recent restarts before admitting more work.
-- Act immediately at 80% space or inode use on any mount. Check growth,
+- Act immediately at 80% space or inode use on any mount. Divide used
+  blocks by used plus available blocks to exclude free blocks reserved
+  for privileged writers. Check growth,
   allocation and metadata separately for dynamic filesystems such as
   Btrfs where zero inode totals produce a null percentage. Investigate
   unexpected nulls as lost coverage. Check
