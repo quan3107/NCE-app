@@ -3,10 +3,24 @@
  * Purpose: Check conventional points against the locked assignment before publication.
  * Why: Partial grade edits keep omitted scores and PostgreSQL rounds excess precision.
  */
+import { z } from 'zod'
 import type { Assignment, Grade } from '../../prisma/index.js'
 import { createHttpError } from '../../utils/httpError.js'
 import { isIeltsAssignmentType } from '../assignments/ielts.schema.js'
+import { representsHundredths } from './grades.json.js'
 import { gradePayloadSchema } from './grades.schema.js'
+
+// Old rows may contain numeric strings. Validate their exact values
+// without rewriting history or weakening the numeric request schema.
+const retainedRubric = z.array(
+  z.object({
+    criterion: z.string(),
+    points: z.union([
+      z.number(),
+      z.string().trim().refine(representsHundredths).transform(Number),
+    ]),
+  }),
+)
 
 function pointLimit(config: Assignment['assignmentConfig']): number {
   // Older assignments may use serialized JSON or omit the limit entirely.
@@ -58,12 +72,12 @@ export function validateGradePoints(
   // Only newly supplied adjustments are subject to point precision.
   for (const { delta } of payload.adjustments ?? []) check(Math.abs(delta))
   // Accumulate hundredths so 0.1 + 0.2 stays within a 0.30 limit.
-  const breakdown = gradePayloadSchema.shape.rubricBreakdown.safeParse(
+  const breakdown = retainedRubric.safeParse(
     payload.rubricBreakdown ?? previous?.rubricBreakdown ?? [],
   )
   if (!breakdown.success) throw createHttpError(400, 'Invalid rubric breakdown.')
   let total = 0
-  for (const { points } of breakdown.data ?? []) {
+  for (const { points } of breakdown.data) {
     check(points)
     total += Math.round(points * 100)
   }
