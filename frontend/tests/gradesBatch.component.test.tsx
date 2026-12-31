@@ -47,6 +47,7 @@ test.each([1, 2])('late assignment scales remap %i submissions without another r
   })) as Submission[];
   const grades = submissions.map(({ id }, index) => ({
     id: 'grade-' + id, submissionId: id, finalScore: index ? '7.5' : '60',
+    adjustments: index ? [] : [{ delta: 0.1 }, { delta: 0.2 }],
   }));
   vi.mocked(apiClient).mockReset().mockResolvedValue(count === 1 ? grades[0] : { items: grades });
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
@@ -64,6 +65,7 @@ test.each([1, 2])('late assignment scales remap %i submissions without another r
   ] as Assignment[];
   rerender(assignments);
   expect(result.current.data?.[0].scoreDisplay).toEqual({ kind: 'points', value: 60, max: 75 });
+  expect(result.current.data?.[0].adjustments).toBe(0.3);
   if (count === 2) {
     expect(result.current.data?.[1].scoreDisplay).toEqual({ kind: 'ielts_band', value: 7.5, max: 9 });
   }
