@@ -159,43 +159,54 @@ describe("server startup", () => {
       const http = Promise.withResolvers<void>();
       const job = Promise.withResolvers<void>();
       const database = Promise.withResolvers<void>();
-      mocks.disconnect.mockImplementationOnce(async () => {
-        await database.promise;
-        mocks.events.push("disconnected");
-      });
-      mocks.handler.handle.mockReturnValue(http.promise);
-      mocks.stop.mockImplementationOnce(async () => {
-        await job.promise;
-        mocks.events.push("stopped");
-      });
-      await import("../src/server.js");
-      await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
-      void mocks.handler.handle();
-      signal(first);
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(mocks.server.close).toHaveBeenCalledOnce();
-      expect(mocks.stop).not.toHaveBeenCalled();
-      expect(mocks.disconnect).not.toHaveBeenCalled();
-      expect(exited).not.toHaveBeenCalled();
+      try {
+        mocks.disconnect.mockImplementationOnce(async () => {
+          await database.promise;
+          mocks.events.push("disconnected");
+        });
+        mocks.handler.handle.mockReturnValue(http.promise);
+        mocks.stop.mockImplementationOnce(async () => {
+          await job.promise;
+          mocks.events.push("stopped");
+        });
+        await import("../src/server.js");
+        await vi.waitFor(() => expect(mocks.server.listen).toHaveBeenCalled());
+        void mocks.handler.handle();
+        signal(first);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(mocks.server.close).toHaveBeenCalledOnce();
+        expect(mocks.stop).not.toHaveBeenCalled();
+        expect(mocks.disconnect).not.toHaveBeenCalled();
+        expect(exited).not.toHaveBeenCalled();
 
-      http.resolve();
-      await vi.waitFor(() => expect(mocks.stop).toHaveBeenCalledOnce());
-      signal(first === "SIGINT" ? "SIGTERM" : "SIGINT");
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(mocks.disconnect).not.toHaveBeenCalled();
-      expect(exited).not.toHaveBeenCalled();
+        http.resolve();
+        await vi.waitFor(() => expect(mocks.stop).toHaveBeenCalledOnce());
+        signal(first === "SIGINT" ? "SIGTERM" : "SIGINT");
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(mocks.disconnect).not.toHaveBeenCalled();
+        expect(exited).not.toHaveBeenCalled();
 
-      job.resolve();
-      await vi.waitFor(() => expect(mocks.disconnect).toHaveBeenCalledOnce());
-      expect(exited).not.toHaveBeenCalled();
-      database.resolve();
-      await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
-      expect(mocks.server.close).toHaveBeenCalledOnce();
-      expect(mocks.stop).toHaveBeenCalledOnce();
-      expect(mocks.disconnect).toHaveBeenCalledOnce();
-      expect(mocks.disconnect).toHaveBeenCalledBefore(exited);
-      expect(exited).toHaveBeenCalledOnce();
-      expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+        job.resolve();
+        await vi.waitFor(() => expect(mocks.disconnect).toHaveBeenCalledOnce());
+        expect(exited).not.toHaveBeenCalled();
+        database.resolve();
+        await vi.waitFor(() => expect(exited).toHaveBeenCalledWith(0));
+        expect(mocks.server.close).toHaveBeenCalledOnce();
+        expect(mocks.stop).toHaveBeenCalledOnce();
+        expect(mocks.disconnect).toHaveBeenCalledOnce();
+        expect(mocks.disconnect).toHaveBeenCalledBefore(exited);
+        expect(exited).toHaveBeenCalledOnce();
+        expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+      } finally {
+        // Even a failed ordering assertion must not strand a drain or leak
+        // a one-shot mock into the next signal case.
+        http.resolve();
+        job.resolve();
+        database.resolve();
+        await new Promise((resolve) => setImmediate(resolve));
+        mocks.stop.mockReset();
+        mocks.disconnect.mockReset();
+      }
     },
   );
 
