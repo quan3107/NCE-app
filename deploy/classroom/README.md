@@ -34,7 +34,21 @@ failures. After release the rendered email, profile and refresh identity
 agreed. No foreign view was observed. Also recheck direct public home
 reload on the host. One local navigation stayed on loading through the
 ten-second check despite HTTP 200. The signed-in NCE home button worked.
-The Google database test verifies one new family and rotation within it.
+The Google database test verifies one new family and rotation within it
+for each role. In the isolated CI database environment, with both sets
+of dependencies, Chromium and the compiled API, run from `backend/`
+with ports 3010 and 4000 free, no dotenv files and only test credentials.
+Check all three connection URLs point to the same disposable loopback
+`nce_test`. Do not run any other servers or workers.
+
+```bash
+NODE_ENV=test node --test ../frontend/e2e/classroom-recovery.mjs
+```
+
+The browser compares existing and unknown account messages, uses an
+intercepted link, verifies revocation, reuse and old password rejection
+and matches the replacement login to the original profile. Discard the
+database after testing. No real provider participates.
 The [role checks](../../frontend/e2e/real-backend.spec.ts) compare the
 profile, redirects and API responses for all three actors. The local
 provider cannot prove Google consent or exchange. The [session](../auth/sessions.md),
@@ -54,7 +68,8 @@ profiles per actor. Never run the local suite against the rehearsal.
 1. **AUTH-06 and AUTH-11** — Follow the hosted session guide for each
    role. Check a single successful login, matching `GET /api/v1/me`,
    correct dashboard, fresh-tab protected route and a second reload after
-   rotation. Watch for anonymous or foreign content during restoration.
+   rotation. Require loading until both refresh and `/me` finish on
+   each navigation. Fail on an early profile, anonymous or foreign view.
 2. **AUTH-12** — Before logout visit both other dashboards directly.
    Require return to the caller's dashboard without a private flash.
    Check the public home page too. With each actor's own authorization
