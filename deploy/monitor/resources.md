@@ -28,9 +28,11 @@ timeout 15s node deploy/monitor/resources.mjs / "${docker_root:?}" \
 Sample every minute. Record UTC time and numeric fields privately in
 argument order. Discard the entire sample on database command failure,
 including a disconnect after JSON output. Only accept exit 2 as pressure
-with a complete report containing a nonempty alert list. Any other nonzero result or missing
-sample means unknown health. Alert the on-call operator independently on
-failure or two minutes of silence. Send only environment and alert labels.
+with a complete report containing a nonempty alert list. A missing report,
+other nonzero exit or incomplete output means unknown health. Page the
+on-call operator independently on a failed check. Use a separate watchdog
+to page on two minutes of silence if collection stops altogether.
+Send only environment and alert labels.
 Keep raw errors private. No thresholds have been approved for production.
 
 Route `space`, `inodes`, `connections` and `lock` immediately to the
@@ -45,8 +47,11 @@ Deduplicate by host and label until a complete sample clears that label.
 Escalate unanswered pages after five minutes. Test an isolated spike,
 three sustained samples and an interrupted sequence before enabling.
 
-- Investigate three consecutive one-second samples at 90% CPU or 85%
-  memory. CPU counts steal and I/O wait. Check container limits, swapping
+- Investigate on the third consecutive UTC-minute report with the same
+  threshold breached (90% CPU or 85% memory). Each report measures CPU
+  over one second, including steal and I/O wait, and reads available
+  memory once. Use the emitted labels before percentage rounding.
+  Check container limits, swapping
   and recent restarts before admitting more work.
 - Act immediately at 80% space or inode use on any mount. Check growth,
   allocation and metadata separately for dynamic filesystems such as
