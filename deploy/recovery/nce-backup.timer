@@ -1,0 +1,11 @@
+# deploy/recovery/nce-backup.timer offers a rehearsal cadence without enabling it.
+[Unit]
+Description=Schedule a private NCE recovery point
+
+[Timer]
+OnCalendar=*-*-* 00/3:00:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
