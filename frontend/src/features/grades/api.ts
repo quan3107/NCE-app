@@ -12,6 +12,7 @@ import { useAuth } from '@lib/auth';
 import type { Assignment, Grade, Submission } from '@domain';
 import { queryClient } from '@lib/queryClient';
 import { isIeltsAssignmentType } from '@lib/ielts';
+import { parsePointInput } from '../assignments/components/teacherGrade.points';
 
 const GRADES_KEY = 'grades:list';
 
@@ -213,7 +214,12 @@ export const toGrade = (
     finalScoreValue ??
     (isIeltsBand ? (resolvedBand ?? 0) : (rawScoreValue ?? 0));
   const rubricBreakdown = (grade.rubricBreakdown ?? []).map((item) => {
-    const points = toFiniteNumber(item.points) ?? 0;
+    // Validate historical text before conversion can hide an invalid
+    // saved mark. Missing points must remain distinguishable from zero.
+    let points = toFiniteNumber(item.points) ?? Number.NaN;
+    if (!isIeltsBand && typeof item.points === 'string') {
+      points = parsePointInput(item.points.trim());
+    }
 
     return {
       criteria: item.criterion,
