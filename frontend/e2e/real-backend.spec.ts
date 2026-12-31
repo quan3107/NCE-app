@@ -412,7 +412,8 @@ for (const account of accounts) {
             try {
               await expect(hero).toBeVisible({ timeout: 10_000 });
             } catch (error) {
-              // Record only the known stall after successful content and session requests.
+              // Only the teacher's direct visit has reproduced this stall.
+              if (account.role !== 'teacher' || visit !== 'direct') throw error;
               if (!await home.getByText('Loading homepage content...', { exact: true }).isVisible()) {
                 throw error;
               }
