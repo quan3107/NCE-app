@@ -30,6 +30,47 @@ export async function bounded(response, max = 16 * 1024 * 1024) {
   }
   return Buffer.concat(chunks, length);
 }
+// Validate the two directives emitted by auth.cookies.ts, including legacy deletion.
+function refreshCookie(headers) {
+  let active;
+  for (const header of headers.getSetCookie()) {
+    const [pair, ...parts] = header.split(";");
+    if (pair.split("=")[0].trim() !== "refreshToken") continue;
+    const attributes = new Map();
+    for (const part of parts) {
+      const [name, ...rest] = part.split("=");
+      const key = name.trim().toLowerCase();
+      check(!attributes.has(key), "Conflicting cookie attributes");
+      attributes.set(key, rest.join("=").trim());
+    }
+    check(
+      attributes.get("secure") === "" &&
+        attributes.get("httponly") === "" &&
+        !attributes.has("domain"),
+      "Unexpected cookie scope",
+    );
+    if (
+      pair === "refreshToken=" &&
+      attributes.get("path") === "/" &&
+      attributes.get("expires") === "Thu, 01 Jan 1970 00:00:00 GMT" &&
+      !attributes.has("max-age")
+    )
+      continue;
+    const age = attributes.get("max-age");
+    check(
+      !active &&
+        /^refreshToken=[A-Za-z0-9_-]+$/.test(pair) &&
+        attributes.get("path") === "/api/v1/auth" &&
+        /^[1-9]\d*$/.test(age) &&
+        Number.isSafeInteger(Number(age) * 1000),
+      "Invalid refresh cookie",
+    );
+    active = { cookie: pair, seconds: Number(age) };
+  }
+  check(active, "Missing refresh cookie");
+  return active;
+}
+
 export async function request(
   vu,
   path,
@@ -74,41 +115,14 @@ export async function request(
     const data = format === "csv" ? text : JSON.parse(text);
     if ((login || refresh) && status === 200) {
       identity(vu, data.user);
-      const cookies = response.headers
-        .getSetCookie()
-        .filter(
-          (c) =>
-            c.startsWith("refreshToken=") &&
-            !(
-              /^refreshToken=;/.test(c) &&
-              /; Path=\/(?:;|$)/.test(c) &&
-              /; Expires=Thu, 01 Jan 1970 00:00:00 GMT(?:;|$)/i.test(c) &&
-              !/; Max-Age=/i.test(c)
-            ),
-        );
-      const cookie = cookies[0]?.split(";")[0];
-      const ages = cookies[0]
-        ?.split(/;\s*/)
-        .filter((a) => /^Max-Age=/i.test(a));
-      const seconds = Number(ages?.[0]?.split("=")[1]);
-      const value = decodeURIComponent(cookie ?? "");
+      const { cookie, seconds } = refreshCookie(response.headers);
       check(
-        cookies.length === 1 &&
-          /^refreshToken=[A-Za-z0-9_-]+$/.test(cookie) &&
-          cookies[0].match(/; Path=/gi)?.length === 1 &&
-          /; Secure(?:;|$)/i.test(cookies[0]) &&
-          /; HttpOnly(?:;|$)/i.test(cookies[0]) &&
-          /; Path=\/api\/v1\/auth(?:;|$)/.test(cookies[0]) &&
-          !/; Domain=/i.test(cookies[0]) &&
-          ages.length === 1 &&
-          /^Max-Age=[1-9]\d*$/i.test(ages[0]) &&
-          Number.isSafeInteger(seconds) &&
-          !vu.issued.has(value) &&
+        !vu.issued.has(cookie) &&
           typeof data.accessToken === "string" &&
           data.accessToken.length > 0,
         "Invalid session rotation",
       );
-      vu.issued.add(value);
+      vu.issued.add(cookie);
       vu.expires = start + seconds * 1000;
       vu.cookie = cookie;
       vu.token = data.accessToken;
