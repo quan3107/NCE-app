@@ -33,7 +33,10 @@ SELECT json_build_object(
     status IN ('failed','dead_letter','delivery_unknown') OR
     (status='sending' AND (last_attempt_at IS NULL OR last_attempt_at<=now()-interval '15 minutes')) OR
     (status='queued' AND coalesce(next_attempt_at,"createdAt")<=now()-interval '5 minutes'))),
-  'ai', EXISTS (SELECT FROM ai WHERE status='failed' OR
+  'ai', EXISTS (SELECT FROM ai WHERE
+    -- A failed finalization can still have a scheduled pg-boss retry.
+    (status='failed' AND (next_retry_at IS NULL OR
+                         next_retry_at<=now()-interval '5 minutes')) OR
     (status='running' AND coalesce(last_attempt_at,updated_at)<=now()-interval '15 minutes') OR
     (status='queued' AND coalesce(next_retry_at,updated_at)<=now()-interval '5 minutes'))
 ) FROM pg_control_system()
