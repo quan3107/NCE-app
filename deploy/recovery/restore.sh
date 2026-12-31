@@ -70,9 +70,10 @@ offline() {
   [[ $(database realpath -e "$data/pg_wal") == "$data/pg_wal" ]]
   [[ $(database stat -f -c %T "$data" "$data/pg_wal") == $'tmpfs\ntmpfs' ]]
   [[ $(rehearsal_sql -c 'SELECT system_identifier FROM pg_control_system()') == "$NCE_TARGET_CLUSTER" ]]
+  # Role and membership changes can originate in any database.
   [[ $(rehearsal_sql -c "SELECT NOT EXISTS (SELECT FROM pg_stat_activity
-      WHERE datname=current_database() AND pid<>pg_backend_pid() AND backend_type='client backend')
-      AND NOT EXISTS (SELECT FROM pg_prepared_xacts WHERE database=current_database())") == t ]]
+      WHERE pid<>pg_backend_pid() AND backend_type='client backend')
+      AND NOT EXISTS (SELECT FROM pg_prepared_xacts)") == t ]]
 }
 [[ $(docker_local context inspect default -f '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock ]]
 offline
