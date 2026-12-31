@@ -14,10 +14,16 @@ Use the local default Docker engine, a dedicated private host and a new
 using the [private settings procedure](../README.md#prepare-the-host).
 Set `NCE_TARGET_PRIVATE` to that directory containing `settings` and
 `postgres_password`. Start only a fresh PostgreSQL 17 container with a
-new empty data volume, `--network none`, no published ports, no shared
+new empty tmpfs data directory, `--network none`, no published ports, no shared
 sockets and no external storage connections. Set `POSTGRES_DB=nce` and
-mount only the new owner password file read-only at the path named by
-`POSTGRES_PASSWORD_FILE`. Never mount source data or any provider keys.
+mount only the new owner password file read-only at `/run/owner`.
+Set `POSTGRES_PASSWORD_FILE=/run/owner`. Use
+`--tmpfs /var/lib/postgresql/data:rw,size=1200m` for a small synthetic
+fixture. Size it for the full restore and indexes with sufficient memory.
+Require a trusted image, default private namespaces, disabled restart,
+0600 credentials and no swap or encrypted swap. The checker rejects
+other mounts. This target loses data when stopped. Never promote it,
+mount source data or provide any provider keys.
 
 Do not install roles, migrate or seed. Wait for TCP readiness inside the
 container. Record the full container ID as `NCE_TARGET_CONTAINER` and
@@ -63,4 +69,7 @@ grades and one accepted file matched. A one-second limit, the source
 identity as target, an incorrect target pin, an unknown snapshot and
 reuse of the populated target all failed. A transaction-local change to
 the listening draft produced a mismatch and rollback restored equality.
-No application or sender ran during the restore. Hosted recovery remains open.
+The stricter mount check rejected a fresh target with an extra read-only
+bind before creating roles. A new tmpfs-only data target with just the
+approved password bind passed at 605 seconds of snapshot age. No application
+or sender ran during the restore. Hosted recovery remains open.
