@@ -120,10 +120,12 @@ lessons in its NCE path. For each assigned exercise:
 
 1. Use the authenticated
    `GET /api/v1/courses/{courseId}/nce-assets/content?key={encodedAudioKey}`
-   request for the assigned key. Expect HTTP 200 and `audio/ogg`. The keys
-   under `nce/rehearsal/` end in `dialogue.ogg` and `dictation.ogg`.
-2. Fetch the returned short-lived audio URL privately. Expect HTTP 200 and
-   the original SHA-256. Request `Range: bytes=0-31` and verify HTTP 206 and
+   request for the assigned key. Expect HTTP 200 with a JSON object
+   containing `url`, `mime` and `size`. Require `mime` to be `audio/ogg`.
+   The keys under `nce/rehearsal/` end in `dialogue.ogg` and `dictation.ogg`.
+2. Fetch the returned short-lived audio URL privately. Expect HTTP 200,
+   `Content-Type: audio/ogg` and the original SHA-256. Request
+   `Range: bytes=0-31` and verify HTTP 206 and
    the matching first 32 bytes. Decode the Ogg streams and confirm both play.
 3. Repeat the location request as `peer` and anonymously. Expect 403 and
    401 respectively. Never share signed URLs, tokens or raw request logs.
