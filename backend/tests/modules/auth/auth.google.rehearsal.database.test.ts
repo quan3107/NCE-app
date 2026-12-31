@@ -83,10 +83,20 @@ it.runIf(enabled)(
         .send({ challengeId: inspection.body.challengeId, consent: true, password })
       expect(consent.status).toBe(204)
       expect((await refresh()).status).toBe(401)
+      const sessions = async () => {
+        const { rows } = await owner.query(
+          'SELECT count(*)::int AS total, count(DISTINCT family_id)::int AS families FROM auth_sessions WHERE user_id=$1',
+          [id],
+        )
+        return rows[0]
+      }
+      expect(await sessions()).toEqual({ total: 0, families: 0 })
       await authorize('success')
+      expect(await sessions()).toEqual({ total: 1, families: 1 })
       const restored = await refresh()
       expect(restored.status).toBe(200)
       expect(restored.body.user.id).toBe(id)
+      expect(await sessions()).toEqual({ total: 2, families: 1 })
       const { rows } = await owner.query(
         'SELECT user_id FROM identities WHERE user_id=$1',
         [id],
