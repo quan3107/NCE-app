@@ -28,7 +28,11 @@ storage for local checks.
    Teacher one grades the first submission and the owner and peer check it.
 4. Return receipts to the host. Require `after` verification, including
    all 48 submissions, one grade and four file locations. Stop on any
-   mismatch. Inspect private `burst.json` for per-request samples, elapsed
+   mismatch. If the client fails, let requests drain. Return private
+   `partial.json` if produced, then run `after`. It must fail even if the
+   acknowledged rows match. A matching `diagnostic.json` indicates those
+   writes matched. Missing evidence or any extra rows require investigation.
+   Inspect private `burst.json` for per-request samples, elapsed
    time by wave and deadline offset. Report counts and ranges for small
    samples. Never publish signed URLs, object paths, credentials or CSV.
    Clean up only the approved disposable resources after verification.
