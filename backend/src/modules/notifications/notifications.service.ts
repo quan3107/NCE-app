@@ -215,9 +215,11 @@ export async function resendNotification(params: unknown) {
     })
   }
 
-  // Unknown announcement deliveries require provider reconciliation, never blind replay.
+  // Restored email may already have reached the provider after the snapshot.
   if (
-    (notification.announcementId || notification.type === 'due_soon') &&
+    (notification.announcementId ||
+      notification.type === 'due_soon' ||
+      notification.failureReason === 'restore_delivery_unverified') &&
     notification.status === 'delivery_unknown'
   ) {
     throw createHttpError(
@@ -231,6 +233,7 @@ export async function resendNotification(params: unknown) {
       id: notificationId,
       deletedAt: null,
       status: notification.status,
+      failureReason: notification.failureReason,
     },
     data: {
       attemptCount: 0,
