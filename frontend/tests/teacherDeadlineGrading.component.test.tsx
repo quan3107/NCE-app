@@ -147,9 +147,9 @@ test.each(['rawScore', 'finalScore'])('checks retained %s before a feedback upda
   expect(state.save.mock.calls[0][0].payload).toMatchObject({ rawScore: 75, finalScore: 75, feedbackMd: 'Retain this' });
 });
 
-test.each([40, 8.123, '8.123', '', '1e-400', '75.000000000000001'])('corrects saved rubric points (%s) without a loaded rubric', async (points) => {
+test.each([40, 8.123, '8.123', '', '1e-400', '75.000000000000001'])('repairs saved points (%s) even when a different rubric loads', async (points) => {
   const { toGrade } = await vi.importActual<typeof import('../src/features/grades/api')>('../src/features/grades/api');
-  if (points === 40) state.assignment.assignmentConfig = { rubricId: 'missing' };
+  if (typeof points === 'number') state.assignment.assignmentConfig = { rubricId: points === 40 ? 'missing' : 'r' };
   state.assignment.maxScore = 75;
   const saved = toGrade({
     id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70, feedback: 'Original', updatedAt: '2026-01-01T00:00:00.000Z',
