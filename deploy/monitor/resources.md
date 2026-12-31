@@ -33,6 +33,18 @@ sample means unknown health. Alert the on-call operator independently on
 failure or two minutes of silence. Send only environment and alert labels.
 Keep raw errors private. No thresholds have been approved for production.
 
+Route `space`, `inodes`, `connections` and `lock` immediately to the
+independent on-call channel. For `cpu` and `memory` keep separate counters
+per host on the monitoring service. Start at zero. For each UTC minute
+accept one complete sample. Increment each present label once and reset
+each absent label to zero. Reset both on a missing or invalid sample,
+host change or monitor restart and alert on the coverage gap. Never count
+duplicates or backfill a gap with late data. Page on the third consecutive
+breach of the same label, including when an immediate alert is also active.
+Deduplicate by host and label until a complete sample clears that label.
+Escalate unanswered pages after five minutes. Test an isolated spike,
+three sustained samples and an interrupted sequence before enabling.
+
 - Investigate three consecutive one-second samples at 90% CPU or 85%
   memory. CPU counts steal and I/O wait. Check container limits, swapping
   and recent restarts before admitting more work.
