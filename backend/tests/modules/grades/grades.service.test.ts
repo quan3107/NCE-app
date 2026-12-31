@@ -91,6 +91,7 @@ describe('grades.service.upsertGrade', () => {
     { rawScore: 0, finalScore: 76 },
     { rawScore: 0.001 },
     { finalScore: 10.005 },
+    { adjustments: [{ reason: 'Correction', delta: -0.004 }] },
     { rubricBreakdown: [{ criterion: 'A', points: -1 }] },
     {
       rubricBreakdown: [
@@ -163,7 +164,6 @@ describe('grades.service.upsertGrade', () => {
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(prisma.grade.upsert).not.toHaveBeenCalled()
   })
-
   it('preserves IELTS correct-answer counts separately from bands', async () => {
     const assignment = {
       ...buildSubmission().assignment,
