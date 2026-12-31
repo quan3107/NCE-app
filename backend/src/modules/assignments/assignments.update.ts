@@ -7,7 +7,8 @@ import { Prisma, type Assignment } from '../../prisma/index.js'
 
 import type { UpdateAssignmentPayload } from './assignments.schema.js'
 import { validateWritingRubrics } from './assignments.helpers.js'
-import { parseAssignmentConfigForType } from './ielts.schema.js'
+import { storedGenericAssignmentConfigSchema } from './generic.schema.js'
+import { isIeltsAssignmentType, parseAssignmentConfigForType } from './ielts.schema.js'
 
 type ParsedUpdateValues = {
   dueAt: Date | undefined
@@ -36,7 +37,11 @@ export async function buildAssignmentUpdateData(
 
     assignmentConfig = validatedConfig as Prisma.InputJsonObject
   } else if (payload.type !== undefined && payload.type !== existing.type) {
-    parseAssignmentConfigForType(targetType, existing.assignmentConfig)
+    if (!isIeltsAssignmentType(existing.type) && !isIeltsAssignmentType(targetType)) {
+      storedGenericAssignmentConfigSchema.parse(existing.assignmentConfig)
+    } else {
+      parseAssignmentConfigForType(targetType, existing.assignmentConfig)
+    }
   }
 
   const updateData: Prisma.AssignmentUpdateInput = {}
