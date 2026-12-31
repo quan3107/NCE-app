@@ -11,7 +11,11 @@ dependencies, Chromium, synthetic settings, fresh keys and new loopback
 PostgreSQL 17. Confirm the isolated target before migration or seeding.
 Include the NCE content seed, compiled API and demo test password. Set
 `PLAYWRIGHT_EVIDENCE_DIR` to a private temporary directory. Unset the
-owner URL and any custom origin, credential or base URL overrides. Keep
+owner URL and any custom origin, credential or base URL overrides.
+Explicitly export both CI runtime URLs using port 5432, loopback
+`127.0.0.1`, database `nce_test` and roles `nce_runtime` and
+`nce_job_runner`. The configuration checks those settings before
+startup. Verify the actual disposable cluster independently. Keep
 workers paused and external networking disabled. From `frontend/` run
 
 ```bash
