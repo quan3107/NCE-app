@@ -48,6 +48,7 @@ export async function checkUnread(page: Page, role: Role, count: number) {
     await expect(bell).toHaveCount(0);
     return;
   }
+  await expect(bell).toHaveAttribute('aria-busy', 'false');
   await expect(bell).toHaveAttribute('aria-label', 'Notifications, ' + count + ' unread');
   const badge = page.locator('nav[aria-label="Workspace"] button[data-navigation-path="/' +
     role + '/notifications"] [data-slot="badge"]');
@@ -67,17 +68,27 @@ export async function watchUnread(page: Page, role: Role, count: number) {
     if (!report) throw new Error('Missing workspace observer binding.');
     const display = count > 99 ? '99+' : String(count);
     let loaded = false;
+    let sidebarStarted = false;
     function inspect() {
       const bell = document.querySelector('header button[aria-label^="Notifications,"]');
-      const badge = document.querySelector('nav[aria-label="Workspace"] button[data-navigation-path="/' +
+      const workspace = document.querySelector('nav[aria-label="Workspace"]');
+      const badge = workspace?.querySelector('button[data-navigation-path="/' +
         role + '/notifications"] [data-slot="badge"]');
+      // The header receives /me before the sidebar switches to live
+      // navigation. Once any row renders, require the complete indicator.
+      if (workspace?.querySelector('button[data-navigation-path]')) sidebarStarted = true;
       const visibleCount = bell?.querySelector('span');
       if (badge && (!count || badge.textContent !== display)) report('foreign sidebar count');
-      if (!bell) return;
+      if (!bell) {
+        if (loaded && location.pathname.startsWith('/' + role + '/')) report('missing notification bell');
+        return;
+      }
       const label = bell.getAttribute('aria-label');
       // A pending request starts at zero with no badge. Once the actual
       // count appears, even a temporary return to zero is a regression.
-      if (role !== 'admin' && !loaded && !badge && !visibleCount && label === 'Notifications, 0 unread') return;
+      if (role !== 'admin' && !loaded && bell.getAttribute('aria-busy') === 'true' &&
+          !badge && !visibleCount && label === 'Notifications, 0 unread') return;
+      if (count && sidebarStarted && !badge) report('missing sidebar count');
       if (role === 'admin' || label !== 'Notifications, ' + count + ' unread' ||
           (visibleCount?.textContent ?? '') !== (count ? display : '')) {
         report('foreign header count');
@@ -85,7 +96,7 @@ export async function watchUnread(page: Page, role: Role, count: number) {
       loaded = true;
     }
     new MutationObserver(inspect).observe(document, {
-      childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label', 'data-slot'],
+      childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label', 'aria-busy', 'data-slot'],
     });
     function frame() {
       inspect();
