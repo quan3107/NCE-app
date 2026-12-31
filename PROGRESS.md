@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 Workload fixture.** [DEP-16 host checks](deploy/workload/README.md) use a disposable X-07 fixture, independent credentials and separate host reconciliation. PostgreSQL 17 matched all 87 migrations, 4,800 historical submissions and 3,400 grades. Worker delivery stayed paused. Hosted evidence remains open.
+
 - **2026-12-31 [Classroom access](deploy/classroom/README.md).** Verified one Google session family per role locally. Chromium checked intercepted recovery, refresh rejection, reuse denial and replacement login. All 11 recovery database cases passed, including expired links and revocation of two rotated sessions and one unrotated session. Hosted Google and inbox checks remain open.
 
 - **2026-12-31 Encrypted capture.** The [PostgreSQL 17 drill](deploy/recovery/capture.md) uses a shared snapshot for the dump, cluster role evidence and row fingerprints. Restic restored the synthetic bundle locally. Hosted custody remains open.
