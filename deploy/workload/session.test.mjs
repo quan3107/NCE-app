@@ -24,7 +24,10 @@ function actor(id) {
 }
 function response(user, token = "fresh", status = 200) {
   const headers = new Headers({ "Content-Type": "application/json" });
-  headers.append("set-cookie", "refreshToken=; Path=/; Secure; HttpOnly");
+  headers.append(
+    "set-cookie",
+    "refreshToken=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly",
+  );
   headers.append(
     "set-cookie",
     "refreshToken=" +
@@ -131,6 +134,16 @@ test("reject recycled cookies, shared values and immediate expiry", async (t) =>
   await rotate(a);
   await assert.rejects(rotate(a));
   await assert.rejects(rotate(a));
+});
+test("reject a deletion for the active path after issuance", async (t) => {
+  const a = actor("one");
+  const res = response(a.user);
+  res.headers.append(
+    "set-cookie",
+    "refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure",
+  );
+  t.mock.method(globalThis, "fetch", async () => res);
+  await assert.rejects(login(a));
 });
 test("cancel oversized decoded responses", async () => {
   let cancelled = false;
