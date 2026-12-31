@@ -62,10 +62,11 @@ vi.mock('@features/ai-feedback/api', () => ({
 }));
 vi.mock('@features/rubrics/api', () => ({
   useCourseRubricsQuery: () => ({
-    isLoading: state.loadingRubric,
-    data: state.loadingRubric ? undefined : [{ id: 'tasks', criteria: [
-      { criterion: 'Task 1 - Evidence', levels: [{ points: 10 }] },
-      { criterion: 'Task 2 - Evidence', levels: [{ points: 10 }] },
+    isFetching: state.loadingRubric,
+    isFetchedAfterMount: !state.loadingRubric,
+    data: [{ id: 'tasks', criteria: [
+      { criterion: 'Task 1 - Clarity and Style', levels: [{ points: 10 }] },
+      { criterion: 'Task 2 - Clarity and Style', levels: [{ points: 10 }] },
     ] }, { id: 'r', criteria: [
       { criterion: 'Evidence', levels: [{ points: 10 }] },
       { criterion: 'Organization', levels: [{ points: 10 }] },
@@ -216,13 +217,14 @@ test('does not copy conventional scores across similarly named tasks', () => {
   state.assignment.assignmentConfig = { rubricId: 'tasks' };
   state.existingGrade = {
     id: 'grade', submissionId: 's', rawScore: 5, finalScore: 5, adjustments: 0,
-    feedback: 'Original', rubricBreakdown: [{ criteria: 'Task 1 - Evidence', points: 5 }],
+    feedback: 'Original', rubricBreakdown: [{ criteria: 'Task 1 - Clarity & Style', points: 5 }],
   };
   render(<TeacherGradeFormPage submissionId="s" />);
-  expect((screen.getByLabelText('Task 2 - Evidence') as HTMLInputElement).value).toBe('');
-  enter('Task 1 - Evidence', '6');
+  expect((screen.getByLabelText('Task 1 - Clarity and Style') as HTMLInputElement).value).toBe('5');
+  expect((screen.getByLabelText('Task 2 - Clarity and Style') as HTMLInputElement).value).toBe('');
+  enter('Task 1 - Clarity and Style', '6');
   post();
-  expect(screen.getByRole('alert').textContent).toContain('Task 2 - Evidence');
+  expect(screen.getByRole('alert').textContent).toContain('Task 2 - Clarity and Style');
   expect(state.save).not.toHaveBeenCalled();
 });
 
@@ -434,10 +436,35 @@ test('waits for a linked rubric and allows correction of an impossible deduction
   post();
   expect(state.save).not.toHaveBeenCalled();
   enter('Correct adjustment (Late)', '-5');
+  state.assignment.assignmentConfig = { rubricId: 'tasks' };
+  view.rerender(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText('Evidence') as HTMLInputElement).value).toBe('10');
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
     rawScore: 20, finalScore: 15, feedbackMd: 'Retain', adjustments: [{ reason: 'Late', delta: -5 }],
+  });
+});
+
+test('retains feedback, raw points and stored rows during an adjustment-only edit after a rubric retry', async () => {
+  state.assignment.assignmentConfig = { rubricId: 'missing' };
+  state.assignment.maxScore = 75;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 30, finalScore: 5, feedback: 'Original',
+    adjustments: -25, adjustmentRows: [{ reason: 'Late', delta: -25 }],
+    rubricBreakdown: [{ criteria: 'Evidence', points: 9 }, { criteria: 'Organization', points: 10 }],
+  };
+  const view = render(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Retain' } });
+  state.assignment.assignmentConfig = { rubricId: 'r' };
+  view.rerender(<TeacherGradeFormPage submissionId="s" />);
+  enter('Correct adjustment (Late)', '-5');
+  expect(screen.getByText('25/75')).toBeTruthy();
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toEqual({
+    expectedSubmissionVersion: 1, finalScore: 25, feedbackMd: 'Retain',
+    adjustments: [{ reason: 'Late', delta: -5 }],
   });
 });
 
