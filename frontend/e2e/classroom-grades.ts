@@ -319,10 +319,22 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   await comment.fill(draft);
   const update = teacher.getByRole('button', { name: 'Update Grade' });
   const conflict = teacher.waitForResponse((response) => isWrite(response.request()));
-  const refreshed = teacher.waitForResponse((response) =>
-    response.url() === url && response.request().method() === 'GET');
+  // Both reads fail once during conflict recovery. Retry in the same form.
+  const detail = apiBase + '/submissions/' + id + '/detail';
+  const unavailable = { status: 503, json: { message: 'Refresh unavailable' } };
+  await teacher.route(detail, (route) => route.fulfill(unavailable), { times: 1 });
+  await teacher.route(url, (route) => route.request().method() === 'GET'
+    ? route.fulfill(unavailable) : route.continue());
   await update.click();
   expect((await conflict).status()).toBe(409);
+  await expect(teacher.getByText('Unable to load the submission.')).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await teacher.getByRole('button', { name: 'Retry submission' }).click();
+  await expect(teacher.getByText('Unable to load the grade.')).toBeVisible();
+  await teacher.unroute(url);
+  const refreshed = teacher.waitForResponse((response) =>
+    response.url() === url && response.request().method() === 'GET');
+  await teacher.getByRole('button', { name: 'Retry grade' }).click();
   expect((await (await refreshed).json()).updatedAt).toBe(current.updatedAt);
   const review = teacher.getByRole('button', { name: 'Review current grade' });
   await expect(review).toBeVisible();
