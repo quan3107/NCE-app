@@ -280,8 +280,10 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       ? Number.NaN : existingGrade.scoreDisplay?.value ?? existingGrade.finalScore;
   }
 
+  const isPosting = upsertGradeMutation.isPending || approveAiFeedbackMutation.isPending || finalizeAiFeedbackMutation.isPending;
+  const decisionOnly = Boolean(pendingAiDecision && (pendingAiDecision.posted || existingGrade));
   const handleSubmit = async () => {
-    if (pending.current || rubricChanged || adjustmentsChanged) return;
+    if (pending.current || decisionOnly || rubricChanged || adjustmentsChanged) return;
     setScoreError(null);
     if (gradeQueryIsSettling) {
       toast.error('Wait for the existing grade to finish loading before submitting.');
@@ -342,10 +344,10 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       : undefined;
     // Omit untouched adjustments so their original reasons stay in storage.
 
-    const feedbackForGrade = pendingAiDecision?.feedbackMd ?? feedback.trim();
+    const feedbackForGrade = feedback.trim();
     const feedbackMdForGrade = existingGrade ? feedbackForGrade : feedbackForGrade || undefined;
     const pendingDecisionError =
-      getWritingFeedbackPendingDecisionFeedbackError(pendingAiDecision);
+      getWritingFeedbackPendingDecisionFeedbackError(pendingAiDecision, feedbackForGrade);
     if (pendingDecisionError) {
       toast.error(pendingDecisionError);
       return;
@@ -371,7 +373,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       markSubmissionAsGraded(submissionId);
 
       if (pendingAiDecision) {
-        // A failed follow-up decision must not make our own posted grade look foreign.
+        // From now on retry only the decision. Another grade write would republish it.
+        setPendingAiDecision({ ...pendingAiDecision, posted: true });
         setReviewedGradeKey(`${submissionId}:${assignment.id}:${saved.id}`);
         setReviewedGradeUpdatedAt(saved.updatedAt);
         savedFeedback.current = feedbackForGrade;
@@ -379,7 +382,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         try {
           const decisionPayload = {
             draftId: pendingAiDecision.draftId,
-            payload: { feedbackMd: pendingAiDecision.feedbackMd, expectedGradeUpdatedAt: saved.updatedAt },
+            payload: { feedbackMd: feedbackForGrade, expectedGradeUpdatedAt: saved.updatedAt },
           };
           if (pendingAiDecision.action === 'approve') {
             await approveAiFeedbackMutation.mutateAsync(decisionPayload);
@@ -435,7 +438,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         </div>
       )}
       <TeacherGradePanels
-        reviewRequired={rubricChanged || adjustmentsChanged}
+        reviewRequired={rubricChanged || adjustmentsChanged || decisionOnly}
         scoreError={scoreError}
         adjustments={adjustments}
         adjustmentFields={adjustmentsChanged ? [] : correction.fields}
@@ -449,11 +452,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         gradeCriteria={gradeCriteria}
         hasExistingGrade={Boolean(existingGrade)}
         ieltsGradingMode={ieltsGradingMode}
-        isPosting={
-          upsertGradeMutation.isPending ||
-          approveAiFeedbackMutation.isPending ||
-          finalizeAiFeedbackMutation.isPending
-        }
+        isPosting={isPosting}
         onFeedbackChange={setFeedback}
         onPostGrade={handleSubmit}
         onRawScoreChange={(value) => {
@@ -470,8 +469,11 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         rawScoreInput={rawScoreInput}
         reviewPanel={!replaced && (
           <AiFeedbackReviewPanel
+            decisionBlocked={isPosting || adjustmentsChanged || gradesQuery.isFetching}
             expectedGradeUpdatedAt={reviewedGradeUpdatedAt}
             onGradeSaved={(revision, committedFeedback) => {
+              // Do not mistake submitted whitespace for a local edit on later review.
+              if (pendingAiDecision) setFeedback((current) => current === feedback ? committedFeedback : current);
               savedFeedback.current = committedFeedback;
               setReviewedGradeUpdatedAt(revision);
             }}

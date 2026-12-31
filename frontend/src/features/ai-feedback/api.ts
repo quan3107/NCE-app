@@ -288,6 +288,17 @@ export function useRegenerateWritingFeedbackMutation(submissionId: string) {
   });
 }
 
+async function refreshDecisionOnConflict(submissionId: string, error: unknown) {
+  const grades = refreshGradesOnConflict(error);
+  if (!grades) return;
+  // A lost success response can make the retry conflict with our own
+  // decision. This key prefix covers both draft status and draft history.
+  await Promise.all([
+    grades,
+    queryClient.invalidateQueries({ queryKey: writingFeedbackKey(submissionId) }),
+  ]);
+}
+
 export function useApproveWritingFeedbackMutation(submissionId: string) {
   return useMutation({
     mutationFn: ({
@@ -297,7 +308,7 @@ export function useApproveWritingFeedbackMutation(submissionId: string) {
       draftId: string;
       payload: WritingFeedbackApprovalRequest;
     }) => approveWritingFeedback({ submissionId, draftId, payload }),
-    onError: refreshGradesOnConflict,
+    onError: (error) => refreshDecisionOnConflict(submissionId, error),
     onSuccess: () => invalidateWritingFeedback(submissionId),
   });
 }
@@ -311,7 +322,7 @@ export function useFinalizeWritingFeedbackMutation(submissionId: string) {
       draftId: string;
       payload: WritingFeedbackApprovalRequest;
     }) => finalizeWritingFeedback({ submissionId, draftId, payload }),
-    onError: refreshGradesOnConflict,
+    onError: (error) => refreshDecisionOnConflict(submissionId, error),
     onSuccess: () => invalidateWritingFeedback(submissionId),
   });
 }

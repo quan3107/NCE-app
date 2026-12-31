@@ -53,7 +53,7 @@ export type WritingFeedbackDecisionActionView = {
 export type WritingFeedbackPendingDecision = {
   action: WritingFeedbackDecisionAction;
   draftId: string;
-  feedbackMd: string;
+  posted?: boolean;
 };
 
 const objectiveTypes = new Set<IeltsAssignmentType>(['reading', 'listening']);
@@ -326,19 +326,9 @@ export function buildWritingFeedbackDecisionActionView(
   };
 }
 
-export function syncWritingFeedbackPendingDecisionFeedback(
-  pendingDecision: WritingFeedbackPendingDecision,
-  draftId: string,
-  feedbackMd: string,
-): WritingFeedbackPendingDecision {
-  if (pendingDecision.draftId !== draftId) {
-    return pendingDecision;
-  }
-
-  return {
-    ...pendingDecision,
-    feedbackMd: feedbackMd.trim(),
-  };
+// Only seed an empty field when queuing. Later edits belong to the teacher.
+export function initialQueuedFeedback(teacherFeedback: string, draft: string) {
+  return teacherFeedback.trim() ? teacherFeedback : draft.trim();
 }
 
 export function selectLatestWritingFeedbackDraft(
@@ -350,6 +340,9 @@ export function selectLatestWritingFeedbackDraft(
   if (!historyDraft) {
     return statusDraft ?? null;
   }
+
+  // A completed decision cannot become editable again if a status read lags.
+  if (historyDraft.decision && historyDraft.decision !== 'accepted') return historyDraft;
 
   if (statusDraft && statusDraft.id === historyDraft.id) {
     return {
@@ -363,10 +356,8 @@ export function selectLatestWritingFeedbackDraft(
 
 export function getWritingFeedbackPendingDecisionFeedbackError(
   pendingDecision: WritingFeedbackPendingDecision | null | undefined,
+  teacherFeedback: string,
 ): string | null {
-  if (!pendingDecision || pendingDecision.feedbackMd.trim()) {
-    return null;
-  }
-
+  if (!pendingDecision || teacherFeedback.trim()) return null;
   return 'Teacher feedback is required before recording the AI feedback decision.';
 }
