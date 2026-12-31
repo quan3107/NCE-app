@@ -17,6 +17,8 @@ and
 
 - **2026-12-31 External readiness.** The [offline probe tests](deploy/monitor/readiness.md) cover challenges, stale readiness, timeout and denial. External IP and alert delivery remain open.
 
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** The teacher post, authorized grade read and PostgreSQL agreed on 60 points. The classmate received 404. Hosted verification remains open.
+
 - **2026-12-31 termination signals** Both SIGINT and SIGTERM passed [shutdown sequencing](backend/tests/server.test.ts) with HTTP, job drain and Prisma completion held separately. The existing pg-boss drain checks also passed. Hosted checks remain open.
 
 - **2026-12-30 release CI** Verified the [manual rehearsal gate](.github/workflows/rehearsal.yml) against main push results and simulated failures. Hosted dispatch and approval remain open.
@@ -415,6 +417,8 @@ and
 - **2026-12-31 Grade scale.** The grade list now maps server results with current assignment metadata. Two delayed-load tests reproduced the stale 100-point scale. Local Chromium showed 60/75 and 80% on initial load and reload after the fix. No stored grade changed.
 
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
+
+- **2026-12-31 [Official grades](deploy/classroom/grades.md).** Confirmed 60/75 and 80% with teacher feedback on initial load and reload in Chromium after #319. Physical phone verification remains open.
 
 - **2026-12-30 deployment failure** The [local drill](deploy/pages/failure.md) rejected the wrong API without emitting a candidate. The baseline tree digest and HTTP responses stayed identical. A real failed Pages deployment still needs hosted evidence.
 
