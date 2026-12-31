@@ -47,8 +47,10 @@ count or other connection. Keep the owner login separate from the app.
    block until more than 15 minutes plus clock skew after the last possible
    signing by any old or test instance. Confirm clocks and the deployed
    [token TTL](../../backend/src/modules/auth/auth.tokens.ts). If that bound
-   cannot be established, [rotate the signing pair](../signing-keys/README.md)
-   on all instances before reopening. Verify old URLs fail. Check separate
+   cannot be established, obtain and record explicit owner approval for
+   [signing pair rotation](../signing-keys/README.md) on all instances.
+   Keep access closed until expiry is established or the approved rotation
+   is complete. In either case verify old URLs fail before reopening. Check separate
    object-store link expiry and require the sender handoff independently.
 
 ## Synthetic replay check
