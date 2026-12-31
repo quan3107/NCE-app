@@ -194,22 +194,28 @@ databaseDescribe('deadline and course reminders through the real API', () => {
         }
         if (type === 'speaking') payload = { recordings }
         const route = `/api/v1/assignments/${assignmentId}/submissions`
-        const save = async (status: string) => {
+        const save = async (status: string, work: Record<string, unknown>) => {
           const response = await request(app)
             .post(route)
             .set('Authorization', auth())
-            .send({ status, payload })
+            .send({ status, payload: work })
           expect(response.status, type + ' ' + response.body.message).toBe(201)
           return response
         }
-        const draft = await save('draft')
+        let initial: Record<string, unknown> = {
+          answers: [{ questionId: 'q1', value: 'A' }],
+        }
+        if (type === 'writing')
+          initial = { task1: { text: 'Draft one.' }, task2: { text: 'Draft two.' } }
+        if (type === 'speaking') initial = { recordings: recordings.slice(0, 1) }
+        const draft = await save('draft', initial)
         const read = (actor: number) =>
           request(app).get(route).set('Authorization', auth(actor)).expect(200)
         expect((await read(1)).body).toMatchObject([
-          { id: draft.body.id, status: 'draft', payload },
+          { id: draft.body.id, status: 'draft', payload: initial },
         ])
         expect((await read(2)).body).toEqual([])
-        const submitted = await save('submitted')
+        const submitted = await save('submitted', payload)
         expect(submitted.body.id).toBe(draft.body.id)
         const status = objective ? 'graded' : 'submitted'
         const expected = {
