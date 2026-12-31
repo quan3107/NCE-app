@@ -61,6 +61,7 @@ type AiFeedbackReviewPanelProps = {
 };
 
 const activeStatuses = new Set(['queued', 'running']);
+const closedStatuses = new Set(['approved', 'finalized', 'rejected', 'superseded']);
 
 function isWritingPolicyEnabled(assignment: Assignment) {
   if (!isIeltsAssignmentType(assignment.type) || assignment.type !== 'writing') {
@@ -144,14 +145,19 @@ export function AiFeedbackReviewPanel({
   // Only private edits survive a failed read. An intentionally empty edit
   // is distinct from an untouched draft that can still receive generated text.
   const editKey = JSON.stringify([submissionId, submissionVersion, draft?.id]);
-  const editedFeedback = view.canDecide && edit?.key === editKey ? edit.text : generatedText;
+  const closed = draft && closedStatuses.has(draft.status);
+  const editedFeedback = !closed && edit?.key === editKey ? edit.text : generatedText;
   useEffect(() => {
     setRejectionReason('');
   }, [editKey]);
 
   useEffect(() => {
-    if (draft && edit && (edit.key !== editKey || !view.canDecide)) setEdit(null);
-  }, [draft, edit, editKey, setEdit, view.canDecide]);
+    // A worker retry or stale history can briefly show queued or running
+    // for the same draft. Wait for both reads before discarding a different key.
+    if (!draft || !edit) return;
+    const changed = edit.key !== editKey && !historyQuery.isFetching && !statusQuery.isFetching;
+    if (changed || (edit.key === editKey && closed)) setEdit(null);
+  }, [draft, edit, editKey, setEdit, closed, historyQuery.isFetching, statusQuery.isFetching]);
 
   useEffect(() => {
     if (!pendingDecision) return;
