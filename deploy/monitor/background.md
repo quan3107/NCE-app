@@ -6,7 +6,7 @@ Use two separately scheduled jobs. Never wait for a successful health
 probe. For each require exit zero and the exact success line. On any
 other outcome page the operator outside the application mail system.
 Forward only fixed labels and the environment alias. Keep diagnostics
-private. Deduplicate ongoing incidents by label and send independent
+private. Never suppress a category just because it was seen before. Send independent
 heartbeats for both checks. Missing two intervals, pipeline failure,
 timeout or malformed evidence must trigger an alert even if the VM dies.
 
@@ -24,6 +24,16 @@ sample=$(timeout 15s docker --context default exec -i "$db_id" \
   < deploy/monitor/jobs.sql) || exit 1
 timeout 20s node deploy/monitor/background.mjs jobs <<< "$sample"
 ```
+
+The checker always reports every active category. Keep the SQL sample
+private. On the trusted monitoring host use each `faults` value as the
+acknowledgement watermark for that target and category. It fingerprints
+the sorted incident set including status and time. Save it only after
+explicit acknowledgement. Page again on **any** change, including a
+replacement at the same count. Clear the watermark on recovery, missing
+evidence or target change. Never include it in the outgoing page. If the
+pager cannot compare private watermarks, page on every failing check.
+Keep schedule and backup alarms independent and repeat while unresolved.
 
 - Check both minute schedules for a completion within five minutes and
   daily retention at 03:17 UTC after 30 minutes of grace. Initial startup
@@ -54,14 +64,19 @@ after a catch-up. Block on clock skew or missing evidence. Do not rely on
 the VM's receipt file, file modification times or API heartbeat.
 
 Supply a private JSON object on stdin to
-`node deploy/monitor/background.mjs backup` with only UTC epoch seconds
+`node deploy/monitor/background.mjs backup`. Use UTC epoch seconds for all times.
 
 - `checkedAt` records when the independent host last checked the repository.
-- `captures` lists objects with `startedAt` and `confirmedAt` for the last eight
+- `captures` lists objects with `startedAt`, `completedAt` and `slot` for the last eight
   due slots (24 hours), plus any newer captures and the verified point.
   Preserve independently confirmed slot evidence after pruning. Count
-  only captures started in the first 30 minutes of their UTC slot
-  and independently confirmed complete by the deadline. Include the
+  only scheduled captures started in the first 30 minutes of their UTC
+  slot and completed by that deadline. Set `slot` to the scheduled UTC
+  boundary only when independent protected records tie that timer
+  invocation to that exact repository and snapshot. Host, tag and time
+  alone cannot establish provenance. Use null for manual, unverified or
+  ambiguous runs. They cannot satisfy cadence. Require authenticated
+  completion time from the backup host, separate from poll time. Include the
   actual times for late completions too. Preserve late starts as additional
   evidence only. A missed slot stays visible despite later successes.
   Treat incomplete history at startup as unverified. Keep incidents
@@ -71,8 +86,11 @@ Supply a private JSON object on stdin to
   independent storage. Require its start time in `captures`. Never use
   the restore time.
 
-Reject stale observations over ten minutes. Alert at 30 minutes past
-a missing UTC slot and at five hours of verified data age. The six-hour
+Reject observations over five minutes old. Evaluate a UTC slot on the
+first fresh observation at least 30 minutes after its boundary. Allow at
+most one five-minute polling interval for observation, then page even on
+missing evidence. A 03:29 completion observed at 03:32 counts for 03:00.
+Alert at five hours of verified data age independently. The six-hour
 objective remains proposed. Preserve the last verified copy, check the
 timer, mount, service, capacity and failure alerts, then restore and
 compare a new point before clearing. Keep the monitor outside both the
