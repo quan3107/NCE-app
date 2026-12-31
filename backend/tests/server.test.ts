@@ -5,6 +5,7 @@
  */
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "./setup/deferred.js";
 
 const mocks = vi.hoisted(() => {
   const events: string[] = [];
@@ -156,9 +157,9 @@ describe("server startup", () => {
     "waits for HTTP work and job drain before disconnecting on %s",
     async (first) => {
       const exited = exit();
-      const http = Promise.withResolvers<void>();
-      const job = Promise.withResolvers<void>();
-      const database = Promise.withResolvers<void>();
+      const http = deferred();
+      const job = deferred();
+      const database = deferred();
       try {
         mocks.disconnect.mockImplementationOnce(async () => {
           await database.promise;
@@ -196,7 +197,12 @@ describe("server startup", () => {
         expect(mocks.disconnect).toHaveBeenCalledOnce();
         expect(mocks.disconnect).toHaveBeenCalledBefore(exited);
         expect(exited).toHaveBeenCalledOnce();
-        expect(mocks.events).toEqual(["jobs", "listen", "stopped", "disconnected"]);
+        expect(mocks.events).toEqual([
+          "jobs",
+          "listen",
+          "stopped",
+          "disconnected",
+        ]);
       } finally {
         // Even a failed ordering assertion must not strand a drain or leak
         // a one-shot mock into the next signal case.
