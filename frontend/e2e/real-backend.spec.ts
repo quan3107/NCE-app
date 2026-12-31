@@ -80,7 +80,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 // Remember a transient render even if a later redirect replaces the DOM.
-async function watchWorkspace(page: Page, role: TestRole) {
+async function watchWorkspace(page: Page, { email, role }: AuthResponse['user']) {
   // Keep the evidence outside the document across full-page redirects.
   const unexpected: string[] = [];
   await page.exposeFunction('reportForeignView', (view: string) => {
@@ -93,18 +93,34 @@ async function watchWorkspace(page: Page, role: TestRole) {
       teacher: "Welcome back! Here's your overview.",
       student: "Welcome back! Here's an overview of your assignments and progress.",
     };
+    // Check both DOM commits and visible frames. A property-only input
+    // update need not trigger a mutation or last until /me returns.
+    function checkIdentity() {
+      for (const field of ['email', 'role'] as const) {
+        const input = document.querySelector<HTMLInputElement>('#profile-' + field);
+        if (input && input.value !== expected[field]) report('unexpected profile ' + field);
+      }
+    }
+    function onFrame() {
+      checkIdentity();
+      requestAnimationFrame(onFrame);
+    }
+    requestAnimationFrame(onFrame);
     new MutationObserver(() => {
+      checkIdentity();
       const text = document.body?.textContent ?? '';
       for (const [name, marker] of Object.entries(markers)) {
-        if (name !== expected && text.includes(marker)) {
+        if (name !== expected.role && text.includes(marker)) {
           report(name);
         }
       }
       if (document.querySelector('input[type="password"]')) {
         report('login');
       }
-    }).observe(document, { childList: true, subtree: true, characterData: true });
-  }, role);
+    }).observe(document, {
+      childList: true, subtree: true, characterData: true, attributeFilter: ['value'],
+    });
+  }, { email, role });
   return unexpected;
 }
 
@@ -114,7 +130,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
-    const unexpected = await watchWorkspace(tab, user.role);
+    const unexpected = await watchWorkspace(tab, user);
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
       const delays = [refresh, me].map((url) => {
         let resume!: () => void;
@@ -147,6 +163,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
               test.info().annotations.push({ type: 'AUTH-11 defect', description:
                 user.role + ' profile appeared while /me was pending.' });
               await expect(tab.locator('#profile-email')).toHaveValue(user.email);
+              await expect(tab.locator('#profile-role')).toHaveValue(user.role);
             } else {
               await expect(loading).toBeVisible();
             }
@@ -161,6 +178,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user']) {
           });
         }
         await expect(tab.locator('#profile-email')).toHaveValue(user.email);
+        await expect(tab.locator('#profile-role')).toHaveValue(user.role);
         await expect(tab).toHaveURL(path);
         expect(unexpected).toEqual([]);
       } finally {
@@ -212,7 +230,7 @@ for (const account of accounts) {
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
 
       // A dashboard redirect alone cannot prove that the API protects its data.
-      const unexpected = await watchWorkspace(page, account.role);
+      const unexpected = await watchWorkspace(page, auth.user);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
