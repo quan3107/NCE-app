@@ -448,6 +448,7 @@ test('retains feedback, raw points and stored rows during an adjustment-only edi
   state.assignment.maxScore = 75;
   state.existingGrade = {
     id: 'grade', submissionId: 's', rawScore: 30, finalScore: 5, feedback: 'Original',
+    updatedAt: '2026-01-01T00:00:00.000Z',
     adjustments: -25, adjustmentRows: [{ reason: 'Late', delta: -25 }],
     rubricBreakdown: [{ criteria: 'Evidence', points: 9 }, { criteria: 'Organization', points: 10 }],
   };
@@ -457,17 +458,18 @@ test('retains feedback, raw points and stored rows during an adjustment-only edi
   view.rerender(<TeacherGradeFormPage submissionId="s" />);
   enter('Correct adjustment (Late)', '-5');
   expect(screen.getByText('25/75')).toBeTruthy();
-  state.existingGrade = { ...state.existingGrade, adjustmentRows: [{ reason: 'Bonus', delta: -25 }] };
+  const updatedAt = '2026-01-02T00:00:00.000Z';
+  state.existingGrade = { ...state.existingGrade, updatedAt, rawScore: 31, adjustmentRows: [{ reason: 'Bonus', delta: -25 }] };
   view.rerender(<TeacherGradeFormPage submissionId="s" />);
   post();
   expect(state.save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Review current adjustments' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review current grade' }));
   expect((screen.getByLabelText('Correct adjustment (Bonus)') as HTMLInputElement).value).toBe('-25');
   enter('Correct adjustment (Bonus)', '-5');
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toEqual({
-    expectedSubmissionVersion: 1, finalScore: 25, feedbackMd: 'Retain',
+    expectedSubmissionVersion: 1, expectedGradeUpdatedAt: updatedAt, finalScore: 26, feedbackMd: 'Retain',
     adjustments: [{ reason: 'Bonus', delta: -5 }],
   });
 });
