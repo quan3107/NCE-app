@@ -10,6 +10,19 @@ Keep the two actors in independent browser contexts.
 Use only the [disposable CI browser setup](../../.github/workflows/ci.yml)
 in a network namespace with only loopback, a new demo database, no provider credentials,
 paused workers and private temporary output and evidence directories.
+After seeding and before starting the servers, verify the CI owner
+URL (`postgres` on `127.0.0.1:5432/nce_test`) and the actual cluster
+independently. From the repository root apply the
+[one-shot fixture](../../backend/tests/fixtures/classroom-grades.sql).
+It models a historical text assignment with a course rubric.
+Current generic authoring only accepts version and maximum score.
+Discard this database after the test. Never use a shared database.
+
+```bash
+psql -X "$DIRECT_URL" -v ON_ERROR_STOP=1 -f backend/tests/fixtures/classroom-grades.sql
+unset DIRECT_URL
+```
+
 Check all database targets first. From `frontend/` with the CI test
 environment, compiled backend, test password and no owner URL, run
 the explicit grading check. Export both CI database URLs for the
@@ -42,14 +55,16 @@ grade. Retrying without editing posted both fields once.
 
 The same student's seeded essay showed 7.5 as an IELTS band. A
 classmate received 404 for the single read and an empty grade batch
-for the posted work. On three additional disposable submissions,
+for the posted work. The teacher read back the historical assignment
+and course rubric and verified the link and levels before grading.
+On three additional disposable submissions,
 teacher API writes and learner reads distinguished 15/20 with an
 8 + 7 point breakdown, 0/20 and feedback without a numeric score.
 Chromium showed the matching results after retrying a simulated
 batch outage and after reload. Markup in the feedback remained
 literal. A separate empty account saw no results and could navigate
-to assignments. These are checks of stored results. Recheck a linked
-rubric and the actual browser outage path on the gated release.
+to assignments. These checks cover presentation of stored results.
+The historical fixture does not exercise new rubric authoring.
 
 **GRADE-03 failed.** On a separate ungraded 75-point link submission,
 replacing 8 with an incomplete exponent (`e`) attempted a zero grade.
