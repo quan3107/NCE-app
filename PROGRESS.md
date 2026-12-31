@@ -25,7 +25,7 @@ and
 
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
 
-- **2026-12-31 Resource monitoring.** [Linux and PostgreSQL checks](deploy/monitor/resources.md) cover CPU, available memory, space, inodes, database size, connections and lock pressure. Host thresholds and alert delivery remain open.
+- **2026-12-31 Resource monitoring.** Both [threshold tests](deploy/monitor/resources.md) passed. The local Linux and disposable PostgreSQL 17 sample emitted only aggregate metrics and fixed labels. Wrong cluster and simulated post-output database failure were rejected. Hosted sizing, installation and alert delivery remain open.
 
 - **2026-12-31 Backup schedule.** Verified [systemd configuration and retention](deploy/recovery/schedule.md) locally. A failed capture produced the fixed alert in simulation. Restic retained the latest 8 of 11 snapshots and pruned 11,560,462 bytes to 8,405,469. Timer activation, operator delivery and independent off-account storage remain open. The six-hour objective awaits approval.
 
