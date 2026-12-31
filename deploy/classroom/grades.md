@@ -91,10 +91,12 @@ invalid saved rows for correction and preserves their labels.
 Feedback-only edits of existing IELTS writing and speaking grades
 retain the recorded band and breakdown. Rescoring requires all criteria.
 When an old adjustment prevents a valid score, correct its value explicitly.
-Other adjustments and their reasons stay intact. The form sends the
+Other adjustments and their reasons stay intact. When editing a score,
+check the resulting score with all saved adjustments, including any
+offsetting rows. Omitted adjustments remain in effect. The form sends the
 reviewed grade's `updatedAt` as `expectedGradeUpdatedAt` on edits.
 Two edits of the same revision must produce one success and one HTTP 409.
-Reload and review the new grade before retrying the rejected edit.
+The form fetches the latest grade and submission. Review the changes before retrying.
 
 The migration leaves historical over-limit grades unchanged. Review those separately. For application rollback
 leave the wider columns in place. Narrowing them would reject values
