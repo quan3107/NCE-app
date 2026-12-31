@@ -77,6 +77,12 @@ profiles per actor. Never run the local suite against the rehearsal.
    `/me/notification-preferences` and student `/assignments/pending-count`.
    Require 200 for the named role and a bare Forbidden message with 403
    for both others. A gate rejection cannot establish application denial.
+   Check the two students separately too. Use a graded historical
+   submission in Practice writing. With the owner's authorization
+   require 200 for `GET /api/v1/submissions/{submissionId}/grade`.
+   As the other enrolled student require 404 without feedback, grade
+   or identity. Reverse roles using the peer's submission. Both
+   directions must pass before closing #309.
 3. **AUTH-09** — Run the approved Google steps for each supported role
    with its own approved test identity. Check one new session, cleared
    temporary cookies, allowed return and the original profile. Mark
