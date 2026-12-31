@@ -15,7 +15,7 @@ rate allowance on loopback only. Set `PLAYWRIGHT_EVIDENCE_DIR` to an
 empty private temporary directory. Remove artifacts after inspection.
 
 ```bash
-(cd frontend && CI=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list)
+(cd frontend && CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list)
 (cd frontend && npm run test:components -- tests/fileUploader*.component.test.tsx tests/genericAssignmentWorkflows.component.test.tsx)
 (cd backend && NODE_ENV=test npm exec --offline -- vitest run tests/modules/files tests/modules/submissions/submissions.generic-files.test.ts)
 ```
@@ -27,7 +27,7 @@ loopback, no existing servers and a disposable CI database. Unset
 with the same CI browser fixtures run the following separately.
 
 ```bash
-NODE_ENV=test CI=true PLAYWRIGHT_STORAGE_FIXTURE=true \
+NODE_ENV=test CI=true AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS=100 PLAYWRIGHT_STORAGE_FIXTURE=true \
   PLAYWRIGHT_BACKEND_COMMAND='node --experimental-test-module-mocks tests/fixtures/classroom-storage.mjs' \
   npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list
 ```
