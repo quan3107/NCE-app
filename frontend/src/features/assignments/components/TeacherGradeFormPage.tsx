@@ -52,6 +52,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const [scoreDraft, setScoreDraft] = useState<{
     key: string;
     criteria: ReturnType<typeof toGradeCriteria>;
+    rawEdited?: boolean;
   } | null>(null);
   const [feedback, setFeedback] = useState('');
   const [scoreError, setScoreError] = useState<string | null>(null);
@@ -112,7 +113,9 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const scoresEdited = scoreDraft?.key === gradeKey;
   const gradeCriteria = scoresEdited ? scoreDraft.criteria : loadedCriteria;
   const rubricDrivenMode = gradeCriteria.length > 0;
-  const rubricChanged = scoresEdited && JSON.stringify(gradeCriteria) !== JSON.stringify(loadedCriteria);
+  // A retry must not turn an in-progress historical repair into a live rubric rescore.
+  const repairingRows = gradeCriteria[0]?.savedRowIndex !== undefined;
+  const rubricChanged = scoresEdited && !repairingRows && JSON.stringify(gradeCriteria) !== JSON.stringify(loadedCriteria);
 
   function reviewCurrentRubric() {
     // Transfer matching draft values only. New criteria require an explicit score.
@@ -204,13 +207,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   }
 
   if (gradesQuery.error) {
-    return (
-      <StatusCard
-        title="Unable to load the grade."
-        message={gradesQuery.error.message}
-        destructive
-      />
-    );
+    return <StatusCard title="Unable to load the grade." message={gradesQuery.error.message} destructive />;
   }
 
   if (!submission || !assignment) {
@@ -232,14 +229,16 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const scores = Object.fromEntries(
     Object.entries(scoreInputs).map(([key, value]) => [key, parseScore(value)]),
   );
-  const draftRaw = calculateRawScore(
+  const calculated = calculateRawScore(
     rubricDrivenMode,
     gradeCriteria,
     scores,
     parseScore(rawScoreInput),
     ieltsGradingMode ? 'ieltsBand' : 'sum',
   );
-  const keepScores = existingGrade && !existingGrade.provisionalOnly && !scoresEdited;
+  const draftRaw = repairingRows ? parseScore(rawScoreInput) : calculated;
+  const keepScores = existingGrade && !existingGrade.provisionalOnly &&
+    (!scoresEdited || (repairingRows && !scoreDraft.rawEdited));
   const rawScore = keepScores ? existingGrade.rawScore ?? Number.NaN : draftRaw;
   const adjustmentSource = JSON.stringify([gradeKey, existingGrade?.rawScore, existingGrade?.adjustmentRows]);
   const newerGrade = existingGrade?.updatedAt && reviewedGradeUpdatedAt &&
@@ -266,7 +265,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const adjustments = ieltsGradingMode ? 0 : conventional ? correction.total : existingGrade?.adjustments ?? 0;
   // A feedback edit must not invent missing scores or recalculate an
   // existing final score from a partial or historical rubric.
-  const feedbackOnly = keepScores && !correction.replacement;
+  const keepFinal = keepScores && !correction.replacement;
   const finalScore = conventional ? addPoints(rawScore, adjustments) : rawScore + adjustments;
   const pointsError = conventional
     ? pointError(rawScore, finalScore, assignment.maxScore, keepScores ? [] : gradeCriteria, scores)
@@ -276,7 +275,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   // even when the rubric contains points but no score has been published.
   let previewRaw = pointsError ? Number.NaN : rawScore;
   let previewFinal = pointsError ? Number.NaN : finalScore;
-  if (feedbackOnly) {
+  if (keepFinal) {
     previewRaw = existingGrade.rawScore ?? Number.NaN;
     previewFinal = existingGrade.scoreDisplay?.kind === 'unavailable'
       ? Number.NaN : existingGrade.scoreDisplay?.value ?? existingGrade.finalScore;
@@ -298,25 +297,29 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       return;
     }
     if (reviewedSubmissionVersion === null) return;
-    if (!feedbackOnly && !rubricDrivenMode && (!rawScoreInput || rawScore < 0)) {
+    if (repairingRows && pointError(calculated, calculated, assignment.maxScore, gradeCriteria, scores)) {
+      setScoreError(`Correct the saved rubric scores. The maximum is ${assignment.maxScore}.`);
+      return;
+    }
+    if (!keepFinal && !rubricDrivenMode && (!rawScoreInput || rawScore < 0)) {
       setScoreError('Raw score must be a valid non-negative number.');
       return;
     }
-    if (!feedbackOnly && correction.invalid) {
+    if (!keepFinal && correction.invalid) {
       setScoreError('Correct the adjustment using at most two decimal places.');
       return;
     }
     if (keepScores && conventional) {
-      if (!feedbackOnly && existingGrade.rawScore === null) {
+      if (!keepFinal && existingGrade.rawScore === null) {
         setScoreError('Enter a score before correcting adjustments.');
         return;
       }
       // Omitted points stay absent in the request. Only check saved values.
       const retainedError = pointError(
-        existingGrade.rawScore ?? 0, feedbackOnly ? existingGrade.finalScore : finalScore,
+        existingGrade.rawScore ?? 0, keepFinal ? existingGrade.finalScore : finalScore,
         assignment.maxScore, [], {},
       );
-      if (retainedError || savedCriteria.length) {
+      if (retainedError || (savedCriteria.length && !repairingRows)) {
         setScoreError(retainedError ?? `Correct the saved rubric scores. The maximum is ${assignment.maxScore}.`);
         return;
       }
@@ -325,7 +328,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       return;
     }
     if (
-      !feedbackOnly && ieltsGradingMode &&
+      !keepFinal && ieltsGradingMode &&
       !gradeCriteria.every((criterion) => isValidIeltsBandScore(scores[criterion.key]))
     ) {
       setScoreError('IELTS criteria must use bands from 0 to 9 in 0.5 increments.');
@@ -357,9 +360,10 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         payload: {
           expectedSubmissionVersion: reviewedSubmissionVersion,
           expectedGradeUpdatedAt: reviewedGradeUpdatedAt,
-          ...(!keepScores && { rubricBreakdown, rawScore }),
-          ...(!feedbackOnly && { finalScore }),
-          band: ieltsGradingMode && !feedbackOnly ? finalScore : undefined,
+          ...((!keepScores || repairingRows) && { rubricBreakdown }),
+          ...(!keepScores && { rawScore }),
+          ...(!keepFinal && { finalScore }),
+          band: ieltsGradingMode && !keepFinal ? finalScore : undefined,
           ...(correction.replacement && { adjustments: correction.replacement }),
           feedbackMd: feedbackMdForGrade,
         },
@@ -454,12 +458,12 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         onFeedbackChange={setFeedback}
         onPostGrade={handleSubmit}
         onRawScoreChange={(value) => {
-          setScoreDraft({ key: gradeKey, criteria: gradeCriteria });
+          setScoreDraft({ key: gradeKey, criteria: gradeCriteria, rawEdited: true });
           setScoreError(null);
           setRawScoreInput(value);
         }}
         onScoreChange={(criterionKey, score) => {
-          setScoreDraft({ key: gradeKey, criteria: gradeCriteria });
+          setScoreDraft({ key: gradeKey, criteria: gradeCriteria, rawEdited: scoresEdited && scoreDraft.rawEdited });
           setScoreError(null);
           setScoreInputs((current) => ({ ...current, [criterionKey]: score }));
         }}
