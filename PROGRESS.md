@@ -25,6 +25,8 @@ and
 
 - **2026-12-30 private storage** Added [opt-in R2 mounts](deploy/storage/README.md) for the API. The offline and tunnel-only configurations still omit storage credentials. Local configuration and transport checks passed. Real bucket isolation and access remain pending.
 
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Local PostgreSQL recorded five attempts and one lesson progress row. Early completion failed and the outsider could not read or complete the lesson. Hosted verification remains open.
+
 - **2026-12-30 release images** Tested [commit-based publication](deploy/release/images.md) and dual-platform verification with registry doubles. Live pulls remain open.
 
 - **2026-12-31 Resource monitoring.** Three [resource tests](deploy/monitor/resources.md) passed. The local Linux and disposable PostgreSQL 17 sample emitted only aggregate metrics and fixed labels. Wrong cluster and simulated post-output database failure were rejected. Reserved blocks were excluded and a real lock wait cleared after release. Hosted sizing, installation and alert delivery remain open.
@@ -421,6 +423,8 @@ and
 - **2026-12-30 frontend build target** Vite requires an independently approved HTTPS API base, ignores dotenv files and rejects extra public settings. Checked the synthetic production bundle and isolated loopback benchmark output. Local development still loads its own configuration.
 
 - **2026-12-30 media checks** Verified a simulated three-part speaking draft round trip and final payload. Chromium played both synthetic Ogg recordings to completion. [Hosted submission and playback](deploy/storage/media.md) remain open.
+
+- **2026-12-31 [Lesson progress](deploy/classroom/lessons.md).** Chromium played protected audio, submitted the five demo exercises and continued after reload. 21 component checks passed. Physical phone and audible output remain open.
 
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
