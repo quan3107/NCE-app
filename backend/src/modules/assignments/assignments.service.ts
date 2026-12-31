@@ -7,6 +7,7 @@ import { Prisma, UserRole } from '../../prisma/index.js'
 
 import { prisma } from '../../prisma/client.js'
 import type { CourseManager } from '../courses/courses.types.js'
+import { semanticValuesEqual } from '../../utils/semanticValue.js'
 import { createHttpError, createNotFoundError } from '../../utils/httpError.js'
 import {
   AI_FEEDBACK_AUDIT_ACTIONS,
@@ -287,10 +288,23 @@ export async function updateAssignment(
       throw createNotFoundError('Assignment', assignmentId)
     }
 
-    if (invalidMaximum && !isIeltsAssignmentType(payload.type ?? existing.type)) {
+    // A full edit can echo a historical maximum that predates hundredths.
+    // Leave identical stored config untouched, including its original precision.
+    const targetType = payload.type ?? existing.type
+    const maximum = payload.assignmentConfig?.maxScore
+    const keepHistoricalConfig =
+      targetType === existing.type &&
+      !isIeltsAssignmentType(targetType) &&
+      typeof maximum === 'number' &&
+      maximum > 0 &&
+      maximum <= 10_000 &&
+      maximum !== Number(maximum.toFixed(2)) &&
+      semanticValuesEqual(payload.assignmentConfig, existing.assignmentConfig)
+    if (invalidMaximum && !isIeltsAssignmentType(targetType) && !keepHistoricalConfig) {
       throw createHttpError(400, 'Use at most two decimal places for the maximum score.')
     }
-    const updateData = await buildAssignmentUpdateData(existing, payload, courseId, {
+    const changes = keepHistoricalConfig ? { ...payload, assignmentConfig: undefined } : payload
+    const updateData = await buildAssignmentUpdateData(existing, changes, courseId, {
       dueAt,
       publishedAt,
       latePolicy,
