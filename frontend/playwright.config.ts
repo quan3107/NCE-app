@@ -18,12 +18,9 @@ const frontendPort = frontendURL.port || '80';
 const apiBaseURL =
   process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
 const backendCommand = process.env.PLAYWRIGHT_BACKEND_COMMAND;
-const backendEnvironment = backendCommand
-  ? {
-      // Role and deep-link checks rotate repeatedly on the spawned test server.
-      AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS:
-        process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS ?? '100',
-    }
+// Only forward an explicit allowance from the isolated browser job.
+const backendEnvironment = process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS
+  ? { AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS: process.env.AUTH_IP_RATE_LIMIT_MAX_ATTEMPTS }
   : undefined;
 const reuseExistingServer = !process.env.CI;
 
