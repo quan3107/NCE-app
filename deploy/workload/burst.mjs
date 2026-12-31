@@ -14,8 +14,10 @@ export async function transfer(origin, target, bucket, key, bytes) {
       !url.password &&
       !url.hash &&
       url.searchParams.get("X-Amz-Signature") &&
-      (url.pathname === "/" + bucket + "/" + key ||
-        (url.hostname.startsWith(bucket + ".") && url.pathname === "/" + key)),
+      url.pathname ===
+        (url.hostname.startsWith(bucket + ".")
+          ? "/" + key
+          : "/" + bucket + "/" + key),
     "Unapproved storage destination",
   );
   const response = await fetch(url, {
@@ -32,7 +34,27 @@ export async function transfer(origin, target, bucket, key, bytes) {
   return bounded(response, 1024);
 }
 
+export function verifyGrade(item, submissionId, grade) {
+  check(
+    item.submissionId === submissionId &&
+      item.id === grade.id &&
+      item.graderId === grade.graderId &&
+      item.gradedAt === grade.gradedAt &&
+      Number(item.rawScore) === 70 &&
+      Number(item.finalScore) === 70 &&
+      item.feedback === grade.feedback,
+    "Wrong grade",
+  );
+}
+export async function settle(tasks) {
+  const results = await Promise.allSettled(tasks);
+  const failure = results.find((r) => r.status === "rejected");
+  if (failure) throw failure.reason;
+  return results.map((r) => r.value);
+}
+
 export async function burst({
+  fileReceipts,
   actors,
   writes,
   run,
@@ -46,7 +68,7 @@ export async function burst({
   async function wave(name, list, task) {
     const start = performance.now();
     const samples = [];
-    const results = await Promise.all(
+    const results = await settle(
       list.map(async (item) => {
         const t = performance.now();
         const value = await task(item);
@@ -105,7 +127,7 @@ export async function burst({
           row.deletedAt === null,
         "Unexpected file",
       );
-      return {
+      const receipt = {
         id: row.id,
         owner: row.ownerId,
         key: row.objectKey,
@@ -113,6 +135,8 @@ export async function burst({
         ...meta,
         deletedAt: null,
       };
+      fileReceipts.push(receipt);
+      return receipt;
     },
   );
   const downloads = await wave("authorize", objects, async ({ vu, bytes }) => {
@@ -201,18 +225,10 @@ export async function burst({
     final: "70.00",
     feedback,
   };
+  verifyGrade(row, submissionId, grade);
+  writes.push({ kind: "grade", submissionId, grade });
   const own = await request(actors[0], path);
-  for (const item of [row, own])
-    check(
-      item.submissionId === submissionId &&
-        item.id === grade.id &&
-        item.graderId === grade.graderId &&
-        item.gradedAt === grade.gradedAt &&
-        Number(item.rawScore) === 70 &&
-        Number(item.finalScore) === 70 &&
-        item.feedbackMd === feedback,
-      "Wrong grade",
-    );
+  verifyGrade(own, submissionId, grade);
   const denied = await request(actors[1], path, "GET", null, [404]);
   check(
     denied.message === "Grade not found." &&
@@ -221,7 +237,6 @@ export async function burst({
       Object.keys(denied.details).length === 1,
     "Wrong denial",
   );
-  writes.push({ kind: "grade", submissionId, grade });
   save("burst", timing);
   return files.sort((a, b) => a.id.localeCompare(b.id));
 }
