@@ -288,7 +288,7 @@ export const calculateRawScore = (
 
 export type ExistingGradeFormState = {
   scores: Record<string, number>;
-  rawScoreInput: number;
+  rawScoreInput: number | null;
   feedback: string;
 };
 
@@ -304,7 +304,7 @@ export const getExistingGradeFormState = (
   if (!existingGrade) {
     return {
       scores: defaultScores,
-      rawScoreInput: 0,
+      rawScoreInput: null,
       feedback: '',
     };
   }
@@ -329,17 +329,15 @@ export const getExistingGradeFormState = (
     });
   });
   const scores = Object.fromEntries(
-    gradeCriteria.map((criterion) => {
+    gradeCriteria.flatMap((criterion) => {
       const criterionName = criterion.payloadCriterion ?? criterion.label;
       const persistedScore =
         breakdownByExactCriterion.get(criterionName) ??
         breakdownByExactCriterion.get(criterion.label) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterionName)) ??
         breakdownByLegacyCriterion.get(normalizeLegacyGradeCriterion(criterion.label)) ??
-        breakdownByLegacyCriterion.get(toLegacyWritingCriterionName(criterionName)) ??
-        0;
-
-      return [criterion.key, persistedScore];
+        breakdownByLegacyCriterion.get(toLegacyWritingCriterionName(criterionName));
+      return persistedScore === undefined ? [] : [[criterion.key, persistedScore]];
     }),
   );
 
