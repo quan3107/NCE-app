@@ -7,6 +7,7 @@ const before = {
   run: "one",
   mode: "burst",
   target: "db",
+  due: { a: "2026-10-01T00:00:00Z" },
   roster: "fixture",
   history: "unchanged",
 };
@@ -16,6 +17,7 @@ const submission = {
   assignmentId: "a",
   studentId: "s",
   status: "submitted",
+  submittedAt: "2026-09-30T00:00:00Z",
   payload: { content: "essay", version: 1 },
 };
 const grade = {
@@ -30,6 +32,7 @@ const draft = {
   id: "draft",
   assignmentId: "b",
   status: "draft",
+  submittedAt: null,
 };
 const revision = { ...draft, payload: { content: "revised", version: 1 } };
 const result = {
@@ -54,6 +57,7 @@ const after = {
       assignmentId: "a",
       studentId: "s",
       status: "graded",
+      submittedAt: submission.submittedAt,
       payload: submission.payload,
       previous: [],
     },
@@ -62,6 +66,7 @@ const after = {
       assignmentId: "b",
       studentId: "s",
       status: "draft",
+      submittedAt: null,
       payload: revision.payload,
       previous: [draft.payload],
     },
@@ -74,14 +79,20 @@ test("accept a no-op draft and a later revision, submission and grade", () => {
 });
 for (const status of ["submitted", "late"]) {
   test("retain an identical draft when " + status + " and later graded", () => {
-    const final = { ...submission, status };
+    const final = {
+      ...submission,
+      status,
+      submittedAt:
+        status === "late" ? "2026-10-01T00:00:01Z" : submission.submittedAt,
+    };
     const state = structuredClone(after);
+    state.work[0].submittedAt = final.submittedAt;
     state.work[0].previous = [submission.payload];
     const receipts = {
       ...result,
       acknowledged: 6,
       writes: [
-        { ...submission, status: "draft" },
+        { ...submission, status: "draft", submittedAt: null },
         final,
         ...result.writes.slice(1),
       ],
@@ -91,6 +102,7 @@ for (const status of ["submitted", "late"]) {
   });
 }
 for (const [name, change] of Object.entries({
+  "wrong timestamp": (s) => (s.work[0].submittedAt = "2026-10-01T00:00:01Z"),
   "missing work": (s) => s.work.pop(),
   "extra work": (s) => s.work.push(s.work[0]),
   "wrong learner": (s) => (s.work[0].studentId = "other"),
@@ -108,6 +120,18 @@ for (const [name, change] of Object.entries({
     assert.throws(() => reconcile(before, state, result));
   });
 }
+test("require starter drafts in both paced runs", () => {
+  for (const mode of ["compare", "soak"])
+    assert.throws(
+      () =>
+        reconcile(
+          { ...before, mode },
+          { ...after, work: [], grades: [] },
+          { ...result, mode, acknowledged: 0, writes: [] },
+        ),
+      /Missing paced/,
+    );
+});
 test("require matching complete evidence and isolation", () => {
   for (const invalid of [
     { run: "other" },
