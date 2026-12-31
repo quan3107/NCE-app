@@ -101,8 +101,6 @@ export function TeacherGradePanels({
                 id={`adjustment-${index}`}
                 type="number"
                 step="0.01"
-                min={-assignment.maxScore}
-                max={assignment.maxScore}
                 value={value}
                 aria-describedby={scoreError ? 'grade-score-error' : undefined}
                 onInput={(event) => {
