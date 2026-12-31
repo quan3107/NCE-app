@@ -49,8 +49,19 @@ export function report(before, after, memory, disks, db) {
     90,
   );
   const memoryPercent = pressure("memory", kb("MemAvailable"), total, 85);
+  function diskSpace({ blocks, bfree, bavail }) {
+    requireSample(
+      count(blocks) &&
+        count(bfree) &&
+        count(bavail) &&
+        bavail <= bfree &&
+        bfree <= blocks,
+    );
+    const used = blocks - bfree;
+    return percent("space", used, used + bavail, 80);
+  }
   const filesystems = disks.map((d) => ({
-    spacePercent: pressure("space", d.bavail, d.blocks, 80),
+    spacePercent: diskSpace(d),
     // Dynamic inode filesystems such as Btrfs report no fixed capacity.
     inodePercent:
       d.files === 0 && d.ffree === 0
