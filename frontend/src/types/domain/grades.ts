@@ -38,5 +38,6 @@ export type Grade = {
     feedback: Record<string, unknown>;
   };
   gradedAt?: Date;
+  updatedAt?: string;
   gradedBy?: string;
 };
