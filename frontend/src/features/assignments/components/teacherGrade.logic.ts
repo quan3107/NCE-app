@@ -244,6 +244,35 @@ export const calculateIeltsBandFromScores = (
   return roundIeltsBand(averageCriterionScores(gradeCriteria, scores));
 };
 
+// Add decimal points in hundredths. Validate each input separately so
+// the preview cannot turn an invalid fractional score into a valid post.
+export const addPoints = (left: number, right: number) =>
+  (Math.round(left * 100) + Math.round(right * 100)) / 100;
+
+export function pointError(
+  raw: number,
+  final: number,
+  maximum: number,
+  criteria: GradeCriterion[],
+  scores: Record<string, number>,
+) {
+  const precise = (value: number) => Number.isFinite(value) && value === Number(value.toFixed(2));
+  for (const criterion of criteria) {
+    const points = scores[criterion.key];
+    if (!precise(points) || points < 0 || points > criterion.max) {
+      return `Enter 0 to ${criterion.max} points for ${criterion.label} using at most two decimal places.`;
+    }
+  }
+  if (!precise(raw) || !precise(final)) return 'Use at most two decimal places for scores.';
+  if (!Number.isFinite(maximum) || maximum <= 0 || maximum > 10_000) {
+    return 'Check the assignment maximum before posting.';
+  }
+  if (raw < 0 || raw > maximum || final < 0 || final > maximum) {
+    return `Raw and final scores must be between 0 and ${maximum}.`;
+  }
+  return null;
+}
+
 export const calculateRawScore = (
   rubricDrivenMode: boolean,
   gradeCriteria: GradeCriterion[],
@@ -254,7 +283,7 @@ export const calculateRawScore = (
   rubricDrivenMode
     ? mode === 'ieltsBand'
       ? calculateIeltsBandFromScores(gradeCriteria, scores)
-      : gradeCriteria.reduce((sum, criterion) => sum + (scores[criterion.key] ?? 0), 0)
+      : gradeCriteria.reduce((sum, criterion) => addPoints(sum, scores[criterion.key]), 0)
     : rawScoreInput;
 
 export type ExistingGradeFormState = {
