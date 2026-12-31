@@ -226,6 +226,53 @@ const draftEditor = () => screen.getByLabelText('Teacher-edited AI feedback') as
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const edit = (field: HTMLTextAreaElement, value: string) => fireEvent.change(field, { target: { value } });
 
+test('an empty writing draft starts blank and stays independent until explicitly copied', () => {
+  draftState.current = { ...completedDraft, feedback: {} };
+  render(<TeacherGradeFormPage submissionId={submission.id} />);
+  assert.equal(teacherFeedback().value, 'Original');
+  assert.equal(draftEditor().value, '');
+  assert.equal(button('Approve').disabled, true);
+
+  edit(teacherFeedback(), 'New teacher comment');
+  assert.equal(draftEditor().value, '');
+  edit(draftEditor(), 'Private revision');
+  assert.equal(teacherFeedback().value, 'New teacher comment');
+  edit(teacherFeedback(), 'Another comment');
+  assert.equal(draftEditor().value, 'Private revision');
+  fireEvent.click(button('Use in feedback field'));
+  assert.equal(teacherFeedback().value, 'Private revision');
+
+  edit(draftEditor(), '');
+  edit(teacherFeedback(), 'Keep this comment');
+  assert.equal(draftEditor().value, '');
+  assert.equal(button('Approve').disabled, true);
+  fireEvent.click(button('Use in feedback field'));
+  assert.equal(teacherFeedback().value, 'Keep this comment');
+  for (const mutation of [request, regenerate, approve, finalize, reject, save]) {
+    assert.equal(mutation.mock.calls.length, 0);
+  }
+});
+
+test('a new draft starts from its own saved, generated or empty text', () => {
+  draftState.current = { ...completedDraft, feedback: {}, visibilityMode: 'instant_student_visible' };
+  const view = render(<TeacherGradeFormPage submissionId={submission.id} />);
+  edit(draftEditor(), 'Old draft');
+  edit(teacherFeedback(), 'Separate teacher text');
+
+  draftState.current = { ...draftState.current, id: 'empty' };
+  view.rerender(<TeacherGradeFormPage submissionId={submission.id} />);
+  assert.equal(draftEditor().value, '');
+  assert.equal(button('Finalize').disabled, true);
+  draftState.current = { ...completedDraft, id: 'generated' };
+  view.rerender(<TeacherGradeFormPage submissionId={submission.id} />);
+  assert.equal(draftEditor().value, completedDraft.feedback.feedbackMd);
+  draftState.current = { ...completedDraft, id: 'saved', teacherEditedFeedback: { feedbackMd: 'Saved revision' } };
+  view.rerender(<TeacherGradeFormPage submissionId={submission.id} />);
+  assert.equal(draftEditor().value, 'Saved revision');
+  assert.equal(teacherFeedback().value, 'Separate teacher text');
+  assert.equal(request.mock.calls.length + regenerate.mock.calls.length, 0);
+});
+
 test.each(['Approve', 'Finalize'])('%s posts Teacher feedback and retries only the failed decision', async (action) => {
   hasGrade = false;
   const decision = action === 'Approve' ? approve : finalize;

@@ -135,12 +135,9 @@ export function AiFeedbackReviewPanel({
     if (!draft) {
       return '';
     }
-    return (
-      extractTeacherEditedFeedback(draft) ||
-      extractEditableFeedback(draft.feedback) ||
-      feedback
-    );
-  }, [draft, feedback]);
+    // Teacher feedback belongs to the grade. Only the draft can seed this editor.
+    return extractTeacherEditedFeedback(draft) || extractEditableFeedback(draft.feedback);
+  }, [draft]);
 
   // Only private edits survive a failed read. An intentionally empty edit
   // is distinct from an untouched draft that can still receive generated text.

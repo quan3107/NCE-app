@@ -422,6 +422,8 @@ and
 
 ## Frontend
 
+- **2026-12-31 Empty writing drafts.** #330 starts the editor blank when a draft has no saved edits or generated text. Teacher feedback stays separate. Synthetic component tests and Chromium checked private edits, deliberate clearing, explicit copying and switching to another draft without provider requests.
+
 - **2026-12-31 Writing draft recovery.** #328 keeps private edits in memory for the same submission version and draft during interrupted reads. Local tests simulated failed grade and submission reads after approval and finalization conflicts. Both editors kept their own text, and another decision required explicit grade review.
 
 - **2026-12-31 Queued writing feedback.** #327 keeps the draft editor separate. Posting and retrying a queued decision use Teacher feedback. Local component checks covered approval and finalization. A synthetic Chromium run recorded one grade save and a decision-only retry with revised feedback.
