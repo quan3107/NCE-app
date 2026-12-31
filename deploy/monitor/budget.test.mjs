@@ -26,7 +26,7 @@ test("warns before a rehearsal or recovery copy consumes the remaining budget", 
   assert.deepEqual(check({}), []);
   assert.deepEqual(
     check({ extraBytes: 1000000000, extraA: 10, extraB: 10, retries: 6 }),
-    ["storage", "class-a", "class-b", "mail"],
+    ["storage", "storage-next", "class-a", "class-b", "mail"],
   );
   assert.deepEqual(check({ planned: 1200 }), ["mail"]);
 });
@@ -39,11 +39,25 @@ test("charges all prior peaks and uses only remaining days for the forecast", ()
   );
   assert.deepEqual(check({ ...days, dailyPeakBytes: [...peaks, 8000000000] }), [
     "storage",
+    "storage-next",
   ]);
   assert.deepEqual(
     check({ ...days, dailyPeakBytes: [...Array(29).fill(9000000000), 0] }),
     ["storage"],
   );
+});
+test("a late recovery copy can exceed the following period on its own", () => {
+  const finalDay = {
+    storageStart: now - 29 * 86400,
+    dailyPeakBytes: Array(30).fill(0),
+  };
+  assert.deepEqual(check({ ...finalDay, extraBytes: 12_000_000_000 }), [
+    "storage-next",
+  ]);
+  assert.deepEqual(check({ ...finalDay, extraBytes: 7_999_999_999 }), []);
+  assert.deepEqual(check({ ...finalDay, extraBytes: 8_000_000_000 }), [
+    "storage-next",
+  ]);
 });
 test("incomplete, expired, unsafe and wrong-period samples cannot pass", () => {
   for (const input of [
