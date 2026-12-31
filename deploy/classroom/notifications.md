@@ -73,17 +73,27 @@ Confirm restoration after reload.
 For every actor compare the browser list, authorized notifications
 API, channel and status counts, provider events and actual inbox.
 For each case obtain approved read-only server counts before cleanup.
-Filter notifications for each synthetic recipient and either the
-fixture announcement ID or `due_soon` with the fixture's
-`payload.assignmentId` and exact `payload.dueAt`. Group by type,
-channel and status. Expect one sent row per intended channel and
-no other rows, including zero muted reminder rows. Repeat after
+Select all rows by fixture announcement ID or fixture
+`payload.assignmentId` alone. Do not prefilter by recipient, event,
+deadline, channel or status. Group by all five and compare every
+group with the expected audience and schedule. Require only the
+eligible student, event `announcement` or active `due_soon` as
+applicable, exact UTC `payload.dueAt` for reminders, and one sent
+row each for in-app and email. Require zero unexpected groups,
+including zero muted reminder rows for any deadline. Repeat after
 further successful polls. Stop if counts are unavailable or any
 delivery is pending, failed or unexplained.
 
-Open the assignment URL from the teacher's fixture in the peer
-profile in both cases and require access denial. This check does
-not require a reminder. For each visible student notification confirm the
+For both assignments open `/student/assignments/{assignmentId}` as
+the student and the peer. Require visible work only for the student.
+Independently compare authenticated
+`GET /api/v1/courses/{courseId}/assignments/{assignmentId}` for that
+same fixture. Expect 200 for the student and application 404 with no
+assignment data for the peer. Include daily activity recording by
+successful student reads in the write approval. A redirect or absent
+list entry cannot prove API denial.
+
+For each visible student notification confirm the
 student can read `GET /api/v1/notifications/{notificationId}` and the
 same request as the peer returns 404.
 Require one copy per expected channel and zero unintended deliveries.
