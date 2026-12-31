@@ -420,6 +420,7 @@ for (const account of accounts) {
       await expect(page.locator('section:has(picture) h1')).toBeVisible();
       await page.goto(account.landingPath);
       await checkDashboard(page, auth.user);
+      await checkWorkspace();
 
       const restoredResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/refresh`,
@@ -428,6 +429,7 @@ for (const account of accounts) {
       expect((await restoredResponse).ok()).toBeTruthy();
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
       await checkDashboard(page, auth.user);
+      await checkWorkspace();
 
       const profileResponse = await page.request.get(`${apiBaseURL}/me`);
       expect(profileResponse.status()).toBe(401);
@@ -452,6 +454,7 @@ for (const account of accounts) {
       expect((await rotatedRestore).ok()).toBeTruthy();
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
       await checkDashboard(page, auth.user);
+      await checkWorkspace();
 
       const logoutResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/logout`,
