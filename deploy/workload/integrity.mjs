@@ -46,7 +46,10 @@ export function checkMode(before, after, result) {
     );
     check(
       after.files.length === 4 &&
-        after.files.every((file) => !file.deletedAt) &&
+        after.files.every(
+          (file) => !file.deletedAt && file.key && file.bucket,
+        ) &&
+        new Set(after.files.map((file) => file.key)).size === 4 &&
         same(
           after.files.map((file) => file.owner).sort(),
           before.active.slice(0, 4).sort(),
@@ -56,7 +59,11 @@ export function checkMode(before, after, result) {
     );
     return;
   }
-  check(!after.files.length, "Unexpected files");
+  check(
+    !after.files.length &&
+      (result.files === undefined || same(result.files, [])),
+    "Unexpected files",
+  );
   if (["session", "shared"].includes(before.mode)) {
     check(!result.acknowledged, "Unexpected work");
     return;
@@ -75,7 +82,7 @@ export function matchWrites(before, after, result) {
         ["submitted", "late"].includes(row?.status) &&
           !grades.has(submissionId) &&
           before.teachers[row.assignmentId] === grade.graderId &&
-          Number.isFinite(Date.parse(grade.gradedAt)),
+          Date.parse(grade.gradedAt) >= Date.parse(row.submittedAt),
         "Unexpected grade",
       );
       grades.set(submissionId, grade);
