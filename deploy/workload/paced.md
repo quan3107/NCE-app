@@ -8,7 +8,15 @@ Start the API with workers paused. Verify the production 15-minute access
 lifetime and default limits. Allow at least 70 minutes for the long run.
 
 1. In the private host shell set `X07_INTERFACE` to the Linux traffic
-   interface. Start `node deploy/workload/host.mjs monitor &` and capture
+   interface. Before entering the database network namespace on the Linux
+   host, export `X07_HOST_PID=$$` and
+   `X07_HOST_NETNS="$(readlink /proc/$$/ns/net)"` in a persistent host shell.
+   Verify the intended interface routes the traffic. Keep that shell alive.
+   Enter only the database network namespace, preserving the host PID
+   namespace, procfs and these variables. Do not run inside the DB container.
+   Require access to the original host process network counters. Local
+   isolated tests instead select the shell in the loopback namespace.
+   Start `node deploy/workload/host.mjs monitor &` and capture
    `sampler=$!` in that shell. Confirm samples are arriving. Never send
    database settings to clients.
 2. Run `node deploy/workload/runner.mjs` once on the approved runner.
@@ -33,7 +41,10 @@ Count requests and activities by start in the half-open measurement
 window, waiting for completion. Report nearest-rank milliseconds, ordinary
 unexpected requests divided by ordinary requests, draft saves separately
 and as a subset of ordinary API, and rotations separately. Only missing
-grades on known ungraded work expect 404. Failures stop the run.
+grades on known ungraded work expect 404. Read timeouts before headers, connection resets and JSON HTTP
+408/500/502/503/504 reads count as errors. Repeat failed read activities
+after a normal pause. Exclude failed activities from participation.
+A challenge, denial, failed write, authentication or integrity error stops the run.
 An interrupted summary can omit outstanding requests and is diagnostic only.
 
 Samples every two seconds bracket the measured window. Report whole-host
