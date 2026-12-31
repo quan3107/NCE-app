@@ -177,6 +177,30 @@ describe('assignments.service.updateAssignment', () => {
     expect(prisma.assignment.update).toHaveBeenCalledOnce()
   })
 
+  it.each([true, false])(
+    'preserves a historical maximum on a compatible type edit (echo %s)',
+    async (echo) => {
+      const assignmentConfig = { version: 1, maxScore: 75.125 }
+      const existing = { id: assignmentId, courseId, type: 'text', assignmentConfig }
+      prisma.$transaction.mockImplementation(async (callback) => callback(prisma))
+      prisma.assignment.findFirst.mockResolvedValueOnce(existing as never)
+      prisma.assignment.update.mockResolvedValueOnce({
+        ...existing,
+        type: 'link',
+      } as never)
+      await updateAssignment(
+        { courseId, assignmentId },
+        { type: 'link', ...(echo && { assignmentConfig }) },
+        ownerTeacher,
+        echo,
+      )
+      expect(prisma.assignment.update).toHaveBeenCalledWith({
+        where: { id: assignmentId },
+        data: { type: 'link' },
+      })
+    },
+  )
+
   it('rejects type-only IELTS updates when the stored AI policy is invalid for the target type', async () => {
     prisma.assignment.findFirst.mockResolvedValueOnce({
       id: assignmentId,
