@@ -8,6 +8,7 @@ import {
   getIeltsManualGradeCriteria,
   isValidIeltsBandScore,
   uniqueRubricValues,
+  parsePointInput,
 } from '../src/features/assignments/components/teacherGrade.logic';
 
 test('transfers only unambiguous rubric marks including explicit zero', () => {
@@ -17,6 +18,24 @@ test('transfers only unambiguous rubric marks including explicit zero', () => {
   assert.equal(uniqueRubricValues([row], repeated)('Evidence'), undefined);
   assert.equal(uniqueRubricValues([row, row], [criterion])('Evidence'), undefined);
   assert.equal(uniqueRubricValues([{ ...row, value: '0' }], [criterion])('Evidence'), '0');
+});
+
+test('exact criteria win before normalized matches are considered', () => {
+  const labels = ['Clarity & Style', 'Clarity and Style'];
+  const rows = labels.map((label, index) => ({ label, value: index + 3 }));
+  const current = labels.map((label) => ({ label, key: label, max: 10 }));
+  const values = uniqueRubricValues(rows, current);
+  assert.deepEqual(labels.map(values), [3, 4]);
+  assert.equal(uniqueRubricValues(rows.slice(0, 1), current)(labels[1]), undefined);
+});
+
+test('accepts only complete decimal exponents representable in hundredths', () => {
+  assert.equal(parsePointInput('7.5e1'), 75);
+  assert.equal(parsePointInput('1e+4'), 10000);
+  assert.equal(parsePointInput('100E-4'), 0.01);
+  for (const value of ['1e', '1e-', '1e-3', '1e-400', '75000000000000001e-15']) {
+    assert.ok(Number.isNaN(parsePointInput(value)));
+  }
 });
 
 test('full IELTS writing assignments use task-scoped grading criteria', () => {
