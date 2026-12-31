@@ -397,11 +397,26 @@ marker, two submissions, two grades, two lessons, two exercises and both
 read-only audio files. Signed downloads matched and peer and unsigned
 access remained denied. These timings describe one local run. The run
 used full-row hashes for submissions, grades, lessons and exercises.
-The procedure now also hashes courses, enrollments, assignments and
-course-to-lesson links. Those four additional comparisons remain to be
-verified across a future approved reboot.
 
-The guest had no public ingress, connector or external storage access.
+On 2026-12-31 UTC a second isolated Ubuntu guest, `nce-restart-verification`,
+ran the expanded check on `c610b108` with PostgreSQL 17.12. The API
+restarted once after SIGKILL. HTTP readiness returned in 7 seconds and
+both notification jobs completed within 69 seconds. After one approved
+guest reboot, the boot ID changed and both original containers and HTTP
+were healthy within 16 seconds. No manual start was needed. Both
+`notifications.due-soon` and `notifications.deliver-queued` started after
+the new API start and completed within 47 seconds of the reboot request.
+
+Full-row SHA-256 hashes matched the baseline after **both** interruptions
+for all eight tables. The two courses, five enrollments, two assignments
+(including the unpublished listening draft and its instructions), two
+submissions, two grades, two lessons, two exercises and two course-to-lesson
+links were unchanged. The cluster and committed marker matched. At all
+three checkpoints both read-only Ogg files matched byte for byte on signed
+downloads and returned the correct first 32 bytes on range requests.
+Peer lookups returned 403. Anonymous lookups and unsigned audio returned 401.
+
+Neither guest had public ingress, a connector or external storage access.
 Keep [hosted recovery](https://github.com/quan3107/NCE-app/issues/279)
 open. On a separately approved host repeat the
 [Tunnel recovery checks](tunnel/README.md#verify-isolation-privacy-and-recovery),
