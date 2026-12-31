@@ -12,6 +12,7 @@ import { useAuth } from '@lib/auth';
 import type { Assignment, Grade, Submission } from '@domain';
 import { queryClient } from '@lib/queryClient';
 import { isIeltsAssignmentType } from '@lib/ielts';
+import { STAFF_SUBMISSIONS_KEY } from '../assignments/staff-api';
 import { parsePointInput } from '../assignments/components/teacherGrade.points';
 
 const GRADES_KEY = 'grades:list';
@@ -465,7 +466,12 @@ export function useGradesQuery(
 // reviewed revision and feedback draft until the teacher reviews the change.
 export function refreshGradesOnConflict(error: unknown) {
   if (error instanceof ApiError && error.status === 409) {
-    return queryClient.invalidateQueries({ queryKey: [GRADES_KEY] });
+    // A replacement can also remove the active grade. Refresh both views
+    // before allowing review of the newly submitted work.
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: [GRADES_KEY] }),
+      queryClient.invalidateQueries({ queryKey: [STAFF_SUBMISSIONS_KEY, 'detail'] }),
+    ]);
   }
 }
 
