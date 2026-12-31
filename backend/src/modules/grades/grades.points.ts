@@ -46,7 +46,10 @@ function pointLimit(config: Assignment['assignmentConfig']): number {
 export function validateGradePoints(
   assignment: Pick<Assignment, 'type' | 'assignmentConfig'>,
   payload: ReturnType<typeof gradePayloadSchema.parse>,
-  previous: Pick<Grade, 'rawScore' | 'finalScore' | 'rubricBreakdown'> | null,
+  previous: Pick<
+    Grade,
+    'rawScore' | 'finalScore' | 'rubricBreakdown' | 'adjustments'
+  > | null,
   invalidPointTokens: boolean,
 ) {
   // Objective IELTS scores count correct answers and have a separate band scale.
@@ -69,11 +72,16 @@ export function validateGradePoints(
     const value = payload[key] ?? previous?.[key]
     if (value != null) check(Number(value))
   }
-  // Individual bonuses and deductions can offset each other. Check the
-  // adjusted score, preserving omitted historical rows on partial edits.
-  if (payload.adjustments?.length) {
+  // Score edits retain omitted adjustments. An explicit [] clears them.
+  // Feedback alone must not force a correction to a historical adjustment.
+  const editingScore = payload.rawScore !== undefined || payload.finalScore !== undefined
+  const adjustments = payload.adjustments ?? (editingScore ? previous?.adjustments : null)
+  if (adjustments != null) {
+    const rows = z.array(z.object({ delta: z.number() })).safeParse(adjustments)
+    if (!rows.success) throw createHttpError(400, 'Invalid grade adjustments.')
+    // Individual bonuses and deductions may offset one another.
     let cents = 0
-    for (const { delta } of payload.adjustments) {
+    for (const { delta } of rows.data) {
       const amount = Math.round(delta * 100)
       cents += amount
       if (
