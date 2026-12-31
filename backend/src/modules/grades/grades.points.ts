@@ -1,0 +1,61 @@
+/**
+ * File: src/modules/grades/grades.points.ts
+ * Purpose: Check conventional points against the locked assignment before publication.
+ * Why: Partial grade edits keep omitted scores and PostgreSQL rounds excess precision.
+ */
+import type { Assignment, Grade } from '../../prisma/index.js'
+import { createHttpError } from '../../utils/httpError.js'
+import { isIeltsAssignmentType } from '../assignments/ielts.schema.js'
+import type { gradePayloadSchema } from './grades.schema.js'
+
+function pointLimit(config: Assignment['assignmentConfig']): number {
+  // Older assignments may use serialized JSON or omit the limit entirely.
+  if (typeof config === 'string') {
+    try {
+      config = JSON.parse(config)
+    } catch {
+      throw createHttpError(400, 'Invalid assignment scoring configuration.')
+    }
+  }
+  if (config == null) return 100
+  if (typeof config !== 'object' || Array.isArray(config)) {
+    throw createHttpError(400, 'Invalid assignment scoring configuration.')
+  }
+  const max = config.maxScore
+  if (max === undefined) return 100
+  if (typeof max !== 'number' || !Number.isFinite(max) || max <= 0 || max > 10_000) {
+    throw createHttpError(400, 'Invalid assignment maximum score.')
+  }
+  return max
+}
+
+export function validateGradePoints(
+  assignment: Pick<Assignment, 'type' | 'assignmentConfig'>,
+  payload: ReturnType<typeof gradePayloadSchema.parse>,
+  previous: Pick<Grade, 'rawScore' | 'finalScore'> | null,
+) {
+  // Objective IELTS scores count correct answers and have a separate band scale.
+  if (isIeltsAssignmentType(assignment.type)) return
+
+  const maximum = pointLimit(assignment.assignmentConfig)
+  function check(points: number) {
+    if (!Number.isFinite(points) || points < 0 || points > maximum) {
+      throw createHttpError(400, `Scores must be between 0 and ${maximum}.`)
+    }
+    if (points !== Number(points.toFixed(2))) {
+      throw createHttpError(400, 'Scores must have at most two decimal places.')
+    }
+  }
+
+  for (const key of ['rawScore', 'finalScore'] as const) {
+    const value = payload[key] ?? previous?.[key]
+    if (value != null) check(Number(value))
+  }
+  // Accumulate hundredths so 0.1 + 0.2 stays within a 0.30 limit.
+  let total = 0
+  for (const { points } of payload.rubricBreakdown ?? []) {
+    check(points)
+    total += Math.round(points * 100)
+  }
+  check(total / 100)
+}
