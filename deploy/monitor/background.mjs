@@ -8,7 +8,7 @@ const serviceLimit = 30 * 60;
 const cutoff = jitter + serviceLimit;
 const poll = 5 * 60;
 
-export function alerts(mode, data, now = Date.now()) {
+export function alerts(mode, data, now = Date.now(), expectedSlot) {
   if (mode === "jobs") {
     const kinds = [
       "failed",
@@ -41,7 +41,14 @@ export function alerts(mode, data, now = Date.now()) {
   if (mode === "watchdog") {
     // Only the independent receiver supplies arrival time and selects this target.
     const seconds = Math.floor(now / 1000);
-    const slot = Math.floor(seconds / cadence) * cadence;
+    // A delayed check must keep the original deadline across scheduler restarts.
+    if (
+      !Number.isSafeInteger(expectedSlot) ||
+      expectedSlot <= 0 ||
+      expectedSlot % cadence !== 0
+    )
+      return ["configuration"];
+    const slot = expectedSlot;
     const deadline = slot + cutoff + poll;
     if (
       !data ||
@@ -123,6 +130,8 @@ if (
     const failures = alerts(
       process.argv[2],
       JSON.parse(readFileSync(0, "utf8")),
+      Date.now(),
+      Number(process.argv[3]),
     );
     if (failures.length) {
       console.error("NCE background alert", failures.join(" "));
