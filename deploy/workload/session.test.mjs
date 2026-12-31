@@ -135,16 +135,23 @@ test("reject recycled cookies, shared values and immediate expiry", async (t) =>
   await assert.rejects(rotate(a));
   await assert.rejects(rotate(a));
 });
-test("reject a deletion for the active path after issuance", async (t) => {
-  const a = actor("one");
-  const res = response(a.user);
-  res.headers.append(
-    "set-cookie",
-    "refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure",
-  );
-  t.mock.method(globalThis, "fetch", async () => res);
-  await assert.rejects(login(a));
-});
+for (const path of [
+  "/api/v1/auth",
+  "/; Path=/api/v1/auth",
+  "/;pAtH = /api/v1/auth",
+])
+  test("reject a deletion for " + path + " after issuance", async (t) => {
+    const a = actor("one");
+    const res = response(a.user);
+    res.headers.append(
+      "set-cookie",
+      "refreshToken=; Path=" +
+        path +
+        "; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure",
+    );
+    t.mock.method(globalThis, "fetch", async () => res);
+    await assert.rejects(login(a));
+  });
 test("cancel oversized decoded responses", async () => {
   let cancelled = false;
   const stream = new ReadableStream({
