@@ -8,7 +8,7 @@ import express, { type RequestHandler } from 'express'
 import iconv from 'iconv-lite'
 import { createHttpError } from '../../utils/httpError.js'
 
-const pointFields = new Set(['rawScore', 'finalScore', 'points', 'maxScore'])
+const pointFields = new Set(['rawScore', 'finalScore', 'points', 'maxScore', 'delta'])
 
 export function validPointTokens(source: string) {
   // Consume complete strings so quoted feedback cannot masquerade as a
