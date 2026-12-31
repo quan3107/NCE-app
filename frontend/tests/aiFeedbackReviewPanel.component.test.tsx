@@ -76,10 +76,11 @@ const grade = {
 };
 const submission = { id: 'submission-1', assignmentId: assignment.id, studentName: 'Learner', version: 1 };
 const save = vi.fn();
+let hasGrade = true;
 vi.mock('@features/assignments/api', () => ({ markSubmissionAsGraded: vi.fn() }));
 vi.mock('@features/assignments/staff-api', () => ({ useStaffSubmission: () => ({ assignment, submission }) }));
 vi.mock('@features/grades/api', () => ({
-  useGradesQuery: () => ({ data: [{ ...grade }] }),
+  useGradesQuery: () => ({ data: hasGrade ? [{ ...grade }] : [] }),
   useUpsertGradeMutation: () => ({ mutateAsync: save }),
 }));
 vi.mock('@features/rubrics/api', () => ({ useCourseRubricsQuery: () => ({ data: [] }) }));
@@ -94,6 +95,7 @@ const completedDraft = {
 } satisfies WritingFeedbackReviewResponse;
 
 beforeEach(() => {
+  hasGrade = true;
   draftState.current = completedDraft;
   [regenerate, approve, finalize, reject, request].forEach((mock) => {
     mock.mockReset();
@@ -212,6 +214,23 @@ test('completed instant-provisional drafts can be finalized with teacher edits',
   });
   assert.deepEqual(onFeedbackChange.mock.calls.at(-1)?.[0], 'Teacher final replacement.');
   assert.deepEqual(onGradeSaved.mock.calls[0], ['2026-01-02T00:00:00.000Z', 'Teacher final replacement.']);
+});
+
+test('a failed queued approval preserves feedback typed while the grade saves', async () => {
+  hasGrade = false;
+  let finish!: (grade: { id: string; updatedAt: string }) => void;
+  save.mockReset().mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  approve.mockRejectedValueOnce(new Error('Approval unavailable'));
+  render(<TeacherGradeFormPage submissionId={submission.id} />);
+  const field = screen.getByLabelText('Teacher feedback') as HTMLTextAreaElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Approve after posting grade' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Post Grade' }));
+  await waitFor(() => assert.equal(save.mock.calls.length, 1));
+  fireEvent.change(field, { target: { value: 'Keep this edit' } });
+  hasGrade = true;
+  finish(grade);
+  await waitFor(() => assert.equal(approve.mock.calls.length, 1));
+  assert.equal(field.value, 'Keep this edit');
 });
 
 test.each([false, true])('after approval, conflict review preserves only local feedback edits (edited %s)', async (edited) => {
