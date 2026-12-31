@@ -36,7 +36,15 @@ include account names, secrets, addresses or object identifiers.
   Track non-R2 recovery storage against its own quota. Other storage
   classes or paid features need separate approval.
 - Bound additional concurrent bytes with `extraBytes`, assuming they and
-  today's peak persist to period end. Supply upper bounds on remaining
+  today's peak persist to period end. Before any new copy the separate
+  `storage-next` forecast conservatively carries the full projected peak
+  through every day of the following period too. Include overlap from
+  the retention plan and later additions in the bound. Recheck each
+  affected period independently before committing to longer retention.
+  A 12 GB recovery copy on an otherwise empty day 30 adds only 0.4 GB-month
+  this period but triggers a 12 GB-month forecast next period. Never
+  delete a required recovery point just to clear a warning.
+  Supply upper bounds on remaining
   operations in `extraA` and `extraB` including unreported usage.
   Avoid double counting observed totals. Compare actuals before and after
   a drill. Reconcile completed days with the existing usage report.
