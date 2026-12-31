@@ -149,9 +149,10 @@ export async function request(
   } catch (e) {
     if (
       method === "GET" &&
-      !status &&
       (e.name === "TimeoutError" ||
-        ["ECONNRESET", "UND_ERR_SOCKET", "ETIMEDOUT"].includes(e.cause?.code))
+        ["ECONNRESET", "UND_ERR_SOCKET", "ETIMEDOUT"].includes(
+          e.cause?.code ?? e.code,
+        ))
     )
       throw new TransientRead();
     throw e;
