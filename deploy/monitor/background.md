@@ -7,8 +7,9 @@ probe. For each require exit zero and the exact success line. On any
 other outcome page the operator outside the application mail system.
 Forward only fixed labels and the environment alias. Keep diagnostics
 private. Never suppress a category just because it was seen before. Send independent
-heartbeats for both checks. Missing two intervals, pipeline failure,
-timeout or malformed evidence must trigger an alert even if the VM dies.
+heartbeats for both checks. Page on collection failure, timeout, malformed
+evidence or two missed intervals even if the VM dies. Apply the earlier
+independent backup deadline below even if the heartbeat is still current.
 
 ## Worker sample every minute
 
@@ -90,6 +91,17 @@ Reject observations over five minutes old. Evaluate a UTC slot on the
 first fresh observation at least 30 minutes after its boundary. Allow at
 most one five-minute polling interval for observation, then page even on
 missing evidence. A 03:29 completion observed at 03:32 counts for 03:00.
+
+On a separate watchdog outside the observer and VM, pre-schedule a
+deadline for **each UTC slot plus 35 minutes**. Require authenticated
+evidence of a passing check for that target and slot with `checkedAt`
+at or after slot plus 30 minutes and received by the deadline. Keep
+the receipt private. Reject future times and replays from earlier slots.
+Page at the deadline on a missing receipt even if a regular heartbeat
+arrived recently. Never wait for the observer to resume or extend this
+deadline on restart. A 03:29 observation followed by silence must page
+at 03:35. Confirm the watchdog's own schedule and delivery independently.
+
 Alert at five hours of verified data age independently. The six-hour
 objective remains proposed. Preserve the last verified copy, check the
 timer, mount, service, capacity and failure alerts, then restore and
