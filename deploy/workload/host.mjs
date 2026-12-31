@@ -32,7 +32,7 @@ async function snapshot(db) {
   await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const rows = async (sql) => (await db.query(sql)).rows;
   const roster = await rows(
-    'SELECT id, email,role,status,"deletedAt" FROM users ORDER BY id',
+    'SELECT id, full_name,email,role,status,"deletedAt" FROM users ORDER BY id',
   );
   check(
     roster.length === 103 &&
@@ -53,6 +53,26 @@ async function snapshot(db) {
       enrollments.length === 200,
     "Fixture size mismatch",
   );
+  const activity = await rows(
+    "SELECT *, day::text AS calendar_day FROM learning_activity_days ORDER BY student_id, course_id, day",
+  );
+  const fixture = read("fixture");
+  const seededDay = new Date(
+    Date.parse("2026-09-19T00:00:00Z") + fixture.dateShiftDays * 86400000,
+  );
+  const seeded = activity.filter(
+    (row) => row.calendar_day === seededDay.toISOString().slice(0, 10),
+  );
+  check(
+    seeded.length === 100 &&
+      seeded.every(
+        (row, i) =>
+          row.student_id === fixture.users[i].id &&
+          row.course_id === fixture.courses[i < 50 ? 0 : 2].id,
+      ) &&
+      (action === "after" || activity.length === 100),
+    "Missing historical activity",
+  );
   const original =
     "id BETWEEN '70000000-0000-4000-8000-000000010000' AND '70000000-0000-4000-8000-000000014799'";
   const existing = await rows(
@@ -62,7 +82,13 @@ async function snapshot(db) {
     "SELECT * FROM grades WHERE submission_" + original + " ORDER BY id",
   );
   check(
-    existing.length === 4800 && gradesBefore.length === 3400,
+    existing.length === 4800 &&
+      existing.every((row) => !row.deletedAt) &&
+      gradesBefore.length === 3400 &&
+      gradesBefore.every((row) => !row.deletedAt && row.graded_at) &&
+      hash(
+        existing.filter((row) => row.status === "graded").map((row) => row.id),
+      ) === hash(gradesBefore.map((row) => row.submission_id).sort()),
     "Missing historical rows",
   );
   const saved = await rows(
@@ -115,7 +141,7 @@ async function snapshot(db) {
   await db.query("COMMIT");
   return {
     roster: hash([roster, courses, assignments, enrollments]),
-    history: hash([existing, gradesBefore]),
+    history: hash([existing, gradesBefore, seeded]),
     mailAttempts: mail.attempts,
     work,
     grades,
@@ -150,6 +176,7 @@ async function prepare(db) {
 
 async function main() {
   process.umask(0o077);
+  process.env.TZ = "UTC";
   const stat = lstatSync(dir);
   check(
     stat.isDirectory() &&
