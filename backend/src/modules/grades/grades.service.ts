@@ -34,7 +34,6 @@ type GradingActor = {
 
 type SubmissionForGrading = {
   assignment: {
-    type: AssignmentType
     course: {
       ownerId: string
       enrollments: Array<{
@@ -267,6 +266,7 @@ export async function upsertGrade(
   payload: unknown,
   actor?: GradingActor,
   expectedSubmissionPayload?: unknown,
+  invalidPointTokens = false,
 ) {
   const { submissionId } = submissionScopedParamsSchema.parse(params)
   const data = gradePayloadSchema.parse(payload)
@@ -276,9 +276,7 @@ export async function upsertGrade(
       deletedAt: null,
       assignment: {
         deletedAt: null,
-        course: {
-          deletedAt: null,
-        },
+        course: { deletedAt: null },
       },
     },
     include: {
@@ -323,9 +321,7 @@ export async function upsertGrade(
   const rubricBreakdown = normalizedData.rubricBreakdown
     ? (normalizedData.rubricBreakdown as Prisma.InputJsonArray)
     : undefined
-  const adjustments = normalizedData.adjustments
-    ? (normalizedData.adjustments as Prisma.InputJsonArray)
-    : undefined
+  const adjustments = normalizedData.adjustments as Prisma.InputJsonArray | undefined
 
   const gradedAt = new Date()
   const { gradeBefore, grade } = await prisma.$transaction(async (tx) => {
@@ -357,7 +353,12 @@ export async function upsertGrade(
     if (lockedSubmission.assignment.type !== submission.assignment.type) {
       throw createHttpError(409, 'The assignment changed. Reload before grading.')
     }
-    validateGradePoints(lockedSubmission.assignment, normalizedData, gradeBefore)
+    validateGradePoints(
+      lockedSubmission.assignment,
+      normalizedData,
+      gradeBefore,
+      invalidPointTokens,
+    )
     const gradeContentChanged =
       !gradeBefore ||
       (rubricBreakdown !== undefined &&
