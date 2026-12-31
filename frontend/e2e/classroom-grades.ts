@@ -146,7 +146,7 @@ export async function checkGrade(
   // its precision without publishing the row total as the official grade.
   await teacher.route(gradeURL, (route) => route.request().method() === 'GET'
     ? route.fulfill({ json: {
-      ...saved, rubricBreakdown: [{ criterion: 'Evidence', points: 8.123 }],
+      ...saved, rubricBreakdown: [{ criterion: 'Evidence', points: '8.123' }],
     } })
     : route.continue());
   await teacher.goto('/teacher/grade/' + submissionId);
