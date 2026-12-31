@@ -244,6 +244,12 @@ export const calculateIeltsBandFromScores = (
   return roundIeltsBand(averageCriterionScores(gradeCriteria, scores));
 };
 
+// Check decimal text before conversion can round away digits or underflow to zero.
+export function parsePointInput(text: string): number {
+  if (!/^-?(?:\d+|\d*\.\d{1,2})$/.test(text)) return Number.NaN;
+  return Number(text);
+}
+
 // Add decimal points in hundredths. Validate each input separately so
 // the preview cannot turn an invalid fractional score into a valid post.
 export const addPoints = (left: number, right: number) =>
