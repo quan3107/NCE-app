@@ -181,19 +181,20 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
       };
       let loadingStarted = false;
       let profileSeen = false;
-      let loadingEnded = false;
+      let gapSeen = false;
       function observeRestore() {
         const visible = (node: Element) => node.getClientRects().length > 0 &&
           getComputedStyle(node).visibility === 'visible';
         const loading = Array.from(document.querySelectorAll('[role="status"]')).some((node) =>
           visible(node) && node.textContent?.trim() === 'Loading...');
         if (loading) loadingStarted = true;
-        if (loadingStarted && !loading && !loadingEnded) {
-          loadingEnded = true;
-          performance.mark('restore-loading-ended');
+        const fields = document.querySelectorAll('#profile-email, #profile-name');
+        const showingProfile = Array.from(fields).some(visible);
+        if (loadingStarted && !loading && !showingProfile && !gapSeen) {
+          gapSeen = true;
+          performance.mark('restore-gap');
         }
-        const profile = document.querySelectorAll('#profile-email, #profile-name, h1');
-        if (!profileSeen && Array.from(profile).some(visible)) {
+        if (!profileSeen && showingProfile) {
           profileSeen = true;
           performance.mark('restore-profile');
         }
@@ -265,7 +266,10 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
             .filter((mark) => mark.name.startsWith('restore-') && mark.startTime < release.startTime)
             .map((mark) => mark.name);
         });
-        if (early.length) {
+        // Only the known early profile is a recorded defect. A blank
+        // interval is a separate regression, even if loading returns.
+        expect(early).not.toContain('restore-gap');
+        if (early.includes('restore-profile')) {
           test.info().annotations.push({ type: 'AUTH-11 defect', description:
             user.role + ' before profile response: ' + early.join(', ') });
           console.warn('AUTH-11 FAILED', user.role, early);
