@@ -86,7 +86,9 @@ New generic assignment maxima must use at most two decimal places.
 Keep historical limits unchanged. For example, a limit of 75.125
 allows 75.12 and rejects 75.13. Feedback edits preserve absent scores
 and existing rubrics. Correct invalid retained scores or rubric totals
-before publishing an edit. The migration leaves historical over-limit
+before publishing an edit. When no rubric loads, the form shows
+invalid saved rows for correction and preserves their labels.
+The migration leaves historical over-limit
 grades unchanged. Review those separately. For application rollback
 leave the wider columns in place. Narrowing them would reject values
 above 999.99.
