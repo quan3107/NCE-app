@@ -29,6 +29,8 @@ and
 
 - **2026-12-31 Resource monitoring.** Three [resource tests](deploy/monitor/resources.md) passed. The local Linux and disposable PostgreSQL 17 sample emitted only aggregate metrics and fixed labels. Wrong cluster and simulated post-output database failure were rejected. Reserved blocks were excluded and a real lock wait cleared after release. Hosted sizing, installation and alert delivery remain open.
 
+- **2026-12-31 [IELTS attempts](deploy/classroom/ielts.md).** PostgreSQL and API checks passed for all four drafts, submissions, objective scores and peer isolation. Speaking used file rows without bytes. Hosted evidence remains open.
+
 - **2026-12-31 Backup schedule.** Verified [systemd configuration and retention](deploy/recovery/schedule.md) locally. A failed capture produced the fixed alert in simulation. Restic retained the latest 8 of 11 snapshots and pruned 11,560,462 bytes to 8,405,469. Timer activation, operator delivery and independent off-account storage remain open. The six-hour objective awaits approval.
 
 - **2026-12-31 deadline retries** The [scheduler interruption test](backend/tests/jobs/deadlineRecovery.database.test.ts) stopped after the first assignment committed both channels. Two retries preserved its IDs and produced four unique queue entries across two assignments on PostgreSQL 17. Hosted checks remain open.
@@ -421,6 +423,8 @@ and
 - **2026-12-25 hosted settings** The browser still receives only the public API base. Verified a synthetic Vite build with its public URL and checked that the private test marker stayed out of the bundle. No frontend behavior changed.
 
 - **2026-12-30 bundled routes** Offline Chromium verified the login form, student assignment deep link, uncached reload and synthetic private marker check. [Hosted browser acceptance](deploy/pages/browser.md) still needs the gated site.
+
+- **2026-12-31 [IELTS attempts](deploy/classroom/ielts.md).** 13 component and 12 attempt checks passed. Chromium decoded both local recordings. Physical playback, real uploads and the finite replay requirement remain open.
 
 - **2026-12-24 deployment planning** Updated the [deployment stories](docs/deployment-user-stories.md) with same-site HTTPS requirements, Pages preview restrictions, API URL validation and browser upload checks. These remain planned acceptance criteria.
 
