@@ -120,16 +120,22 @@ arrived recently. Never wait for the observer to resume or extend this
 deadline on restart. A 03:29 observation followed by silence must page
 at 03:36. Confirm the watchdog's own schedule and delivery independently.
 
-At that deadline run `node deploy/monitor/background.mjs watchdog` from
-the independent receiver with one private JSON object on stdin. Supply
-`slot` from the expected UTC schedule, `receivedAt` from the trusted
+At that deadline run `node deploy/monitor/background.mjs watchdog "${expected_slot:?}"`
+on the independent receiver. Supply the scheduled UTC boundary in epoch
+seconds from the trusted scheduler, independently of the receipt. Record
+each expected slot durably before its deadline. Never derive this argument
+from incoming data. Supply one private JSON object on stdin with
+`slot` from the authenticated receipt, `receivedAt` from the trusted
 receiver clock and `report` containing the original backup check input.
 Authenticate and match the target independently before accepting it.
 Use JSON null for silence. Page on any failure including late arrival,
 wrong slot or a nonpassing report. Never wait for a missing input file.
-Check prior slots separately on scheduler restart and alert for any
-skipped invocation. Test silence, timely receipt and late receipt before
-activation.
+After restarting, check every outstanding deadline separately using its
+original expected slot and recorded receipt time. For example, a restart
+at 06:40 must still accept a passing 03:00 receipt received at 03:35
+for that earlier slot alone. Alert on skipped watchdog invocations
+separately from missed backup receipts. Test restart, silence, timely
+receipt and late receipt before activation.
 
 Alert at five hours of verified data age independently. The six-hour
 objective remains proposed. Preserve the last verified copy, check the
