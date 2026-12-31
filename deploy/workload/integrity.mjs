@@ -51,7 +51,26 @@ export function reconcile(before, after, result) {
       "Invalid submission",
     );
     const row = submissions.get(id);
-    const next = { studentId, assignmentId, status, payload, previous: [] };
+    const submittedAt = receipt.submittedAt;
+    if (status === "draft") check(submittedAt === null, "Dated draft");
+    else {
+      const deadline = Date.parse(before.due[assignmentId]);
+      const instant = Date.parse(submittedAt);
+      check(
+        Number.isFinite(deadline) &&
+          Number.isFinite(instant) &&
+          status === (instant > deadline ? "late" : "submitted"),
+        "Wrong submission time",
+      );
+    }
+    const next = {
+      studentId,
+      assignmentId,
+      status,
+      submittedAt,
+      payload,
+      previous: [],
+    };
     if (row) {
       check(
         row.assignmentId === assignmentId &&
@@ -70,6 +89,19 @@ export function reconcile(before, after, result) {
       grades.size === after.grades.length,
     "Unexpected row totals",
   );
+  if (["compare", "soak"].includes(before.mode)) {
+    check(
+      after.work.length === 48 &&
+        new Set(after.work.map((row) => row.studentId)).size === 48 &&
+        after.work.every(
+          (row) =>
+            before.active.includes(row.studentId) &&
+            row.status === "draft" &&
+            before.draftAssignments.includes(row.assignmentId),
+        ),
+      "Missing paced drafts",
+    );
+  }
   for (const { id, ...row } of after.work) {
     check(
       same(submissions.get(id), row),
