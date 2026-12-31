@@ -20,6 +20,7 @@ export const submissionScopedParamsSchema = z.object({
 export const gradePayloadSchema = z
   .object({
     expectedSubmissionVersion: z.number().int().positive().optional(),
+    expectedGradeUpdatedAt: z.iso.datetime().optional(),
     rubricBreakdown: z
       .array(
         z.object({
