@@ -1,5 +1,5 @@
 // DEP-16 host monitor. Use an approved Linux interface and one private read-only sampler.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, readlinkSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { cpu } from "../monitor/resources.mjs";
 import { check } from "./integrity.mjs";
@@ -7,7 +7,15 @@ import { check } from "./integrity.mjs";
 function network() {
   const name = process.env.X07_INTERFACE;
   check(/^[A-Za-z0-9_.-]+$/.test(name ?? ""), "Missing interface");
-  const line = readFileSync("/proc/net/dev", "utf8")
+  // Enter only the database network namespace. Keep host PID and procfs visibility.
+  const pid = process.env.X07_HOST_PID;
+  const namespace = process.env.X07_HOST_NETNS;
+  check(
+    /^[1-9]\d*$/.test(pid ?? "") &&
+      readlinkSync("/proc/" + pid + "/ns/net") === namespace,
+    "Wrong host network namespace",
+  );
+  const line = readFileSync("/proc/" + pid + "/net/dev", "utf8")
     .split("\n")
     .find((line) => line.trimStart().startsWith(name + ":"));
   const fields = line.split(":")[1].trim().split(/\s+/).map(Number);
