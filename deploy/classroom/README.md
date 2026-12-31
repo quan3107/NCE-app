@@ -39,9 +39,16 @@ On both the initial navigation and reload each role showed its own
 profile before `/me` settled. The catalog expects loading until both
 checks finish. Playwright annotates this separately from identity
 failures. After release the rendered email, profile and refresh identity
-agreed. No foreign view was observed. Also recheck direct public home
-reload on the host. One local navigation stayed on loading through the
-ten-second check despite HTTP 200. The signed-in NCE home button worked.
+agreed. No foreign view was observed.
+
+**AUTH-12 remains open.** Direct home navigation as a teacher stalled
+on “Loading homepage content...” for ten seconds despite HTTP 200.
+On a repeat run, direct visits in a new tab, reloads and the NCE
+button each showed the home heading for all three roles. Playwright
+reports the specific loading stall separately after verifying the
+session and content responses. A reported stall fails that acceptance
+case even if the remaining checks complete. Retest on the host.
+
 The Google database test verifies one new family and rotation within it
 for each role. In the isolated CI database environment, with both sets
 of dependencies, Chromium and the compiled API, run from `backend/`
@@ -57,9 +64,10 @@ The browser compares existing and unknown account messages, uses an
 intercepted link and verifies reuse and old password rejection.
 Before reset, the original session rotates to a new unexpired cookie
 matching its active replacement row. After reset both the same cookie
-and its access token fail. The replacement login matches the original
-profile. Discard the
-database after testing. No real provider participates.
+and its access token fail. The browser checks the reset confirmation,
+follows **Back to sign in** and verifies the replacement login against
+the original profile. Discard the database after testing. No real
+provider participates.
 
 With the separate disposable database from the CI database job, run
 `NODE_ENV=test RUN_DATABASE_TESTS=true npm exec --offline -- vitest run tests/modules/auth/auth.recovery.database.test.ts`
@@ -85,6 +93,31 @@ possible recipients before any mutation, including coursework. Stop if a
 dependency, delivery outcome or target is uncertain. Use separate clean
 profiles per actor. Never run the local suite against the rehearsal.
 
+For password and Google checks use the [session](../auth/sessions.md)
+and [Google](../auth/google.md) procedures with these role-specific
+targets. Keep all origin, cookie, linking, cancellation, logout and
+privacy checks. For staff replace the student and assignment checks
+with the corresponding approved synthetic identity and staff checks
+below. Require separate authorization for each privileged account and
+any persistent Google link, including on the synthetic rehearsal
+administrator. Leave missing approvals blocked. Never use production
+accounts.
+
+- Student — Check **Overall Progress** at `/student/dashboard`,
+  `/student/profile` and the original protected assignment as documented.
+- Teacher — Check **Recent Submissions** at `/teacher/dashboard`,
+  `/teacher/profile` and ownership of Practice writing and Practice
+  listening in the course list.
+- Admin — Check **Notification deliveries** at `/admin/dashboard`,
+  `/admin/profile` and read-only access to the approved synthetic
+  roster through `GET /api/v1/users`. Do not change any account.
+
+After sign-in and each refresh compare the original ID, name, email
+and role privately with `GET /api/v1/me`. Check the header name and
+role and the profile fields. Use each role's profile as the protected
+deep link. Repeat the checks after Google sign-in and the later password
+login. After logout reload the protected route and require sign-in.
+
 1. **AUTH-06 and AUTH-11** — Follow the hosted session guide for each
    role. Check a single successful login, matching `GET /api/v1/me`,
    correct dashboard, fresh-tab protected route and a second reload after
@@ -92,7 +125,9 @@ profiles per actor. Never run the local suite against the rehearsal.
    each navigation. Fail on an early profile, anonymous or foreign view.
 2. **AUTH-12** — Before logout visit both other dashboards directly.
    Require return to the caller's dashboard without a private flash.
-   Check the public home page too. With each actor's own authorization
+   Require the public home heading via the NCE button, a direct visit
+   to `/` in a fresh tab and a reload. Record all three separately.
+   With each actor's own authorization
    compare GETs under `/api/v1` for admin `/users`, teacher
    `/me/notification-preferences` and student `/assignments/pending-count`.
    Require 200 for the named role and a bare Forbidden message with 403
@@ -123,7 +158,9 @@ profiles per actor. Never run the local suite against the rehearsal.
    and 401 on refresh with each profile's current cookie. Disable
    automatic retries for these observations. Missing or already expired
    credentials cannot prove revocation. Also check reuse and expiry
-   denial and the replacement password. Keep other test accounts intact.
+   denial. Require the visible reset confirmation, follow **Back to
+   sign in** and verify the replacement password restores the same
+   profile. Keep other test accounts intact.
 
 ## Count hosted session families for AUTH-09
 
