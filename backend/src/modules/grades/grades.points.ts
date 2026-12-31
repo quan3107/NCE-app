@@ -6,7 +6,7 @@
 import type { Assignment, Grade } from '../../prisma/index.js'
 import { createHttpError } from '../../utils/httpError.js'
 import { isIeltsAssignmentType } from '../assignments/ielts.schema.js'
-import type { gradePayloadSchema } from './grades.schema.js'
+import { gradePayloadSchema } from './grades.schema.js'
 
 function pointLimit(config: Assignment['assignmentConfig']): number {
   // Older assignments may use serialized JSON or omit the limit entirely.
@@ -32,7 +32,7 @@ function pointLimit(config: Assignment['assignmentConfig']): number {
 export function validateGradePoints(
   assignment: Pick<Assignment, 'type' | 'assignmentConfig'>,
   payload: ReturnType<typeof gradePayloadSchema.parse>,
-  previous: Pick<Grade, 'rawScore' | 'finalScore'> | null,
+  previous: Pick<Grade, 'rawScore' | 'finalScore' | 'rubricBreakdown'> | null,
 ) {
   // Objective IELTS scores count correct answers and have a separate band scale.
   if (isIeltsAssignmentType(assignment.type)) return
@@ -52,8 +52,12 @@ export function validateGradePoints(
     if (value != null) check(Number(value))
   }
   // Accumulate hundredths so 0.1 + 0.2 stays within a 0.30 limit.
+  const breakdown = gradePayloadSchema.shape.rubricBreakdown.safeParse(
+    payload.rubricBreakdown ?? previous?.rubricBreakdown ?? [],
+  )
+  if (!breakdown.success) throw createHttpError(400, 'Invalid rubric breakdown.')
   let total = 0
-  for (const { points } of payload.rubricBreakdown ?? []) {
+  for (const { points } of breakdown.data ?? []) {
     check(points)
     total += Math.round(points * 100)
   }
