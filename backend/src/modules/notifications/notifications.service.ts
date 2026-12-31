@@ -240,7 +240,8 @@ export async function resendNotification(params: unknown) {
       deadLetteredAt: null,
       failureReason: null,
       lastAttemptAt: null,
-      nextAttemptAt: null,
+      // Eligible immediately. Preserve the requeue time across read receipts.
+      nextAttemptAt: new Date(),
       readAt: null,
       sentAt: null,
       status: NotificationStatus.queued,
