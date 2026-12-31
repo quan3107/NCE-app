@@ -222,6 +222,26 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   expect(retained.status()).toBe(200);
   expect(await retained.json()).toEqual(grade);
   expect(writes).toBe(1);
+
+  // Only the historical read is synthetic. Current writes cannot create
+  // this adjustment. Check the correction preview without changing the grade.
+  await teacher.route(url, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { ...grade, adjustments: [{ reason: 'Bonus', delta: 0.004 }] } })
+    : route.continue());
+  await teacher.goto('/teacher/grade/' + id);
+  const adjustment = teacher.getByLabel('Correct adjustment (Bonus)');
+  await expect(adjustment).toHaveValue('0.004');
+  await score.fill('74');
+  await teacher.getByRole('button', { name: 'Update Grade' }).click();
+  await expect(error).toContainText('Correct the adjustment');
+  expect(writes).toBe(1);
+  await adjustment.fill('-0.01');
+  await expect(teacher.getByText('73.99/75', { exact: true })).toBeVisible();
+  await expect(comment).toHaveValue(feedback);
+  if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
+    await teacher.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'grade-adjustment.png'), fullPage: true });
+  }
+  await teacher.unroute(url);
 }
 
 export async function checkEmptyGrades(learner: Page) {
