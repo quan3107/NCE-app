@@ -44,7 +44,7 @@ async function main() {
     users = read("actors");
   check(
     run &&
-      mode === "session" &&
+      ["session", "compare", "soak"].includes(mode) &&
       users.length === 50 &&
       new Set(users.map((u) => u.id)).size === 50 &&
       new Set(users.map((u) => u.password)).size === 50 &&
@@ -68,11 +68,15 @@ async function main() {
   const writes = [];
   for (const vu of actors) await login(vu);
   await isolation(actors);
-  for (const vu of [actors[0], actors[48]]) {
-    await rotate(vu);
-    identity(vu, (await request(vu, "/me")).profile);
-    await rotate(vu);
-  }
+  if (mode !== "session") {
+    const { paced } = await import("./paced.mjs");
+    await paced({ actors, fixture, writes, mode, run, save });
+  } else
+    for (const vu of [actors[0], actors[48]]) {
+      await rotate(vu);
+      identity(vu, (await request(vu, "/me")).profile);
+      await rotate(vu);
+    }
   await isolation(actors);
   save("receipts", {
     run,
