@@ -11,6 +11,7 @@ function valid(ok) {
 export function warnings(input, now = Math.floor(Date.now() / 1000)) {
   const {
     checkedAt,
+    finishBy,
     storageStart,
     mailStart,
     dailyPeakBytes,
@@ -26,10 +27,11 @@ export function warnings(input, now = Math.floor(Date.now() / 1000)) {
     otherTraffic,
     reserve,
   } = input;
-  valid(Object.keys(input).length === 15 && Array.isArray(dailyPeakBytes));
+  valid(Object.keys(input).length === 16 && Array.isArray(dailyPeakBytes));
   valid(
     [
       checkedAt,
+      finishBy,
       storageStart,
       mailStart,
       extraBytes,
@@ -59,6 +61,14 @@ export function warnings(input, now = Math.floor(Date.now() / 1000)) {
       days <= 30 &&
       days === 1 + Math.floor((now - storageStart) / day) &&
       days === 1 + Math.floor((checkedAt - storageStart) / day),
+  );
+  // A pass applies only through a bounded step in the current provider windows.
+  valid(
+    finishBy > now &&
+      finishBy <= now + 300 &&
+      finishBy <= checkedAt + 900 &&
+      finishBy < mailStart + day &&
+      finishBy < storageStart + days * day,
   );
   const alerts = [];
   function check(label, used, limit) {
