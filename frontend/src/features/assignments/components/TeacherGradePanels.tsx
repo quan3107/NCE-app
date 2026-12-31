@@ -405,10 +405,12 @@ function SubmissionInfoPanel({ submission }: { submission: Submission }) {
 }
 
 export function StatusCard({
+  retry,
   destructive = false,
   message,
   title,
 }: {
+  retry?: { label: string; run: () => void };
   destructive?: boolean;
   message: string;
   title?: string;
@@ -421,6 +423,11 @@ export function StatusCard({
             <p className={destructive ? 'text-destructive font-medium' : 'font-medium'}>{title}</p>
           )}
           <p className="text-sm text-muted-foreground mt-2">{message}</p>
+          {retry && (
+            <Button className="mt-4" variant="outline" onClick={() => retry.run()}>
+              {retry.label}
+            </Button>
+          )}
         </CardContent>
       </Card>
     </div>
