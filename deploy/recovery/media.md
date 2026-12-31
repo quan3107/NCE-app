@@ -40,13 +40,20 @@ inventory from an isolated restore. Stop if any required version is missing.
    uses `[]` and an empty objects directory. The loss drill separately
    requires a published recording and at least one accepted object.
 4. Set absolute private paths, export the independent Restic configuration
-   and set `bucket` to the approved source name. Run from the release root.
+   and set `bucket` to the approved source name. Supply the media repository
+   path, separate key file and independently approved repository ID as
+   `MEDIA_REPOSITORY`, `MEDIA_PASSWORD_FILE` and `MEDIA_REPOSITORY_ID`.
+   Run from the release root in a clean shell without other Restic overrides.
    The comparator checks all staged files, not the completeness of an
    external export. Keep the independent source checks above.
 
 ```bash
 set -euo pipefail
 umask 077
+export RESTIC_REPOSITORY="${MEDIA_REPOSITORY:?}"
+export RESTIC_PASSWORD_FILE="${MEDIA_PASSWORD_FILE:?}"
+[[ ${MEDIA_REPOSITORY_ID:?} =~ ^[a-f0-9]{64}$ ]]
+test "$(restic --no-cache cat config | jq -er .id)" = "$MEDIA_REPOSITORY_ID"
 digest=$(node deploy/recovery/media.mjs "${stage:?}" "${bucket:?}")
 [[ $digest =~ ^[a-f0-9]{64}$ ]]
 media=$(cd "$stage" && restic backup --tag media --json . |
@@ -74,11 +81,19 @@ and its new system identifier `NCE_TARGET_CLUSTER` against the private
 restore record. Set `NCE_SOURCE_CLUSTER` from the original backup ledger.
 Retain those pins through all exports. Use a separate target helper which
 checks the identity in the same read-only transaction as the inventory.
+Reselect the independent media repository using its three variables from
+the media ledger and key store after finishing database recovery. Check
+the full snapshot ID and use a new empty recovery directory.
 
 ```bash
 set -euo pipefail
 umask 077
-restic restore "${media:?}" --target "${recovered:?}" --verify
+export RESTIC_REPOSITORY="${MEDIA_REPOSITORY:?}"
+export RESTIC_PASSWORD_FILE="${MEDIA_PASSWORD_FILE:?}"
+[[ ${MEDIA_REPOSITORY_ID:?} =~ ^[a-f0-9]{64}$ ]]
+test "$(restic --no-cache cat config | jq -er .id)" = "$MEDIA_REPOSITORY_ID"
+[[ ${media:?} =~ ^[a-f0-9]{64}$ ]]
+restic --no-cache restore "$media" --target "${recovered:?}" --verify
 actual=$(node deploy/recovery/media.mjs "$recovered" "${bucket:?}")
 test "$actual" = "${digest:?}"
 restored_media_rows() {
@@ -199,18 +214,43 @@ on the authorized GET, then copy the recovered bytes to the destination
 using the independently verified bucket and original key from the manifest.
 Repeat the GET and compare SHA-256 and bytes against the recovered object.
 
-Run the test **inside the restored container** using `docker --context
-default exec`. The host's loopback cannot reach that server. Use the
-dedicated disposable playback copy only. Never install test files into
-a real database host. Once the restore checks pass, use `docker cp`
-with the pinned full ID to copy a compatible Linux Node 24 executable
-to `/usr/local/bin/node` and a clean, private backend test bundle to
-`/lab`. Prepare it offline with matching architecture and libc, locked
-dependencies, generated Prisma client, source, tests and configuration.
+Run the test in a **separate unprivileged client** sharing only the
+restored target's isolated network. Keep the server free of test code.
+Use the same pinned PostgreSQL 17 image with its entrypoint overridden.
+Confirm the target is still offline and size the private tmpfs mounts for
+the test bundle. Never share a volume or copy the owner file. Save the
+client ID privately for cleanup even on failure.
+
+```bash
+test "$(docker --context default inspect -f '{{.HostConfig.NetworkMode}}' "$NCE_TARGET_CONTAINER")" = none
+image=$(docker --context default inspect -f '{{.Image}}' "${NCE_TARGET_CONTAINER:?}")
+[[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
+client=$(docker --context default run -d --pull never \
+  --network "container:$NCE_TARGET_CONTAINER" --read-only \
+  --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /lab:rw,exec,uid=65534,gid=65534,mode=0700,size=1024m \
+  --tmpfs /media:rw,noexec,uid=65534,gid=65534,mode=0700,size=64m \
+  --tmpfs /tmp:rw,noexec,mode=1777,size=128m \
+  --tmpfs /var/lib/postgresql/data:rw,noexec,size=1m \
+  --entrypoint /bin/sleep "$image" 3600)
+[[ $client =~ ^[0-9a-f]{64}$ ]]
+test "$(docker --context default inspect -f '{{.HostConfig.NetworkMode}} {{len .Mounts}} {{.Config.User}}' "$client")" = "container:$NCE_TARGET_CONTAINER 0 65534:65534"
+docker --context default exec "$client" sh -ec '
+  test "$(id -u)" = 65534
+  test ! -e /run/owner
+  test ! -e /var/run/postgresql/.s.PGSQL.5432
+'
+```
+
+Prepare a clean backend test bundle with matching architecture and libc,
+locked dependencies, generated Prisma client, source, tests and configuration.
 Exclude environment files, caches, keys, logs and other local data.
-Copy the media comparator to `/lab/deploy/recovery/media.mjs` too.
-Keep `restored_media_rows` in the operator shell. Run the comparator
-and Vitest inside this container without changing its network or mounts.
+Include Node 24 at `bin/node` and the comparator at `deploy/recovery/media.mjs`.
+From the verified bundle root copy only these private test inputs with
+`tar -cf - bin/node deploy/recovery/media.mjs node_modules src tests package.json tsconfig.json prisma.config.ts vitest.config.ts | docker --context default exec -i -w /lab "$client" tar --no-same-owner -xf -`.
+Stream the prepared media and login inputs the same way into `/media` in
+the client. Set read-only file permissions after copying. Keep the SQL
+helper in the operator shell. No host mounts, published ports or providers.
 
 1. Before signing anything, change only the basename to a different valid
    key inside a rollback-only transaction. Export those rows, run the
@@ -220,7 +260,8 @@ and Vitest inside this container without changing its network or mounts.
 2. Inside the offline test environment place a read-only copy of
    `assets/`, `objects/` and the target `files.json` in `/media`. Run
    `restored_media_rows` again, compare its output to this JSON, and require the
-   original digest with `node deploy/recovery/media.mjs /media restored-offline`.
+   original digest inside the client from `/lab` with
+   `bin/node deploy/recovery/media.mjs /media restored-offline`.
    Stop before requesting any URL on mismatch. Keep writers excluded.
 3. Supply `/media/course` with the listening course UUID and a private
    `/media/logins.json` containing only `student` and `peer` from the
@@ -229,21 +270,25 @@ and Vitest inside this container without changing its network or mounts.
    their restricted roles on the same isolated PostgreSQL loopback.
    Put the fresh disposable hex passwords for `nce_runtime` and
    `nce_job_runner`, one per line in that order, in a private 0600 file
-   at `/lab/runtime`. Keep tracing disabled. Supply no owner credentials
-   to the test. Discard any private copies after the drill.
+   at `/lab/runtime` owned by client UID 65534. Keep tracing disabled.
+   Supply no owner credentials to the test. Discard private copies after the drill.
 4. From the operator shell run the following. Require an executed
-   passing test, not a skip. Keep
-   diagnostics private and discard this test copy after verification.
+   passing test, not a skip. Keep diagnostics private.
 
 ```bash
-docker --context default exec -w /lab "${NCE_TARGET_CONTAINER:?}" sh -ec '
-  export NODE_ENV=test NCE_PLAYBACK_DRILL=true NCE_WORKERS_PAUSED=true
-  export NCE_ASSET_ROOT=/media/assets
+docker --context default exec -w /lab "$client" sh -ec '
+  export PATH="/lab/bin:$PATH" HOME=/tmp NODE_ENV=test
+  export NCE_PLAYBACK_DRILL=true NCE_WORKERS_PAUSED=true NCE_ASSET_ROOT=/media/assets
   export DATABASE_URL="postgresql://nce_runtime:$(head -1 runtime)@127.0.0.1:5432/nce"
   export JOB_DATABASE_URL="postgresql://nce_job_runner:$(tail -1 runtime)@127.0.0.1:5432/nce"
   exec node_modules/.bin/vitest run tests/modules/files/restoredPlayback.test.ts
 '
 ```
+
+Require HTTP 401 when the signed lesson stream lacks its token. After
+testing, confirm the saved client ID, remove only that disposable client
+with `docker --context default rm -fv "$client"`, discard private staging
+copies and retire the disposable target. Do this on failure too.
 
 ## Local results
 
@@ -256,6 +301,8 @@ After switching to the approved replacement bucket with the original key,
 the local store returned 404 before insertion and matching bytes afterward.
 The API returned matching bytes through the signed
 lesson route and an SDK-signed loopback object URL. The local endpoint
-served only the expected URL. Peer and anonymous checks passed. This
+served only the expected URL. The separate client ran as UID 65534
+without the owner file or database socket. Removing the stream token
+returned 401. Peer and anonymous checks passed. This
 does not verify provider signatures, browser playback, physical backup
 separation or a live bucket migration.
