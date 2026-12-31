@@ -13,7 +13,7 @@ and
 
 ## Backend
 
-- **2026-12-31 [Classroom access](deploy/classroom/README.md).** Verified one Google session family per role locally. Chromium completed intercepted password recovery, including revoked sessions, reuse denial and a replacement login. Hosted Google and inbox checks remain open.
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** Verified one Google session family per role locally. Chromium checked intercepted recovery, refresh rejection, reuse denial and replacement login. All 11 recovery database cases passed, including expired links and revocation of both existing access and refresh token pairs. Hosted Google and inbox checks remain open.
 
 - **2026-12-31 Encrypted capture.** The [PostgreSQL 17 drill](deploy/recovery/capture.md) uses a shared snapshot for the dump, cluster role evidence and row fingerprints. Restic restored the synthetic bundle locally. Hosted custody remains open.
 
