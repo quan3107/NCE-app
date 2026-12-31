@@ -34,6 +34,7 @@ import {
   isValidIeltsBandScore,
   parsePointInput,
   pointError,
+  repairCriteria,
   toGradeCriteria,
   uniqueRubricValues,
 } from './teacherGrade.logic';
@@ -104,8 +105,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   );
   const loadedCriteria = useMemo(() => {
     if (ieltsGradingMode) return ieltsGradeCriteria;
-    if (selectedRubric?.criteria.length) return toGradeCriteria(selectedRubric.criteria);
-    return savedCriteria;
+    const linked = toGradeCriteria(selectedRubric?.criteria ?? []);
+    return savedCriteria.length ? repairCriteria(savedCriteria, linked) : linked;
   }, [ieltsGradeCriteria, ieltsGradingMode, selectedRubric, savedCriteria]);
   // Keep edited inputs bound to the labels the teacher saw. A background
   // rubric retry must not shift entered points onto different criteria.
@@ -115,7 +116,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const rubricDrivenMode = gradeCriteria.length > 0;
   // A retry must not turn an in-progress historical repair into a live rubric rescore.
   const repairingRows = gradeCriteria[0]?.savedRowIndex !== undefined;
-  const rubricChanged = scoresEdited && !repairingRows && JSON.stringify(gradeCriteria) !== JSON.stringify(loadedCriteria);
+  const rubricChanged = scoresEdited && JSON.stringify(gradeCriteria) !== JSON.stringify(loadedCriteria);
 
   function reviewCurrentRubric() {
     // Transfer matching draft values only. New criteria require an explicit score.
@@ -322,8 +323,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         existingGrade.rawScore ?? 0, keepFinal ? existingGrade.finalScore : finalScore,
         assignment.maxScore, [], {},
       );
-      if (retainedError || (savedCriteria.length && !repairingRows)) {
-        setScoreError(retainedError ?? `Correct the saved rubric scores. The maximum is ${assignment.maxScore}.`);
+      if (retainedError) {
+        setScoreError(retainedError);
         return;
       }
     } else if (pointsError) {
