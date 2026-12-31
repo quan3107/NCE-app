@@ -88,10 +88,16 @@ test.each([
   ['Approve', 'submission'],
   ['Finalize', 'grade'],
   ['Finalize', 'submission'],
-])('%s preserves private edits through conflict and a failed %s refresh', async (action, read) => {
+  ['Approve', 'grade', '/detail'],
+  ['Finalize', 'grade', '/detail'],
+  ['Approve', 'submission', '/drafts'],
+  ['Finalize', 'submission', '/drafts'],
+])('%s keeps edits after failed %s refresh with %s delayed', async (action, read, delayed) => {
   const decisions: unknown[] = [];
   const otherWrites: string[] = [];
-  const revised = read === 'grade' ? '2026-12-31T02:00:00.000Z' : grade.updatedAt;
+  let finish!: () => void;
+  const outstanding = new Promise<void>((resolve) => { finish = resolve; });
+  const revised = !delayed && read === 'grade' ? '2026-12-31T02:00:00.000Z' : grade.updatedAt;
   let failed = false;
   vi.mocked(apiClient).mockImplementation(async (path, options) => {
     if (path === writing + '/drafts/draft/' + action.toLowerCase()) {
@@ -100,6 +106,7 @@ test.each([
       return { gradeUpdatedAt: revised } as never;
     }
     if (options?.method && options.method !== 'GET') otherWrites.push(path);
+    if (decisions.length === 1 && delayed && path.endsWith(delayed)) await outstanding;
     if (path === writing) return draft as never;
     if (path === writing + '/drafts') return { drafts: [draft] } as never;
     if (decisions.length && !failed && path.endsWith(read === 'grade' ? '/grade' : '/detail')) {
@@ -120,6 +127,14 @@ test.each([
   fireEvent.click(await screen.findByRole('button', { name: 'Retry ' + read }));
   await waitFor(() => expect(draftField().value).toBe('Unpublished draft'));
   expect(mainField().value).toBe('Separate main comment');
+  try {
+    expect(button('Approve').disabled).toBe(true);
+    expect(button('Finalize').disabled).toBe(true);
+    if (delayed) expect(button('Review current grade').disabled).toBe(true);
+  } finally {
+    finish();
+  }
+  await waitFor(() => expect(button('Review current grade').disabled).toBe(false));
   expect(button('Approve').disabled).toBe(true);
   expect(button('Finalize').disabled).toBe(true);
   fireEvent.click(button('Review current grade'));
