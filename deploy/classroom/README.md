@@ -27,7 +27,10 @@ CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 
 
 Three Chromium password session regressions and seven local OAuth
 cases passed. **AUTH-11 remains a defect.** Open a fresh profile tab
-with refresh and then all profile requests held. Release refresh first.
+with refresh held, then release it. Let navigation finish while holding
+the profile editor's first identity response independently. The test
+uses the Vite profile module's browser stack frame to distinguish two
+callers of the same endpoint and fails if the frame is unavailable.
 On both the initial navigation and reload each role showed its own
 profile before `/me` settled. The catalog expects loading until both
 checks finish. Playwright annotates this separately from identity
