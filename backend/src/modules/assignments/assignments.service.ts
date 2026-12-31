@@ -31,7 +31,7 @@ import { validateWritingRubrics } from './assignments.helpers.js'
 import { assignmentForStudent } from './assignments.student-content.js'
 import { collectionPage, collectionPageQuerySchema } from '../../utils/collectionPage.js'
 import { courseAssignmentAccessWhere } from '../courses/courses.shared.js'
-import { parseAssignmentConfigForType } from './ielts.schema.js'
+import { isIeltsAssignmentType, parseAssignmentConfigForType } from './ielts.schema.js'
 import { buildAssignmentUpdateData } from './assignments.update.js'
 
 function parseOptionalDate(
@@ -200,7 +200,11 @@ export async function createAssignment(
   params: unknown,
   payload: CreateAssignmentPayload,
   actor: CourseManager,
+  invalidMaximum = false,
 ) {
+  if (invalidMaximum && !isIeltsAssignmentType(payload.type)) {
+    throw createHttpError(400, 'Use at most two decimal places for the maximum score.')
+  }
   const { courseId } = courseScopedParamsSchema.parse(params)
   const dueAt = parseOptionalDate(payload.dueAt, 'dueAt')
   const publishedAt = parseOptionalDate(payload.publishedAt, 'publishedAt')
@@ -257,6 +261,7 @@ export async function updateAssignment(
   params: unknown,
   payload: UpdateAssignmentPayload,
   actor: CourseManager,
+  invalidMaximum = false,
 ) {
   const { assignmentId } = assignmentIdParamsSchema.parse(params)
   const { courseId } = courseScopedParamsSchema.parse(params)
@@ -282,6 +287,9 @@ export async function updateAssignment(
       throw createNotFoundError('Assignment', assignmentId)
     }
 
+    if (invalidMaximum && !isIeltsAssignmentType(payload.type ?? existing.type)) {
+      throw createHttpError(400, 'Use at most two decimal places for the maximum score.')
+    }
     const updateData = await buildAssignmentUpdateData(existing, payload, courseId, {
       dueAt,
       publishedAt,
