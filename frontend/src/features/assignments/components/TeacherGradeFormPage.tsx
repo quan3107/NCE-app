@@ -64,7 +64,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   // Freeze the reviewed version with the form; background refetches must not bless old feedback.
   const [reviewedGradeUpdatedAt, setReviewedGradeUpdatedAt] = useState<string>();
   const [reviewedSubmissionVersion, setReviewedSubmissionVersion] = useState<number | null>(null);
-  const { submission, assignment, isLoading, error } = useStaffSubmission(submissionId);
+  const { submission, assignment, isLoading, error, refetch } = useStaffSubmission(submissionId);
   const upsertGradeMutation = useUpsertGradeMutation();
   const approveAiFeedbackMutation = useApproveWritingFeedbackMutation(submissionId);
   const finalizeAiFeedbackMutation = useFinalizeWritingFeedbackMutation(submissionId);
@@ -199,7 +199,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   }
 
   if (error) {
-    return <StatusCard title="Unable to load the submission." message={error.message} destructive />;
+    return <StatusCard title="Unable to load the submission." message={error.message} destructive
+      retry={{ label: 'Retry submission', run: refetch }} />;
   }
 
   if (gradeQueryIsSettling || waitingForRubric) {
@@ -207,7 +208,8 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   }
 
   if (gradesQuery.error) {
-    return <StatusCard title="Unable to load the grade." message={gradesQuery.error.message} destructive />;
+    return <StatusCard title="Unable to load the grade." message={gradesQuery.error.message} destructive
+      retry={{ label: 'Retry grade', run: gradesQuery.refetch }} />;
   }
 
   if (!submission || !assignment) {
@@ -376,7 +378,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         setReviewedGradeKey(`${submissionId}:${assignment.id}:${saved.id}`);
         setReviewedGradeUpdatedAt(saved.updatedAt);
         savedFeedback.current = feedbackForGrade;
-        setFeedback(feedbackForGrade);
+        setFeedback((current) => current === feedback ? feedbackForGrade : current);
         try {
           const decisionPayload = {
             draftId: pendingAiDecision.draftId,
