@@ -1,14 +1,29 @@
 // frontend/e2e/classroom-files.ts checks transfer recovery and actual popup responses.
 import { expect, type Page } from '@playwright/test';
 
-export async function retrySecondUpload(page: Page, pdf: Buffer) {
+export async function retrySecondUpload(page: Page) {
   const input = page.locator('input[type="file"]');
-  const second = { name: 'retry.pdf', mimeType: 'application/pdf', buffer: pdf };
+  const second = { name: 'retry.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nRetry\n') };
   const remove = page.getByRole('button', { name: 'Remove retry.pdf' });
   const failed = page.waitForResponse((response) =>
     response.request().method() === 'PUT' && response.status() === 503,
   );
-  await input.setInputFiles(second);
+  const submit = page.getByRole('button', { name: 'Uploading...', exact: true });
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => { resume = resolve; });
+  const retryURL = /\/pending\/.*\/retry\.pdf\?/;
+  await page.route(retryURL, async (route) => {
+    await pending;
+    await route.continue();
+  }, { times: 1 });
+  const started = page.waitForRequest(retryURL);
+  try {
+    await input.setInputFiles(second);
+    await started;
+    await expect(submit).toBeDisabled();
+  } finally {
+    resume();
+  }
   await failed;
   await expect(page.getByText('Upload failed with status 503.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove e2e-essay.pdf' })).toBeEnabled();
@@ -23,7 +38,7 @@ export async function retrySecondUpload(page: Page, pdf: Buffer) {
   await expect(page.getByText('retry.pdf')).toHaveCount(0);
 }
 
-export async function checkDownload(page: Page, fileId: string, localBytes?: Buffer) {
+export async function checkDownload(page: Page, fileId: string, key: string, localBytes?: Buffer) {
   const signed = page.waitForResponse((response) =>
     response.url().endsWith(`/files/${fileId}/download`),
   );
@@ -38,8 +53,8 @@ export async function checkDownload(page: Page, fileId: string, localBytes?: Buf
       await route.fulfill({ response: result });
     }, { times: 1 });
   }
-  const navigation = localBytes && page.context().waitForEvent('response', (response) =>
-    response.request().isNavigationRequest() && response.url().includes('/classroom-test/uploads/'),
+  const navigation = page.context().waitForEvent('response', (response) =>
+    response.request().isNavigationRequest() && new URL(response.url()).pathname.endsWith('/' + key),
   );
   await page.getByRole('button', { name: 'Download e2e-essay.pdf' }).click();
   const response = await signed;
@@ -47,13 +62,13 @@ export async function checkDownload(page: Page, fileId: string, localBytes?: Buf
   const location = await response.json();
   expect(Date.parse(location.expiresAt)).toBeGreaterThan(Date.now());
   const popup = await opened;
-  if (navigation) {
-    const download = await navigation;
-    expect(download.frame().page() === popup).toBe(true);
-    expect(download.url() === location.url).toBe(true);
+  const download = await navigation;
+  expect(download.frame().page() === popup).toBe(true);
+  expect(download.url() === location.url).toBe(true);
+  expect(download.status()).toBe(200);
+  if (localBytes) {
     expect(new URL(download.url()).hostname).toBe('127.0.0.1');
-    expect(download.status()).toBe(200);
     expect(received).toEqual(localBytes);
+    await popup.close();
   }
-  await popup.close();
 }
