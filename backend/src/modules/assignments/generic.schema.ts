@@ -10,7 +10,7 @@ import { AssignmentType } from "../../prisma/index.js";
 const genericAssignmentConfigSchema = z
   .object({
     version: z.literal(1),
-    maxScore: z.number().finite().positive().max(10_000),
+    maxScore: z.number().finite().positive().max(10_000).multipleOf(0.01),
   })
   .strict();
 
