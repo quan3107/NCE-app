@@ -48,6 +48,9 @@ it.runIf(enabled)(
     const deliver = withServiceRoleJobHandler(handleDeliverQueuedJob)
     const response = Promise.withResolvers<void>()
     send.mockResolvedValue(undefined).mockImplementationOnce(() => response.promise)
+    // Only this test's clock reaches the due time. Other processes sharing
+    // the database must never pick up the synthetic email for real delivery.
+    const start = Date.now() + 24 * 60 * 60 * 1000
     await runDatabaseTestTransaction(async (tx) => {
       await tx.user.create({
         data: {
@@ -66,11 +69,10 @@ it.runIf(enabled)(
           channel: 'email',
           status: 'queued',
           payload: {},
-          nextAttemptAt: new Date(0),
+          nextAttemptAt: new Date(start),
         },
       })
     })
-    const start = Date.now()
     const expiry = start + 15 * 60 * 1000
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(start)
