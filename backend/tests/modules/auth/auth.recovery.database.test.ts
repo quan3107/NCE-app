@@ -80,9 +80,20 @@ databaseDescribe('password recovery transactions', () => {
     )
     const protectedRequest = (accessToken: string) =>
       request(app).get('/api/v1/me').set('Authorization', `Bearer ${accessToken}`)
-    expect((await protectedRequest(first.accessToken)).status).toBe(200)
-    await resetPassword({ token: account.token, password: newPassword })
+    const rotated = []
     for (const session of [first, second]) {
+      expect((await protectedRequest(session.accessToken)).status).toBe(200)
+      const active = await handleSessionRefresh(
+        {},
+        { refreshToken: session.refreshToken },
+      )
+      const me = await protectedRequest(active.accessToken)
+      expect(me.status).toBe(200)
+      expect(me.body.profile.id).toBe(account.id)
+      rotated.push(active)
+    }
+    await resetPassword({ token: account.token, password: newPassword })
+    for (const session of rotated) {
       expect((await protectedRequest(session.accessToken)).status).toBe(401)
       await expect(
         handleSessionRefresh({}, { refreshToken: session.refreshToken }),
