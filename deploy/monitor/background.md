@@ -78,17 +78,22 @@ Supply a private JSON object on stdin to
 `node deploy/monitor/background.mjs backup`. Use UTC epoch seconds for all times.
 
 - `checkedAt` records when the independent host last checked the repository.
-- `captures` lists objects with `startedAt`, `completedAt` and `slot` for the last eight
+- `captures` lists objects with `slot`, `dispatchedAt`, `startedAt` and
+  `completedAt` for the last eight
   due slots (24 hours), plus any newer captures and the verified point.
   Preserve independently confirmed slot evidence after pruning. Count
   only successful scheduled captures that finish within 30 minutes of
   service launch and by minute 31 of their UTC slot. The [timer](../recovery/nce-backup.timer)
   permits one minute of jitter before the [service](../recovery/nce-backup.service)
   starts. Verify dispatch within that minute and successful service exit
-  independently. Snapshot start may follow dispatch. Set `slot` to the scheduled UTC
+  independently. Use the attested service launch as `dispatchedAt`,
+  snapshot start as `startedAt` and successful service finish as
+  `completedAt`. Preparation consumes part of the 30-minute limit.
+  Set `slot` to the scheduled UTC
   boundary only when independent protected records tie that timer
   invocation to that exact repository and snapshot. Host, tag and time
-  alone cannot establish provenance. Use null for manual, unverified or
+  alone cannot establish provenance. Use null for both `slot` and
+  `dispatchedAt` on manual, unverified or
   ambiguous runs. They cannot satisfy cadence. Require authenticated
   completion time from the backup host, separate from poll time. Include the
   actual times for late completions too. Preserve late starts as additional
@@ -114,6 +119,17 @@ Page at the deadline on a missing receipt even if a regular heartbeat
 arrived recently. Never wait for the observer to resume or extend this
 deadline on restart. A 03:29 observation followed by silence must page
 at 03:36. Confirm the watchdog's own schedule and delivery independently.
+
+At that deadline run `node deploy/monitor/background.mjs watchdog` from
+the independent receiver with one private JSON object on stdin. Supply
+`slot` from the expected UTC schedule, `receivedAt` from the trusted
+receiver clock and `report` containing the original backup check input.
+Authenticate and match the target independently before accepting it.
+Use JSON null for silence. Page on any failure including late arrival,
+wrong slot or a nonpassing report. Never wait for a missing input file.
+Check prior slots separately on scheduler restart and alert for any
+skipped invocation. Test silence, timely receipt and late receipt before
+activation.
 
 Alert at five hours of verified data age independently. The six-hour
 objective remains proposed. Preserve the last verified copy, check the
