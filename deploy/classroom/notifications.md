@@ -36,7 +36,8 @@ and rendering. They cannot confirm browser delivery from a real worker.
    draft once, then repeat the reads. Require one visible post for
    the teacher and student and no peer access. Complete the approved
    reminder procedure.
-   Check both links in the student's session on a physical phone.
+   Check both delivered links in the active student's session on a
+   physical phone. In the muted case check only the announcement.
    Compare title, course and deadline in the UI to authorized reads
    and scheduled UTC time. Reconcile the active case below before any
    edit or deletion. Check edits are silent and repeat reconciliation.
@@ -59,8 +60,18 @@ and rendering. They cannot confirm browser delivery from a real worker.
 
 For every actor compare the browser list, authorized notifications
 API, channel and status counts, provider events and actual inbox.
-Open the reminder assignment link in the peer profile and require
-access denial. For each visible student notification confirm the
+For each case obtain approved read-only server counts before cleanup.
+Filter notifications for each synthetic recipient and either the
+fixture announcement ID or `due_soon` with the fixture's
+`payload.assignmentId` and exact `payload.dueAt`. Group by type,
+channel and status. Expect one sent row per intended channel and
+no other rows, including zero muted reminder rows. Repeat after
+further successful polls. Stop if counts are unavailable or any
+delivery is pending, failed or unexplained.
+
+Open the assignment URL from the teacher's fixture in the peer
+profile in both cases and require access denial. This check does
+not require a reminder. For each visible student notification confirm the
 student can read `GET /api/v1/notifications/{notificationId}` and the
 same request as the peer returns 404.
 Require one copy per expected channel and zero unintended deliveries.
