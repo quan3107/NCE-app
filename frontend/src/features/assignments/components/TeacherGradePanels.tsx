@@ -32,14 +32,14 @@ type TeacherGradePanelsProps = {
   onFeedbackChange: (feedback: string) => void;
   onPostGrade: () => void;
   onRawScoreChange: (score: string) => void;
-  onScoreChange: (criterionKey: string, score: number) => void;
+  onScoreChange: (criterionKey: string, score: string) => void;
   rawScore: number;
   rawScoreInput: string;
   reviewPanel?: ReactNode;
   rubricDrivenMode: boolean;
   rubricIds: string[];
   rubricIsLoading: boolean;
-  scores: Record<string, number>;
+  scores: Record<string, string>;
   submission: Submission;
 };
 
@@ -214,8 +214,11 @@ function RubricPanel({
                 min="0"
                 max={criterion.max}
                 step={criterion.step ?? 0.01}
-                value={Number.isFinite(scores[criterion.key]) ? scores[criterion.key] : ''}
-                onChange={(event) => onScoreChange(criterion.key, event.currentTarget.valueAsNumber)}
+                value={scores[criterion.key] ?? ''}
+                onInput={(event) => {
+                  if (event.currentTarget.validity.badInput) onScoreChange(criterion.key, '');
+                }}
+                onChange={(event) => onScoreChange(criterion.key, event.currentTarget.value)}
               />
               {ieltsGradingMode && (
                 <p className="text-xs text-muted-foreground">Use IELTS bands from 0 to 9 in 0.5 increments.</p>
@@ -264,6 +267,11 @@ function FreeformGradePanel({
           max={assignment.maxScore}
           step="0.01"
           value={rawScoreInput}
+          // Native input fires for incomplete numbers even when the
+          // exposed value stays empty and React skips onChange.
+          onInput={(event) => {
+            if (event.currentTarget.validity.badInput) onRawScoreChange('');
+          }}
           onChange={(event) => onRawScoreChange(event.currentTarget.value)}
         />
         <p className="text-xs text-muted-foreground">Max assignment score: {assignment.maxScore}</p>
