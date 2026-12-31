@@ -10,6 +10,10 @@ d=${NCE_TARGET_PRIVATE:?}
 id=${NCE_TARGET_CONTAINER:?}
 [[ $id =~ ^[a-f0-9]{64}$ && $d == /* && -d $d && ! -L $d ]]
 [[ $(stat -c %a "$d") == 700 ]]
+[[ $(realpath -e "$d") == "$d" ]]
+for input in "$d/settings" "$d/postgres_password"; do
+  [[ -f $input && ! -L $input && $(stat -c %a "$input") == 600 ]]
+done
 [[ $NCE_SOURCE_CLUSTER =~ ^[1-9][0-9]{15,19}$ ]]
 [[ $NCE_TARGET_CLUSTER =~ ^[1-9][0-9]{15,19}$ && $NCE_TARGET_CLUSTER != "$NCE_SOURCE_CLUSTER" ]]
 [[ $NCE_MAX_AGE_SECONDS =~ ^[1-9][0-9]{0,8}$ ]]
@@ -42,9 +46,21 @@ docker_local() { docker --context default "$@"; }
 database() { timeout 15m docker --context default exec -i "$id" "$@"; }
 rehearsal_sql() { database psql -XqAt -U postgres -d nce -v ON_ERROR_STOP=1 "$@"; }
 offline() {
-  local state
-  state=$(docker_local inspect -f '{{.State.Running}} {{.HostConfig.NetworkMode}} {{len .HostConfig.PortBindings}}' "$id")
-  [[ $state == 'true none 0' ]]
+  # Only disposable tmpfs data and the private password file are allowed.
+  # In particular no host PostgreSQL socket, Docker socket or extra volume.
+  docker_local inspect "$id" | jq -e --arg password "$d/postgres_password" '
+    length == 1 and (.[0] |
+      .State.Running and
+      (.HostConfig | .NetworkMode == "none" and (.PortBindings | length == 0)
+        and (.Tmpfs | keys == ["/var/lib/postgresql/data"])
+        and .Privileged == false and .PidMode == ""
+        and .IpcMode == "private" and .RestartPolicy.Name == "no"
+        and (.CapAdd | length == 0) and (.Devices | length == 0)
+        and (.VolumesFrom | length == 0)) and
+      (.Mounts | length == 1 and (.[0] | .Type == "bind" and
+        .Source == $password and .Destination == "/run/owner" and
+        .RW == false and .Propagation == "rprivate"))
+    )' > /dev/null
   [[ $(rehearsal_sql -c 'SELECT system_identifier FROM pg_control_system()') == "$NCE_TARGET_CLUSTER" ]]
   [[ $(rehearsal_sql -c "SELECT NOT EXISTS (SELECT FROM pg_stat_activity
       WHERE datname=current_database() AND pid<>pg_backend_pid() AND backend_type='client backend')
