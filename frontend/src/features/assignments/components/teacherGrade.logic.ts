@@ -327,7 +327,10 @@ export const getExistingGradeFormState = (
     existingGrade.rubricBreakdown.map((item) => [item.criteria, item.points]),
   );
   const breakdownByLegacyCriterion = new Map<string, number>();
-  existingGrade.rubricBreakdown.forEach((item) => {
+  // Only IELTS criteria carry a payload name and historical aliases.
+  const legacyRows = gradeCriteria.some((criterion) => criterion.payloadCriterion)
+    ? existingGrade.rubricBreakdown : [];
+  legacyRows.forEach((item) => {
     getLegacyGradeCriterionAliases(item.criteria).forEach((alias) => {
       if (!breakdownByLegacyCriterion.has(alias)) {
         breakdownByLegacyCriterion.set(alias, item.points);
