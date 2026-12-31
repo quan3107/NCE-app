@@ -115,12 +115,21 @@ describe('grades.service.upsertGrade', () => {
     expect(writeAuditLogSafely).not.toHaveBeenCalled()
   })
 
-  it.each([0, 0.29, 75, 999.99, 1000, 9999.99, 10000])(
-    'allows representable points up to the published maximum (%s)',
-    async (score) => {
+  it.each([
+    [0, 75],
+    [0.29, 0.29],
+    [75, 75],
+    [75.12, 75.125],
+    [999.99, 10000],
+    [1000, 10000],
+    [9999.99, 10000],
+    [10000, 10000],
+  ])(
+    'allows representable points up to the published maximum (%s/%s)',
+    async (score, maxScore) => {
       const assignment = {
         ...buildSubmission().assignment,
-        assignmentConfig: { maxScore: 10000 },
+        assignmentConfig: { maxScore },
       }
       prisma.submission.findFirst.mockResolvedValueOnce(
         buildSubmission({ assignment }) as never,
@@ -136,6 +145,7 @@ describe('grades.service.upsertGrade', () => {
 
   it.each([
     [null, 101],
+    [{ maxScore: 75.125 }, 75.13],
     [{ maxScore: 10000 }, 10000.01],
     [JSON.stringify({ maxScore: 5.25 }), 5.26],
     [{ maxScore: 20, rubricId: 'historical' }, 21],
@@ -169,6 +179,36 @@ describe('grades.service.upsertGrade', () => {
       { id: teacherId, role: UserRole.teacher },
     )
     expect(prisma.grade.upsert).toHaveBeenCalledOnce()
+  })
+
+  it('checks retained rubric points but accepts an explicit replacement or clear', async () => {
+    const assignment = {
+      ...buildSubmission().assignment,
+      assignmentConfig: { maxScore: 75 },
+    }
+    const previous = {
+      rubricBreakdown: [
+        { criterion: 'A', points: 40 },
+        { criterion: 'B', points: 40 },
+      ],
+    }
+    const save = (rubricBreakdown?: { criterion: string; points: number }[]) => {
+      prisma.submission.findFirst.mockResolvedValueOnce(
+        buildSubmission({ assignment }) as never,
+      )
+      prisma.grade.findFirst.mockResolvedValueOnce(previous as never)
+      return upsertGrade(
+        { submissionId },
+        { rawScore: 70, finalScore: 70, rubricBreakdown },
+        { id: teacherId, role: UserRole.teacher },
+      )
+    }
+    await expect(save()).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.grade.upsert).not.toHaveBeenCalled()
+    expect(enqueueNotification).not.toHaveBeenCalled()
+    await save([{ criterion: 'A', points: 70 }])
+    await save([])
+    expect(prisma.grade.upsert).toHaveBeenCalledTimes(2)
   })
 
   it('checks retained scores on partial edits and leaves an existing grade untouched', async () => {
