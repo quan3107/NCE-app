@@ -37,6 +37,8 @@ and
 
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
+- **2026-12-31 Isolated database restore.** The [PostgreSQL 17 rehearsal](deploy/recovery/restore.md) passed at snapshot age 730 seconds with data and WAL on tmpfs. Roles, grantors, settings, ACLs, all three probes and all five record groups matched. Stale points, extra mounts, misplaced PGDATA, wrong pins and populated targets failed. Hosted recovery remains open.
+
 - **2026-12-31 retention recovery** The [interrupted cleanup test](backend/tests/jobs/retentionRecovery.database.test.ts) preserved the first committed deletion, completed the remaining session and notification work on retry, and left both recent rows unchanged. Hosted checks remain open.
 
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
@@ -58,6 +60,8 @@ and
 - **2026-12-30 release activation** Ran [Compose release stages](deploy/release/compose.md) on isolated PostgreSQL 17, including an upgrade from 83 to 86 migrations, clean drain, all probes, paused readiness and fresh job completion. Hosted activation remains open.
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
+
+- **2026-12-31 Restored mail.** In the [PostgreSQL 17 rehearsal](deploy/recovery/mail.md), equal source and target IDs failed. Two passes held three emails without retries or sends and preserved sent and in-app controls. The held grade resend test returned 409. Fifteen receipt cases passed. An empty queue allowed two duplicate reminders until both missing keys were restored. Live provider evidence and old-sender fencing remain open.
 
 - **2026-12-31 Crash and reboot rehearsal.** The [expanded Ubuntu run](deploy/README.md#crash-and-reboot-with-committed-coursework) on `c610b108` recovered automatically after an API crash and one approved guest reboot. All eight table hashes, including the listening draft’s instructions, the committed marker and both protected audio files matched at every checkpoint. Two fresh notification jobs completed within 69 seconds of the crash and 47 seconds of the reboot request. Hosted Tunnel and object checks remain open.
 
