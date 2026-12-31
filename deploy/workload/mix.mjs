@@ -43,6 +43,11 @@ async function drain(vu, path) {
       path + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""),
     );
     if (!Array.isArray(page.items)) throw new Error("Invalid collection");
+    if (path === "/submissions/accessible")
+      check(
+        page.items.every((row) => row.studentId === vu.user.id),
+        "Peer submission exposed",
+      );
     items.push(...page.items);
     pages++;
     if (cursor && page.nextCursor === cursor)
@@ -101,10 +106,6 @@ async function dashboard(vu, fixture) {
     ].map((p) => request(vu, p)),
   ]);
   vu.assignments = a.items;
-  check(
-    s.items.every((row) => row.studentId === vu.user.id),
-    "Peer submission exposed",
-  );
   vu.submissions = s.items;
   return {
     assignmentRows: a.items.length,
