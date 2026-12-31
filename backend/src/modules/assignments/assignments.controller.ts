@@ -51,6 +51,7 @@ export async function postAssignment(req: Request, res: Response): Promise<void>
     req.params,
     payload,
     getAuthenticatedActor(req),
+    res.locals.invalidPointTokens,
   )
   res.status(201).json(assignment)
 }
@@ -61,6 +62,7 @@ export async function patchAssignment(req: Request, res: Response): Promise<void
     req.params,
     payload,
     getAuthenticatedActor(req),
+    res.locals.invalidPointTokens,
   )
   res.status(200).json(assignment)
 }
