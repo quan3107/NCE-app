@@ -27,7 +27,10 @@ The last column is a separate endurance run. All latencies are milliseconds.
 December five-minute API p95 was 4.36× October 1 and 4.07× October 21.
 Draft p95 was 4.46× and 3.95× respectively. Throughput stayed close.
 Treat the latency increase as a shortfall against both references.
-The HTTPS proxy, database relay, application revision and host load differ.
+October used a separate Node HTTP agent per user. December used Node
+fetch over HTTPS with a shared connection pool and a separate cookie jar
+for each actor. The TLS proxy, database relay, application revision and
+host load also differ.
 One run cannot attribute the change to application code. Only 18 teacher dashboard
 samples entered the short run, so nearest-rank p95 equals its maximum.
 
@@ -39,7 +42,10 @@ samples entered the short run, so nearest-rank p95 equals its maximum.
   do not mean 50 continuously outstanding requests.
 - We counted requests and activities by start and used nearest-rank percentiles.
   Draft saves are an API subset. We excluded setup, probes, rotations, file
-  operations and CSV. Only expected missing grades count as successful 404s.
+  operations and CSV. October allowed either 200 or 404 for student grade
+  reads. December required the expected status and checked the submission
+  ID and score or the missing-grade response. The zero-error totals use
+  different checks.
 - The five-minute run required zero renewals. The hour used 200 successful
   rotations across 50 identities. The first wave started ten minutes after ramp-up began.
   Renewals were scheduled 2.6 seconds apart and repeated every 13 minutes.
