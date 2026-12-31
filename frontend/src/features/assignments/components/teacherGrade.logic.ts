@@ -288,6 +288,20 @@ export function uniqueRubricValues<T>(
   return (label: string) => matched.get(label);
 }
 
+// Repair saved rows in their original order. A linked rubric may supply
+// limits for matched labels, but its sum must not replace official scores.
+export function repairCriteria(saved: GradeCriterion[], linked: GradeCriterion[]) {
+  if (!linked.length) return saved;
+  const limit = uniqueRubricValues(
+    linked.map(({ label, max }) => ({ label, value: max })),
+    saved,
+  );
+  return saved.map((row) => ({
+    ...row,
+    max: Math.min(row.max, limit(row.label) ?? row.max),
+  }));
+}
+
 export type ExistingGradeFormState = {
   scores: Record<string, number>;
   rawScoreInput: number | null;
