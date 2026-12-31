@@ -16,10 +16,6 @@ vi.mock('@store/authStore', () => ({ useAuthStore: () => ({ currentUser: { id: '
 vi.mock('@lib/router', () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
 vi.mock('@features/assignments/api', () => ({ markSubmissionAsGraded: vi.fn() }));
 vi.mock('@features/rubrics/api', () => ({ useCourseRubricsQuery: () => ({ data: [] }) }));
-vi.mock('@features/assignments/staff-api', () => ({
-  STAFF_SUBMISSIONS_KEY: 'staff:submissions',
-  useStaffSubmission: () => ({ assignment, submission }),
-}));
 
 const submission = { id: 'work', assignmentId: 'essay', version: 1, studentName: 'Learner' };
 const assignment = {
@@ -57,6 +53,7 @@ test.each([
   let decisions = 0;
   const reads: string[] = [];
   vi.mocked(apiClient).mockImplementation(async (path, options) => {
+    if (path.endsWith('/detail')) return { assignment, submission } as never;
     if (path.endsWith('/grade')) {
       if (options?.method === 'PUT') posts++;
       if (!posts) throw new ApiError('No grade', 404);
@@ -84,4 +81,54 @@ test.each([
   await waitFor(() => expect(button('Update Grade').disabled).toBe(false));
   expect(posts).toBe(1);
   expect(decisions).toBe(2);
+});
+
+test.each([
+  ['Approve', 'grade'],
+  ['Approve', 'submission'],
+  ['Finalize', 'grade'],
+  ['Finalize', 'submission'],
+])('%s preserves private edits through conflict and a failed %s refresh', async (action, read) => {
+  const decisions: unknown[] = [];
+  const otherWrites: string[] = [];
+  const revised = read === 'grade' ? '2026-12-31T02:00:00.000Z' : grade.updatedAt;
+  let failed = false;
+  vi.mocked(apiClient).mockImplementation(async (path, options) => {
+    if (path === writing + '/drafts/draft/' + action.toLowerCase()) {
+      decisions.push(options?.body);
+      if (decisions.length === 1) throw new ApiError('Grade changed', 409);
+      return { gradeUpdatedAt: revised } as never;
+    }
+    if (options?.method && options.method !== 'GET') otherWrites.push(path);
+    if (path === writing) return draft as never;
+    if (path === writing + '/drafts') return { drafts: [draft] } as never;
+    if (decisions.length && !failed && path.endsWith(read === 'grade' ? '/grade' : '/detail')) {
+      failed = true;
+      throw new ApiError('Refresh interrupted', 503);
+    }
+    if (path.endsWith('/detail')) return { assignment, submission } as never;
+    if (path.endsWith('/grade')) return { ...grade, updatedAt: decisions.length ? revised : grade.updatedAt } as never;
+    throw Error('Unexpected request ' + path);
+  });
+  openForm();
+  const draftField = () => screen.getByLabelText('Teacher-edited AI feedback') as HTMLTextAreaElement;
+  const mainField = () => screen.getByLabelText('Teacher feedback') as HTMLTextAreaElement;
+  await waitFor(() => expect(button(action).disabled).toBe(false));
+  fireEvent.change(mainField(), { target: { value: 'Separate main comment' } });
+  fireEvent.change(draftField(), { target: { value: 'Unpublished draft' } });
+  fireEvent.click(button(action));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry ' + read }));
+  await waitFor(() => expect(draftField().value).toBe('Unpublished draft'));
+  expect(mainField().value).toBe('Separate main comment');
+  expect(button('Approve').disabled).toBe(true);
+  expect(button('Finalize').disabled).toBe(true);
+  fireEvent.click(button('Review current grade'));
+  await waitFor(() => expect(button(action).disabled).toBe(false));
+  expect(draftField().value).toBe('Unpublished draft');
+  expect(mainField().value).toBe('Separate main comment');
+  expect(decisions).toHaveLength(1);
+  fireEvent.click(button(action));
+  await waitFor(() => expect(decisions).toHaveLength(2));
+  expect(decisions[1]).toEqual({ feedbackMd: 'Unpublished draft', expectedGradeUpdatedAt: revised });
+  expect(otherWrites).toEqual([]);
 });
