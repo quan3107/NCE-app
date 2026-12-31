@@ -21,7 +21,7 @@ type Course = { id: string; title: string };
 type PathLesson = {
   id: string;
   title: string;
-  exercises: Array<{ content: unknown }>;
+  exercises: Array<{ id: string; prompt: string; content: unknown }>;
 };
 
 const apiBaseURL = (
@@ -94,9 +94,8 @@ test("seeded NCE audio plays and remains course-scoped", async ({
     headers: authorization(owner),
   });
   expect(coursesResponse.ok()).toBeTruthy();
-  const course = (
-    (await coursesResponse.json()) as { courses: Course[] }
-  ).courses.find((item) => item.title === courseTitle);
+  const { courses } = (await coursesResponse.json()) as { courses: Course[] };
+  const course = courses.find((item) => item.title === courseTitle);
   expect(course, "The documented NCE course must be seeded.").toBeTruthy();
   const courseId = course?.id ?? "";
   await ensureEnrollment(request, courseId, owner, studentEmail);
@@ -254,6 +253,20 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   // This changes lesson progress. Opt in only on a fresh disposable seed.
   if (process.env.PLAYWRIGHT_CLASSROOM_LESSON !== "true") return;
   const next = pathPayload.lessons[1];
+  const comparison = courses.find((item) => item.title === "IELTS Academic Writing Bootcamp");
+  expect(comparison).toBeDefined();
+  expect(comparison!.id).not.toBe(courseId);
+  const checkOtherCourse = async () => {
+    const other = await request.get(`${apiBaseURL}/courses/${comparison!.id}/nce-path`, {
+      headers: authorization(student),
+    });
+    expect(other.status()).toBe(200);
+    const { lessons } = await other.json();
+    expect(lessons).toMatchObject([{ id: lesson!.id, progress: null }]);
+    expect(lessons[0].exercises).toHaveLength(5);
+    for (const exercise of lessons[0].exercises) expect(exercise.latestAttempt).toBeNull();
+  };
+  await checkOtherCourse();
   expect(pathPayload.lessons[0].id).toBe(lesson!.id);
   expect(next.title).toBe("Is This Your...?");
   const complete = `${apiBaseURL}/courses/${courseId}/nce-lessons/${lesson!.id}/complete`;
@@ -295,6 +308,7 @@ test("seeded NCE audio plays and remains course-scoped", async ({
     id: lesson!.id, progress: { status: "completed", completedAt: expect.any(String) },
   });
   expect(lessons[1]).toMatchObject({ id: next.id, progress: null });
+  await checkOtherCourse();
   expect((await request.get(pathURL, { headers: authorization(unrelatedStudent) })).status()).toBe(403);
   expect((await request.post(complete, { headers: authorization(unrelatedStudent) })).status()).toBe(403);
   await page.goto(`/student/nce?courseId=${courseId}`);
@@ -312,4 +326,35 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   await expect(page).toHaveURL(`/student/nce/courses/${courseId}/lessons/${next.id}`);
   await expect(page.getByRole("heading", { name: next.title, exact: true })).toBeVisible();
   await expect(page.getByText("Lesson completed", { exact: true })).toHaveCount(0);
+
+  // A fresh page must restore both answers in order from this exercise.
+  const gap = next.exercises.find((exercise) => exercise.prompt === "Fill both gaps.");
+  expect(gap).toBeDefined();
+  const firstBlank = page.getByLabel("Blank 1 for Fill both gaps.");
+  const secondBlank = page.getByLabel("Blank 2 for Fill both gaps.");
+  await firstBlank.fill("Is");
+  await secondBlank.fill("coat");
+  const savedDraft = page.waitForResponse((response) =>
+    response.request().method() === "POST" &&
+    response.url() === `${apiBaseURL}/courses/${courseId}/nce-exercises/${gap!.id}/attempts`,
+  );
+  await page.getByRole("button", { name: "Save draft" }).and(page.locator(":enabled")).click();
+  const draft = await savedDraft;
+  expect(draft.ok()).toBe(true);
+  const expected = {
+    courseId, lessonId: next.id, exerciseId: gap!.id, status: "draft",
+    response: { blanks: ["Is", "coat"] },
+  };
+  expect(await draft.json()).toMatchObject(expected);
+  await expect(page.getByText("Draft saved")).toBeVisible();
+  await page.reload();
+  await expect(firstBlank).toHaveValue("Is");
+  await expect(secondBlank).toHaveValue("coat");
+  const after = await request.get(pathURL, { headers: authorization(student) });
+  expect(after.status()).toBe(200);
+  const second = (await after.json()).lessons[1];
+  expect(second.id).toBe(next.id);
+  expect(second.exercises).toContainEqual(expect.objectContaining({
+    id: gap!.id, latestAttempt: expect.objectContaining(expected),
+  }));
 });
