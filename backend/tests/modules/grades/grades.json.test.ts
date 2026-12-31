@@ -5,6 +5,8 @@
 import express from 'express'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
+import { validateGradePoints } from '../../../src/modules/grades/grades.points.js'
+import { gradePayloadSchema } from '../../../src/modules/grades/grades.schema.js'
 import {
   pointJson,
   validPointTokens,
@@ -12,6 +14,28 @@ import {
 } from '../../../src/modules/grades/grades.json.js'
 
 describe('score JSON tokens', () => {
+  it('accepts valid historical string points only in retained rows', () => {
+    const check = (points: string) =>
+      validateGradePoints(
+        { type: 'text', assignmentConfig: { maxScore: 75 } },
+        { feedbackMd: 'Keep this' },
+        {
+          rawScore: null,
+          finalScore: null,
+          rubricBreakdown: [{ criterion: 'A', points }],
+        },
+        false,
+      )
+    expect(() => check('74.25')).not.toThrow()
+    for (const value of ['76', '0.001', '1e-400', ''])
+      expect(() => check(value)).toThrow()
+    expect(
+      gradePayloadSchema.safeParse({
+        rubricBreakdown: [{ criterion: 'A', points: '74.25' }],
+      }).success,
+    ).toBe(false)
+  })
+
   it('accepts exact exponent values and rejects fractional hundredths', () => {
     expect(validPointTokens('{"rawScore":7.5e1,"finalScore":100E-4}')).toBe(true)
     expect(validMaximumToken('{"assignmentConfig":{"maxScore":1e4}}')).toBe(true)
