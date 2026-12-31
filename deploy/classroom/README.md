@@ -85,7 +85,9 @@ profiles per actor. Never run the local suite against the rehearsal.
    Require 200 for the named role and a bare Forbidden message with 403
    for both others. A gate rejection cannot establish application denial.
    Check the two students separately too. Use a graded historical
-   submission in Practice writing. With the owner's authorization
+   submission in Practice writing. Obtain explicit write approval
+   for both owners first. A successful owner read can record daily
+   learning activity. With the owner's authorization
    require 200 for `GET /api/v1/submissions/{submissionId}/grade`.
    As the other enrolled student require 404 without feedback, grade
    or identity. Reverse roles using the peer's submission. Both
