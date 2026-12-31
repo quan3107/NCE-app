@@ -28,7 +28,9 @@ CI=true npm run e2e:oauth -- real-backend-oauth.spec.ts --workers=1 --retries=0 
 Three Chromium password session regressions and seven local OAuth
 cases passed. **AUTH-11 remains a defect.** Open a fresh profile tab
 with refresh held, then release it. Let navigation finish while holding
-the profile editor's first identity response independently. The test
+the profile editor's first identity response independently. Wait
+for the workspace navigation and observe the route for up to three
+seconds. Treat an unresolved route as inconclusive. The test
 uses the Vite profile module's browser stack frame to distinguish two
 callers of the same endpoint and fails if the frame is unavailable.
 On both the initial navigation and reload each role showed its own
@@ -110,7 +112,11 @@ profiles per actor. Never run the local suite against the rehearsal.
    password account. First sign in independently in two clean profiles.
    Require a successful refresh and matching authenticated profile in
    both before reset. Keep each current access token only in memory in
-   its own profile. Use a third profile for the reset. Before normal
+   its own profile. Use a third profile for the reset. Include the
+   [unknown-address control](../auth/reset.md#approved-inbox-check)
+   before the existing-account request. Require identical generic
+   responses and zero provider sends and receipts for the unknown
+   address. Before normal
    access expiry require 401 on `/me` with each previous access token
    and 401 on refresh with each profile's current cookie. Disable
    automatic retries for these observations. Missing or already expired
