@@ -1,11 +1,15 @@
 // DEP-16 negative controls for host verification using synthetic receipts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reconcile } from "./integrity.mjs";
+import { matchWrites, reconcile } from "./integrity.mjs";
 
 const before = {
   run: "one",
   mode: "burst",
+  active: ["s"],
+  teachers: { a: "t", b: "t" },
+  enrolled: { a: ["s"], b: ["s"] },
+  files: [],
   target: "db",
   due: { a: "2026-10-01T00:00:00Z" },
   roster: "fixture",
@@ -23,6 +27,7 @@ const submission = {
 const grade = {
   id: "g",
   graderId: "t",
+  gradedAt: "2026-09-30T12:00:00Z",
   raw: "70.00",
   final: "70.00",
   feedback: "Good",
@@ -75,7 +80,7 @@ const after = {
 };
 
 test("accept a no-op draft and a later revision, submission and grade", () => {
-  assert.equal(reconcile(before, after, result).acknowledged, 5);
+  assert.equal(matchWrites(before, after, result).acknowledged, 5);
 });
 for (const status of ["submitted", "late"]) {
   test("retain an identical draft when " + status + " and later graded", () => {
@@ -97,8 +102,8 @@ for (const status of ["submitted", "late"]) {
         ...result.writes.slice(1),
       ],
     };
-    assert.equal(reconcile(before, state, receipts).grades, 1);
-    assert.throws(() => reconcile(before, after, receipts));
+    assert.equal(matchWrites(before, state, receipts).grades, 1);
+    assert.throws(() => matchWrites(before, after, receipts));
   });
 }
 for (const [name, change] of Object.entries({
@@ -107,17 +112,15 @@ for (const [name, change] of Object.entries({
   "extra work": (s) => s.work.push(s.work[0]),
   "wrong learner": (s) => (s.work[0].studentId = "other"),
   "dropped revision": (s) => (s.work[1].previous = []),
-  "changed historical grade": (s) => (s.history = "different"),
+  "grade timestamp": (s) => (s.grades[0].gradedAt = "2026-10-02T00:00:00Z"),
   "wrong assignment": (s) => (s.work[0].assignmentId = "c"),
   "wrong score": (s) => (s.grades[0].final = "69.00"),
   "missing grade": (s) => (s.grades = []),
-  "attempted mail": (s) => (s.mailAttempts = 1),
-  "database change": (s) => (s.target = "elsewhere"),
 })) {
   test("reject " + name, () => {
     const state = structuredClone(after);
     change(state);
-    assert.throws(() => reconcile(before, state, result));
+    assert.throws(() => matchWrites(before, state, result));
   });
 }
 test("require starter drafts in both paced runs", () => {
@@ -132,6 +135,36 @@ test("require starter drafts in both paced runs", () => {
       /Missing paced/,
     );
 });
+test("check host permissions even if receipts and data agree", () => {
+  for (const change of [
+    { active: [] },
+    { teachers: { a: "other" } },
+    { enrolled: { a: [] } },
+  ])
+    assert.throws(() => matchWrites({ ...before, ...change }, after, result));
+});
+test("reject empty bursts and unexpected changes on read-only runs", () => {
+  const state = { ...after, work: [], grades: [] };
+  const empty = { ...result, acknowledged: 0, writes: [] };
+  assert.throws(
+    () => reconcile(before, state, empty),
+    /Incomplete deadline burst/,
+  );
+  const verify = (change) =>
+    reconcile(
+      { ...before, mode: "session" },
+      { ...state, ...change },
+      { ...empty, mode: "session" },
+    );
+  assert.equal(verify({}).run, "one");
+  for (const change of [
+    { history: "changed" },
+    { mailAttempts: 1 },
+    { target: "elsewhere" },
+    { files: [{}] },
+  ])
+    assert.throws(() => verify(change));
+});
 test("require matching complete evidence and isolation", () => {
   for (const invalid of [
     { run: "other" },
@@ -140,5 +173,11 @@ test("require matching complete evidence and isolation", () => {
     { isolation: false },
     { acknowledged: 4 },
   ])
-    assert.throws(() => reconcile(before, after, { ...result, ...invalid }));
+    assert.throws(() =>
+      reconcile(
+        { ...before, mode: "session" },
+        { ...after, work: [], grades: [] },
+        { ...result, mode: "session", writes: [], acknowledged: 0, ...invalid },
+      ),
+    );
 });
