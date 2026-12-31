@@ -25,8 +25,9 @@ inventory from an isolated restore. Stop if any required version is missing.
    published lesson and exercise audio references against the complete
    protected tree. Copy **all** of `NCE_ASSET_ROOT/.` to `$stage/assets`,
    including hidden files. Reject symlinks and special files. Compare
-   the sorted relative paths and SHA-256 of every file independently
-   against the frozen source, including empty regular files such as
+   the sorted relative paths of all directories (including empty ones)
+   and every file with its SHA-256 independently against the frozen
+   source. Preserve empty regular files such as
    `.keep`. Require nonempty bytes for every referenced recording.
    Keep both inventories private.
 3. For each accepted row validate the approved bucket, UUID, owner and
@@ -61,7 +62,13 @@ lesson file and one accepted object. Require the inventory check to fail
 or its digest to differ. Restore independently using the full snapshot ID
 and digest from the protected ledger.
 
-After verifying the isolated database restore, keep the target exclusive.
+Use the [isolated database restore](restore.md) from the same reviewed
+release. Start a new pinned PostgreSQL 17 container with `--network none`,
+tmpfs data, only the read-only owner password mount and no published ports.
+Restore with `bash deploy/recovery/restore.sh` and require the full
+database comparison to pass before starting any application code.
+The Compose rollback bridge is a separate procedure. Keep this target
+exclusive and isolated even after the database check.
 Independently confirm the full target container ID `NCE_TARGET_CONTAINER`
 and its new system identifier `NCE_TARGET_CLUSTER` against the private
 restore record. Set `NCE_SOURCE_CLUSTER` from the original backup ledger.
@@ -192,6 +199,19 @@ on the authorized GET, then copy the recovered bytes to the destination
 using the independently verified bucket and original key from the manifest.
 Repeat the GET and compare SHA-256 and bytes against the recovered object.
 
+Run the test **inside the restored container** using `docker --context
+default exec`. The host's loopback cannot reach that server. Use the
+dedicated disposable playback copy only. Never install test files into
+a real database host. Once the restore checks pass, use `docker cp`
+with the pinned full ID to copy a compatible Linux Node 24 executable
+to `/usr/local/bin/node` and a clean, private backend test bundle to
+`/lab`. Prepare it offline with matching architecture and libc, locked
+dependencies, generated Prisma client, source, tests and configuration.
+Exclude environment files, caches, keys, logs and other local data.
+Copy the media comparator to `/lab/deploy/recovery/media.mjs` too.
+Keep `restored_media_rows` in the operator shell. Run the comparator
+and Vitest inside this container without changing its network or mounts.
+
 1. Before signing anything, change only the basename to a different valid
    key inside a rollback-only transaction. Export those rows, run the
    comparator on the readback tree and require a different digest. Roll
@@ -207,13 +227,22 @@ Repeat the GET and compare SHA-256 and bytes against the recovered object.
    [synthetic fixture](../database/fixtures.md). Use disposable credentials
    and no external identities. Point the test runtime and job URLs at
    their restricted roles on the same isolated PostgreSQL loopback.
-4. From `backend` with test dependencies and generated client present run
-   the following. Require an executed passing test, not a skip. Keep
+   Put the fresh disposable hex passwords for `nce_runtime` and
+   `nce_job_runner`, one per line in that order, in a private 0600 file
+   at `/lab/runtime`. Keep tracing disabled. Supply no owner credentials
+   to the test. Discard any private copies after the drill.
+4. From the operator shell run the following. Require an executed
+   passing test, not a skip. Keep
    diagnostics private and discard this test copy after verification.
 
 ```bash
-NCE_PLAYBACK_DRILL=true NCE_WORKERS_PAUSED=true NCE_ASSET_ROOT=/media/assets \
-  node_modules/.bin/vitest run tests/modules/files/restoredPlayback.test.ts
+docker --context default exec -w /lab "${NCE_TARGET_CONTAINER:?}" sh -ec '
+  export NODE_ENV=test NCE_PLAYBACK_DRILL=true NCE_WORKERS_PAUSED=true
+  export NCE_ASSET_ROOT=/media/assets
+  export DATABASE_URL="postgresql://nce_runtime:$(head -1 runtime)@127.0.0.1:5432/nce"
+  export JOB_DATABASE_URL="postgresql://nce_job_runner:$(tail -1 runtime)@127.0.0.1:5432/nce"
+  exec node_modules/.bin/vitest run tests/modules/files/restoredPlayback.test.ts
+'
 ```
 
 ## Local results
