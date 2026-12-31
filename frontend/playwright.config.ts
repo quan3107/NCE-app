@@ -79,6 +79,9 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      // The mutation spec changes the very same seeded administrator
+      // observed across reloads. Keep this project serial even in CI.
+      workers: 1,
       use: { ...devices['Desktop Chrome'] },
     },
   ],
