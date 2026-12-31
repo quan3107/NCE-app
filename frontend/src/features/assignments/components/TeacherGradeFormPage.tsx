@@ -60,6 +60,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const draftKey = useRef<string | null>(null);
   const [appliedGradeStateKey, setAppliedGradeStateKey] = useState<string | null>(null);
   // Freeze the reviewed version with the form; background refetches must not bless old feedback.
+  const [reviewedGradeUpdatedAt, setReviewedGradeUpdatedAt] = useState<string>();
   const [reviewedSubmissionVersion, setReviewedSubmissionVersion] = useState<number | null>(null);
   const { submission, assignment, isLoading, error } = useStaffSubmission(submissionId);
   const upsertGradeMutation = useUpsertGradeMutation();
@@ -162,6 +163,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
       setAdjustmentDraft(null);
       setFeedback(nextFormState.feedback);
       setReviewedSubmissionVersion(submission.version);
+      setReviewedGradeUpdatedAt(existingGrade?.updatedAt);
     }
     setScoreDraft(null);
     setScoreError(null);
@@ -337,6 +339,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         submissionId,
         payload: {
           expectedSubmissionVersion: reviewedSubmissionVersion,
+          expectedGradeUpdatedAt: reviewedGradeUpdatedAt,
           ...(!keepScores && { rubricBreakdown, rawScore }),
           ...(!feedbackOnly && { finalScore }),
           band: ieltsGradingMode && !feedbackOnly ? finalScore : undefined,
