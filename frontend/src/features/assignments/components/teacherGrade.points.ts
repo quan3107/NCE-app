@@ -104,17 +104,3 @@ export function pointError(
   }
   return null;
 }
-
-// The server validates retained rows even on a feedback-only edit.
-// Expose invalid unlinked rows for correction, preserving order and labels.
-export function invalidSavedCriteria(grade: Grade | null, maximum: number): GradeCriterion[] {
-  const rows = grade?.rubricBreakdown ?? [];
-  const total = rows.reduce((sum, row) => addPoints(sum, row.points), 0);
-  if (precise(total) && total <= maximum && rows.every((row) => row.points >= 0)) return [];
-  return rows.map((row, index) => ({
-    key: 'saved-' + index,
-    label: row.criteria,
-    max: maximum,
-    savedRowIndex: index,
-  }));
-}
