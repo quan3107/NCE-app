@@ -34,8 +34,11 @@ NODE_ENV=test CI=true PLAYWRIGHT_STORAGE_FIXTURE=true \
 
 The [loopback fixture](../../backend/tests/fixtures/classroom-storage.mjs)
 replaces the storage endpoint only. Chromium exercised upload, promotion,
-PostgreSQL readback, popup recovery, identical owner bytes, authorized
-teacher download issuance and both denials for an enrolled classmate.
+PostgreSQL readback, a failed second PUT and successful retry after removal.
+The first file remained ready throughout. After removing the retry, only
+the first file persisted in the submission. Both owner popups and the
+teacher popup fetched identical bytes from their issued locations.
+Both routes rejected an enrolled classmate.
 Its in-memory HTTP service does not authenticate signatures or simulate
 expiry. Dispose of the entire test database and evidence after the run.
 
