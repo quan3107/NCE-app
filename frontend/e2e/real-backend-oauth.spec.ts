@@ -63,6 +63,18 @@ async function finishProviderLogin(page: Page, role: string, landing: string) {
   await expect(page).toHaveURL(new RegExp(`${landing}$`));
 }
 
+async function checkDashboard(page: Page, role: 'Student' | 'Teacher' | 'Admin') {
+  const marker = { Student: 'Overall Progress', Teacher: 'Recent Submissions', Admin: 'Notification deliveries' };
+  await expect(page.getByRole('heading', {
+    name: role === 'Admin' ? 'Admin Dashboard' : 'Dashboard', exact: true,
+  })).toBeVisible();
+  await expect(page.getByText(marker[role], { exact: true }).first()).toBeVisible();
+  if (role === 'Admin') {
+    await expect(page.getByRole('button', { name: 'Refresh', exact: true }).first()).toBeEnabled();
+    await expect(page.getByText('Unable to load dashboard data.')).toHaveCount(0);
+  }
+}
+
 for (const account of [
   { role: 'Student', landing: '/student/dashboard', email: 'amelia.chan@ielts.local' },
   { role: 'Teacher', landing: '/teacher/dashboard', email: 'sarah.tutor@ielts.local' },
@@ -101,6 +113,7 @@ for (const account of [
         email: account.email,
         role: account.role.toLowerCase(),
       });
+      await checkDashboard(page, account.role);
       const rotation = page.waitForResponse(`${apiBaseURL}/auth/refresh`);
       await page.reload();
       const refreshed = await rotation;
@@ -111,6 +124,7 @@ for (const account of [
         email: identity.email,
       });
       await expect(page).toHaveURL(new RegExp(`${account.landing}$`));
+      await checkDashboard(page, account.role);
       expect(remoteProviderRequests).toEqual([]);
       expect(callbackUrl).toContain('state=');
       await expectTemporaryCookiesCleared(context);
