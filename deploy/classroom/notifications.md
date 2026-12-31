@@ -23,15 +23,19 @@ and rendering. They cannot confirm browser delivery from a real worker.
 
 ## Hosted evidence pending
 
-1. Require separate approval for writes and real delivery. Run the
+1. Require separate approval for writes and real delivery. Follow the
    [approved delivery procedure](../auth/classroom.md#approved-rehearsal)
-   first. Use Practice listening, where the peer is outside the course.
+   with the draft checkpoint below before each publication.
+   Use Practice listening, where the peer is outside the course.
    Keep all restrictions, schedules and outbound checks intact. Recheck
    recipient eligibility, pending queues and budget before each case.
-2. In separate desktop profiles compare a teacher's draft and published
-   post with student and peer reads at
-   `GET /api/v1/courses/{courseId}/announcements`. Require a private
-   draft, one publication to the eligible student and no peer access.
+2. At the publication step save one teacher draft. Before publishing,
+   check separate teacher, student and peer profiles against
+   `GET /api/v1/courses/{courseId}/announcements`. Only the teacher
+   should see the draft. Require zero deliveries. Publish this same
+   draft once, then repeat the reads. Require one visible post for
+   the teacher and student and no peer access. Complete the approved
+   reminder procedure.
    Check both links in the student's session on a physical phone.
    Compare title, course and deadline in the UI to authorized reads
    and scheduled UTC time. Reconcile the active case below before any
@@ -42,7 +46,8 @@ and rendering. They cannot confirm browser delivery from a real worker.
    possible retries and incidental course notices before any writes.
    Do not change enrollment. Mute course reminders as the student,
    reload and check `GET /api/v1/courses/{courseId}/reminders`. Publish
-   a fresh announcement and schedule a distinct assignment as above.
+   a fresh announcement after the same draft checkpoint and schedule
+   a distinct assignment as above.
    The announcement must arrive once per channel. Across the reminder
    window check multiple healthy polls, zero reminder deliveries and
    no pending reminder for this learner. Verify the peer still has no
@@ -54,6 +59,10 @@ and rendering. They cannot confirm browser delivery from a real worker.
 
 For every actor compare the browser list, authorized notifications
 API, channel and status counts, provider events and actual inbox.
+Open the reminder assignment link in the peer profile and require
+access denial. For each visible student notification confirm the
+student can read `GET /api/v1/notifications/{notificationId}` and the
+same request as the peer returns 404.
 Require one copy per expected channel and zero unintended deliveries.
 Stop on any mismatch, failed schedule or uncertain send. Never retry
 an unknown outcome. Reconcile before proceeding.
