@@ -4,13 +4,33 @@ import { pathToFileURL } from "node:url";
 
 export function alerts(mode, data, now = Date.now()) {
   if (mode === "jobs") {
-    const flags = ["schedule", "failed", "stalled", "notification", "ai"];
+    const kinds = [
+      "failed",
+      "stalled",
+      "notification-failed",
+      "notification-stalled",
+      "ai-failed",
+      "ai-stalled",
+    ];
+    const { schedule, faults } = data;
     if (
-      Object.keys(data).length !== flags.length ||
-      flags.some((k) => typeof data[k] !== "boolean")
+      Object.keys(data).length !== 2 ||
+      typeof schedule !== "boolean" ||
+      !faults ||
+      typeof faults !== "object" ||
+      Array.isArray(faults) ||
+      Object.entries(faults).some(
+        ([kind, key]) =>
+          !kinds.includes(kind) ||
+          typeof key !== "string" ||
+          !/^[a-f0-9]{64}$/.test(key),
+      )
     )
       return ["evidence"];
-    return flags.filter((k) => data[k]);
+    return [
+      ...(schedule ? ["schedule"] : []),
+      ...kinds.filter((kind) => Object.hasOwn(faults, kind)),
+    ];
   }
   if (mode !== "backup") return ["configuration"];
   // Integer UTC seconds, independently observed on the recovery host.
@@ -22,32 +42,39 @@ export function alerts(mode, data, now = Date.now()) {
     ![checkedAt, verifiedPointAt].every(
       (n) => Number.isSafeInteger(n) && n > 0 && n <= seconds,
     ) ||
-    seconds - checkedAt > 600 ||
+    seconds - checkedAt > 300 ||
     captures.some(
       (entry) =>
         !entry ||
-        Object.keys(entry).length !== 2 ||
+        Object.keys(entry).length !== 3 ||
+        (entry.slot !== null &&
+          (!Number.isSafeInteger(entry.slot) ||
+            entry.slot <= 0 ||
+            entry.slot % 10800 !== 0 ||
+            entry.slot > entry.startedAt)) ||
         !Number.isSafeInteger(entry.startedAt) ||
-        !Number.isSafeInteger(entry.confirmedAt) ||
+        !Number.isSafeInteger(entry.completedAt) ||
         entry.startedAt <= 0 ||
-        entry.startedAt > entry.confirmedAt ||
-        entry.confirmedAt > checkedAt,
+        entry.startedAt > entry.completedAt ||
+        entry.completedAt > checkedAt,
     ) ||
     verifiedPointAt > checkedAt ||
     !captures.some((entry) => entry.startedAt === verifiedPointAt)
   )
     return ["evidence"];
-  const due = Math.floor((seconds - 1800) / 10800) * 10800;
+  // Check slots whose deadline has passed at observation time. Allow one polling interval.
+  const due = Math.floor((checkedAt - 1800) / 10800) * 10800;
   const result = [];
   // A later success cannot satisfy an earlier slot, even after pruning.
   for (let i = 0; i < 8; i++) {
     const slot = due - i * 10800;
     if (
       !captures.some(
-        ({ startedAt, confirmedAt }) =>
+        ({ slot: scheduled, startedAt, completedAt }) =>
+          scheduled === slot &&
           startedAt >= slot &&
           startedAt < slot + 1800 &&
-          confirmedAt <= slot + 1800,
+          completedAt <= slot + 1800,
       )
     ) {
       result.push("missed-capture");
