@@ -1,0 +1,56 @@
+<!-- deploy/classroom/files.md records local coverage and keeps hosted acceptance separate. -->
+# Reconcile a file submission
+
+For STU-05 and STU-06, use the [acceptance catalog](../../docs/e2e-user-stories.md)
+and the [private transfer procedure](../storage/transfers.md).
+
+## Local result
+
+With the [disposable CI setup](../../.github/workflows/ci.yml) and no R2
+settings, the [real browser case](../../frontend/e2e/real-backend-generic-assignments.spec.ts)
+checks an empty selection, a 503 on signing, recovery after removal,
+server rejection of an uncompleted file ID and an empty submissions
+read. Use the browser job's synthetic seed, API command, password and
+rate allowance on loopback only. Set `PLAYWRIGHT_EVIDENCE_DIR` to an
+empty private temporary directory. Remove artifacts after inspection.
+
+```bash
+(cd frontend && CI=true npm run e2e -- real-backend-generic-assignments.spec.ts --workers=1 --retries=0 --reporter=list)
+(cd frontend && npm run test:components -- tests/fileUploader*.component.test.tsx tests/genericAssignmentWorkflows.component.test.tsx)
+(cd backend && NODE_ENV=test npm exec --offline -- vitest run tests/modules/files tests/modules/submissions/submissions.generic-files.test.ts)
+```
+
+The uploader checks use simulated requests. The backend uses synthetic
+file records and in-memory storage for promotion, canonical metadata,
+retries and denial of both peer reads. The separate restore-only case
+needs its own fixture. The real bucket success branch did not run.
+
+## Hosted acceptance pending
+
+Require explicit approval for the gated release, [synthetic class](../database/fixtures.md),
+mail recipients, budget and private bucket writes. Keep the peer in
+Practice writing and outside Practice listening. Use the application
+with a new file assignment in writing. Never run demo fixtures on this host.
+
+1. Follow the transfer procedure. Also exercise the configured count,
+   per-file and combined size limits, wrong MIME and extension, removal,
+   retry and a failed second transfer. Require specific errors and no
+   new completed record for rejected files. A good first file must remain
+   available. Confirm busy and empty states cannot submit work.
+2. Submit one known synthetic file. Compare the submitted reference after
+   reload with fresh student and course teacher reads from
+   `GET /api/v1/assignments/{assignmentId}/submissions`. Require one
+   matching active submission, correct owner, status, timestamp and
+   version. Privately compare the canonical file ID, basename, size,
+   MIME and checksum to the completed record. The peer's list must omit
+   this submission. The peer cannot submit another learner's reference.
+3. Check both read endpoints, blocked popups, sanitized names and URL
+   expiry as in the transfer procedure. Compare owner and authorized
+   teacher downloads with the original bytes. Repeat selection, upload
+   and retrieval on a physical phone with a separate fresh assignment.
+   Confirm touch controls, progress, retry and downloaded bytes.
+
+Record release, UTC, role, device, counts, HTTP statuses and comparison
+outcomes. Stop on exposure or mismatched state. Log sanitized steps,
+expected and actual results and retest outcome for defects. Exclude
+files, identifiers, URLs, signatures, personal details and traces.
