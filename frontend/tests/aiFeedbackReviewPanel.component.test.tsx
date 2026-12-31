@@ -96,6 +96,7 @@ const completedDraft = {
 
 beforeEach(() => {
   hasGrade = true;
+  save.mockReset();
   draftState.current = completedDraft;
   [regenerate, approve, finalize, reject, request].forEach((mock) => {
     mock.mockReset();
@@ -214,6 +215,70 @@ test('completed instant-provisional drafts can be finalized with teacher edits',
   });
   assert.deepEqual(onFeedbackChange.mock.calls.at(-1)?.[0], 'Teacher final replacement.');
   assert.deepEqual(onGradeSaved.mock.calls[0], ['2026-01-02T00:00:00.000Z', 'Teacher final replacement.']);
+});
+
+const teacherFeedback = () => screen.getByLabelText('Teacher feedback') as HTMLTextAreaElement;
+const draftEditor = () => screen.getByLabelText('Teacher-edited AI feedback') as HTMLTextAreaElement;
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const edit = (field: HTMLTextAreaElement, value: string) => fireEvent.change(field, { target: { value } });
+
+test.each(['Approve', 'Finalize'])('%s posts Teacher feedback and retries only the failed decision', async (action) => {
+  hasGrade = false;
+  const decision = action === 'Approve' ? approve : finalize;
+  const retry = action === 'Approve' ? 'Retry approval' : 'Retry finalization';
+  draftState.current = { ...completedDraft, visibilityMode: 'instant_student_visible' };
+  save.mockImplementationOnce(async () => {
+    hasGrade = true;
+    return grade;
+  });
+  decision.mockRejectedValueOnce(new Error('Temporary failure'));
+  render(<TeacherGradeFormPage submissionId={submission.id} />);
+  edit(draftEditor(), 'Draft A');
+  fireEvent.click(button(action + ' after posting grade'));
+  assert.equal(teacherFeedback().value, 'Draft A');
+  edit(teacherFeedback(), ' Teacher B ');
+  edit(draftEditor(), 'Draft C');
+  assert.equal(teacherFeedback().value, ' Teacher B ');
+  fireEvent.click(button('Post Grade'));
+  await waitFor(() => assert.equal(decision.mock.calls.length, 1));
+  assert.equal(save.mock.calls[0][0].payload.feedbackMd, 'Teacher B');
+  assert.deepEqual(decision.mock.calls[0][0], {
+    draftId: 'draft-1', payload: { feedbackMd: 'Teacher B', expectedGradeUpdatedAt: grade.updatedAt },
+  });
+  assert.equal(button('Update Grade').disabled, true);
+  edit(teacherFeedback(), ' ');
+  assert.equal(button(retry).disabled, true);
+  edit(teacherFeedback(), 'Teacher D');
+  edit(draftEditor(), 'Draft E');
+  fireEvent.click(button(retry));
+  await waitFor(() => assert.equal(decision.mock.calls.length, 2));
+  assert.deepEqual(decision.mock.calls[1][0], {
+    draftId: 'draft-1', payload: { feedbackMd: 'Teacher D', expectedGradeUpdatedAt: grade.updatedAt },
+  });
+  await waitFor(() => assert.equal(button('Update Grade').disabled, false));
+  assert.equal(teacherFeedback().value, 'Teacher D');
+  assert.equal(save.mock.calls.length, 1);
+});
+
+test('queuing respects existing Teacher feedback and only explicit copying replaces it', async () => {
+  hasGrade = false;
+  save.mockResolvedValueOnce(grade);
+  render(<TeacherGradeFormPage submissionId={submission.id} />);
+  edit(teacherFeedback(), 'My feedback');
+  edit(draftEditor(), 'Alternative');
+  fireEvent.click(button('Approve after posting grade'));
+  assert.equal(teacherFeedback().value, 'My feedback');
+  edit(teacherFeedback(), '  ');
+  fireEvent.click(button('Post Grade'));
+  assert.equal(save.mock.calls.length, 0);
+  assert.equal(approve.mock.calls.length, 0);
+  fireEvent.click(button('Use in feedback field'));
+  assert.equal(teacherFeedback().value, 'Alternative');
+  edit(draftEditor(), '');
+  fireEvent.click(button('Post Grade'));
+  await waitFor(() => assert.equal(approve.mock.calls.length, 1));
+  assert.equal(save.mock.calls[0][0].payload.feedbackMd, 'Alternative');
+  assert.equal(approve.mock.calls[0][0].payload.feedbackMd, 'Alternative');
 });
 
 test('a failed queued approval preserves feedback typed while the grade saves', async () => {
