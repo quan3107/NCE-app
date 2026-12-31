@@ -13,9 +13,11 @@ const state = vi.hoisted(() => ({
     id: string;
     submissionId: string;
     rawScore: number | null;
+    scoreDisplay?: { kind: 'unavailable'; label: string };
     rubricBreakdown?: { criteria: string; points: number }[];
     finalScore: number;
     adjustments: number;
+    adjustmentRows?: { reason: string; delta: number }[];
     feedback: string;
   },
   save: vi.fn(),
@@ -187,6 +189,26 @@ test.each([false, true])('corrects stale rubric totals without a loaded rubric (
   });
 });
 
+test('previews the stored unavailable grade until a rubric score changes', async () => {
+  state.assignment.assignmentConfig = { rubricId: 'r' };
+  state.assignment.maxScore = 20;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: null, finalScore: 0, adjustments: 0,
+    scoreDisplay: { kind: 'unavailable', label: 'Score unavailable' }, feedback: 'Original',
+    rubricBreakdown: [{ criteria: 'Evidence', points: 8 }, { criteria: 'Organization', points: 7 }],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect(screen.getAllByText('—')).toHaveLength(2);
+  expect(screen.getByText('N/A')).toBeTruthy();
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toEqual({
+    expectedSubmissionVersion: 1, feedbackMd: 'Original',
+  });
+  enter('Evidence', '9');
+  expect(screen.getByText('16/20')).toBeTruthy();
+});
+
 test('does not copy conventional scores across similarly named tasks', () => {
   state.assignment.assignmentConfig = { rubricId: 'tasks' };
   state.existingGrade = {
@@ -254,6 +276,33 @@ test('blocks invalid scores and keeps feedback through correction', async () => 
   });
 });
 
+test('hydrates both tasks from legacy writing Task Response', () => {
+  state.assignment.type = 'writing';
+  state.assignment.maxScore = 9;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 7, finalScore: 7, adjustments: 0,
+    feedback: 'Original',
+    rubricBreakdown: ['Task Response', 'Coherence and Cohesion', 'Lexical Resource', 'Grammatical Range and Accuracy']
+      .map((criteria) => ({ criteria, points: 7 })),
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  for (const label of ['Task 1 - Task Achievement', 'Task 2 - Task Response']) {
+    expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe('7');
+  }
+  expect(screen.getByText('Band 7')).toBeTruthy();
+});
+
+test('does not copy a saved Task 2 band into a missing Task 1 row', () => {
+  state.assignment.type = 'writing';
+  state.assignment.maxScore = 9;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 7, finalScore: 7, adjustments: 0,
+    feedback: 'Original', rubricBreakdown: [{ criteria: 'Task 2 - Task Response', points: 7 }],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText('Task 1 - Task Achievement') as HTMLInputElement).value).toBe('');
+});
+
 test.each(['speaking', 'writing'])('preserves historical %s bands on feedback edits', async (type) => {
   state.assignment.type = type;
   state.assignment.maxScore = 9;
@@ -272,20 +321,54 @@ test.each(['speaking', 'writing'])('preserves historical %s bands on feedback ed
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Updated' } });
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
-  expect(state.save.mock.calls[0][0].payload).toMatchObject({ band: 7.5, feedbackMd: 'Updated' });
+  expect(state.save.mock.calls[0][0].payload).toEqual({ expectedSubmissionVersion: 1, feedbackMd: 'Updated' });
 });
 
-test('does not round a historical adjustment down to the maximum', () => {
+test('allows feedback on incomplete speaking grades and requires all criteria to rescore', async () => {
+  state.assignment.type = 'speaking';
+  state.assignment.maxScore = 9;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 7.5, finalScore: 7.5, adjustments: 0,
+    feedback: 'Original', rubricBreakdown: [{ criteria: 'Lexical Resource', points: 6 }],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect(screen.getByText('Band 7.5')).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Updated' } });
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toEqual({ expectedSubmissionVersion: 1, feedbackMd: 'Updated' });
+  enter('Lexical Resource', '7');
+  post();
+  expect(screen.getByRole('alert').textContent).toContain('IELTS');
+  expect(state.save).toHaveBeenCalledOnce();
+});
+
+test('requires explicit correction of a historical adjustment and keeps the other reasons', async () => {
   state.assignment.maxScore = 75;
   state.existingGrade = {
     id: 'grade', submissionId: 's', rawScore: 60, finalScore: 60,
     adjustments: 0.004, feedback: 'Original',
+    adjustmentRows: [{ reason: 'Bonus', delta: 0.004 }, { reason: 'Other', delta: 0 }],
   };
   render(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
+  expect(screen.queryByLabelText('Correct adjustment (Other)')).toBeNull();
   enter('Raw Score', '75');
   post();
   expect(screen.getByRole('alert').textContent).toMatch(/two decimal places/);
   expect(state.save).not.toHaveBeenCalled();
+  for (const value of ['', '0.001', '0.01', '1e-400']) {
+    enter('Correct adjustment (Bonus)', value);
+    post();
+    expect(state.save).not.toHaveBeenCalled();
+  }
+  enter('Correct adjustment (Bonus)', '-0.01');
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({
+    rawScore: 75, finalScore: 74.99, feedbackMd: 'Keep this',
+    adjustments: [{ reason: 'Bonus', delta: -0.01 }, { reason: 'Other', delta: 0 }],
+  });
 });
 
 test.each([-5, 5])('blocks out-of-range adjusted scores (%s)', (adjustments) => {
