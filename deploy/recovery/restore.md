@@ -32,7 +32,10 @@ container. Record the full container ID as `NCE_TARGET_CONTAINER` and
 obtain its system identifier privately from
 `SELECT system_identifier FROM pg_control_system()`. Independently
 confirm the target and set `NCE_TARGET_CLUSTER` to the approved value.
-Exclude other operators and writers throughout. No API, application workers
+Exclude other operators and writers throughout. The isolation checks reject
+other client sessions and prepared transactions in **any** database because
+roles and memberships are shared across the cluster. The checks sample
+activity and cannot replace exclusive control. No API, application workers
 or outbound mail may run. Keep `NCE_WORKERS_PAUSED=true` for any subsequent
 private API checks and maintain network isolation.
 
@@ -75,5 +78,8 @@ The stricter mount check rejected a fresh target with an extra read-only
 bind before creating roles. A new tmpfs-only data target with just the
 approved password bind passed at 605 seconds of snapshot age. Pointing
 PGDATA elsewhere failed before role creation. The final data and WAL
-checks passed on a fresh restore at 730 seconds of snapshot age. No application
+checks passed on a fresh restore at 730 seconds of snapshot age. Both an
+active client and a prepared transaction in `postgres` blocked the drill
+before role creation. A separate clean target passed the cluster-wide
+checks at a snapshot age of 939 seconds. No application
 or sender ran during the restore. Hosted recovery remains open.
