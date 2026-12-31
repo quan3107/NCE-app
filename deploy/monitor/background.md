@@ -33,7 +33,10 @@ timeout 20s node deploy/monitor/background.mjs jobs <<< "$sample"
   of five minutes and active leases at expiry or 15 minutes. Inspect
   individual errors privately. Check locks and available workers. A
   completed poll can hide delivery failures and stranded AI rows.
-- Check notification and AI state independently. Reconcile uncertain
+- Check notification and AI state independently. AI finalization can
+  mark a row failed while scheduling another attempt. Alert immediately
+  for an exhausted failure and after five minutes overdue for a retry.
+  Reconcile uncertain
   delivery with [provider evidence](../recovery/mail.md). Preserve failed
   rows for review. Never retry, clear queues or send automatically in
   response to these alerts. Short-lived failures between samples may need
@@ -54,9 +57,19 @@ Supply a private JSON object on stdin to
 `node deploy/monitor/background.mjs backup` with only UTC epoch seconds
 
 - `checkedAt` records when the independent host last checked the repository.
-- `capturedAt` records snapshot start for the newest confirmed database point.
+- `captures` lists objects with `startedAt` and `confirmedAt` for the last eight
+  due slots (24 hours), plus any newer captures and the verified point.
+  Preserve independently confirmed slot evidence after pruning. Count
+  only captures started in the first 30 minutes of their UTC slot
+  and independently confirmed complete by the deadline. Include the
+  actual times for late completions too. Preserve late starts as additional
+  evidence only. A missed slot stays visible despite later successes.
+  Treat incomplete history at startup as unverified. Keep incidents
+  open until investigated, even after the rolling window moves on.
 - `verifiedPointAt` records snapshot start for the newest independently
-  restored complete point with matched media. Never use the restore time.
+  restored complete point with matched media, still available in
+  independent storage. Require its start time in `captures`. Never use
+  the restore time.
 
 Reject stale observations over ten minutes. Alert at 30 minutes past
 a missing UTC slot and at five hours of verified data age. The six-hour
