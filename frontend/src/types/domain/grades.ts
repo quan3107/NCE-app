@@ -24,6 +24,7 @@ export type Grade = {
   rubricBreakdown: GradeRubricBreakdownItem[];
   rawScore: number | null;
   adjustments: number;
+  adjustmentRows?: { reason: string; delta: number }[];
   finalScore: number;
   band?: number;
   maxScore: number;
