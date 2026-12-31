@@ -5,9 +5,25 @@
 import express from 'express'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
-import { pointJson, validPointTokens } from '../../../src/modules/grades/grades.json.js'
+import {
+  pointJson,
+  validPointTokens,
+  validMaximumToken,
+} from '../../../src/modules/grades/grades.json.js'
 
 describe('score JSON tokens', () => {
+  it('only checks the assignment maximum on assignment writes', () => {
+    expect(
+      validMaximumToken(
+        '{"assignmentConfig":{"question":{"points":0.125,"maxScore":0.125}}}',
+      ),
+    ).toBe(true)
+    expect(
+      validMaximumToken('{"assignmentConfig":{"maxScore":75.000000000000001}}'),
+    ).toBe(false)
+    expect(validMaximumToken('{"assignmentConfig":{"maxScore":75.25}}')).toBe(true)
+  })
+
   it.each([
     ['75.000000000000001', true],
     ['74.25', false],
