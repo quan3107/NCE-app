@@ -49,7 +49,7 @@ An interrupted summary can omit outstanding requests and is diagnostic only.
 
 Samples every two seconds bracket the measured window. Report whole-host
 non-idle CPU including I/O wait, peak used memory (total less available),
-peak database clients excluding the sampler and interface RX/TX deltas.
+peak connected database backends excluding the sampler (including any internal connections) and interface RX/TX deltas.
 Report sample times and background load. A gap of six seconds or a counter
 reset invalidates the series. Sampling can miss spikes. Shared hosts and
 loopback traffic cannot establish dedicated capacity or billable egress.
