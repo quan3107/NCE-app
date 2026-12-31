@@ -53,7 +53,7 @@ and
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
-- **2026-12-31 Restored mail.** In the [PostgreSQL 17 rehearsal](deploy/recovery/mail.md), equal source and target IDs failed. Two passes held three emails without retries or sends and preserved sent and in-app controls. The held grade resend test returned 409. Eight separate receipt cases passed, including missing and conflicting evidence. Live provider evidence and old-sender fencing remain open.
+- **2026-12-31 Restored mail.** In the [PostgreSQL 17 rehearsal](deploy/recovery/mail.md), equal source and target IDs failed. Two passes held three emails without retries or sends and preserved sent and in-app controls. The held grade resend test returned 409. Ten receipt cases passed, including null, blank, missing and conflicting evidence. Live provider evidence and old-sender fencing remain open.
 
 - **2026-12-31 Crash and reboot rehearsal.** The [expanded Ubuntu run](deploy/README.md#crash-and-reboot-with-committed-coursework) on `c610b108` recovered automatically after an API crash and one approved guest reboot. All eight table hashes, including the listening draft’s instructions, the committed marker and both protected audio files matched at every checkpoint. Two fresh notification jobs completed within 69 seconds of the crash and 47 seconds of the reboot request. Hosted Tunnel and object checks remain open.
 
