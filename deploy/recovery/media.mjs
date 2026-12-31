@@ -18,7 +18,7 @@ function check(ok) {
 
 async function checksum(file) {
   const stat = lstatSync(file);
-  check(stat.isFile() && stat.size > 0);
+  check(stat.isFile());
   const hash = createHash("sha256");
   for await (const bytes of createReadStream(file)) hash.update(bytes);
   return { size: stat.size, sha256: hash.digest("hex") };
@@ -54,7 +54,7 @@ export async function inventory(dir, bucket) {
   check(lstatSync(index).isFile());
   const rows = JSON.parse(readFileSync(index, "utf8"));
   const audio = await assets(join(dir, "assets"));
-  check(audio.length > 0 && Array.isArray(rows) && rows.length > 0);
+  check(Array.isArray(rows));
   const objects = join(dir, "objects");
   const remaining = new Set(entries(objects));
   const files = [];
@@ -69,7 +69,7 @@ export async function inventory(dir, bucket) {
     check(name !== "." && name !== ".." && typeof deleted === "boolean");
     check(typeof mime === "string" && mime.length > 0);
     const copy = await checksum(join(objects, id));
-    check(size === copy.size && sha256 === copy.sha256);
+    check(size > 0 && size === copy.size && sha256 === copy.sha256);
     files.push({ id, owner, key, mime, size, sha256, deleted });
   }
   check(remaining.size === 0);
