@@ -4,7 +4,8 @@
  * Why: Centralized data fetching with caching for marketing content
  */
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@lib/apiClient";
 import {
     getContactAttempt,
@@ -26,7 +27,7 @@ const CMS_KEYS = {
 };
 
 const fetchHomepageContent = async (): Promise<HomepageContent> =>
-    apiClient<HomepageContent>("/cms/homepage-content", { auth: "none" });
+    apiClient<HomepageContent>("/cms/homepage-content", { auth: "none", credentials: "omit" });
 
 const fetchAboutPageContent = async (): Promise<AboutPageContent> =>
     apiClient<AboutPageContent>("/cms/about-page-content", { auth: "none" });
@@ -54,11 +55,22 @@ const submitContact = async (
 };
 
 export function useHomepageContentQuery() {
+    // Only the credential-free CMS request can outlive an actor change.
+    // A route-local client keeps its pending request and published content
+    // intact when sign-in clears the application's private cache.
+    const [client] = useState(() => new QueryClient());
+    useEffect(() => {
+        client.mount();
+        return () => client.unmount();
+    }, [client]);
     return useQuery({
         queryKey: CMS_KEYS.homepage,
         queryFn: fetchHomepageContent,
+        retry: 0,
+        gcTime: 0,
+        refetchOnWindowFocus: false,
         staleTime: 1000 * 60 * 60,
-    });
+    }, client);
 }
 
 export function useAboutPageContentQuery() {
