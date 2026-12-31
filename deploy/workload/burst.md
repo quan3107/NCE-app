@@ -24,7 +24,7 @@ storage for local checks.
    parallel waves. Require byte equality and denial to a fifth learner.
    Two teachers export CSV concurrently. Keep every wave outside ordinary
    API latency. The deadline wave launches 48 concurrent submissions
-   three seconds before cutoff. Record late acknowledgments separately.
+   targeting three seconds before cutoff. Require launch in the last five seconds before cutoff. Record late acknowledgments separately.
    Teacher one grades the first submission and the owner and peer check it.
 4. Return receipts to the host. Require `after` verification, including
    all 48 submissions, one grade and four file locations. Stop on any
