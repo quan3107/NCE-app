@@ -25,6 +25,20 @@ export async function checkGrade(
   const gradeURL = `${apiBase}/submissions/${submissionId}/grade`;
   const feedback = 'Your opening sentence establishes the main point clearly.';
   const student = { headers: { authorization: `Bearer ${studentToken}` } };
+  const card = learner.locator('[data-slot="card"]').filter({
+    has: learner.getByRole('heading', { name: assignment.title, exact: true }),
+  });
+  expect((await learner.request.get(gradeURL, student)).status()).toBe(404);
+  const before = learner.waitForResponse((response) =>
+    response.url() === apiBase + '/submissions/grades' && response.request().method() === 'POST' &&
+    response.request().postDataJSON().submissionIds.includes(submissionId),
+  );
+  await learner.goto('/student/grades');
+  const batch = await before;
+  expect(batch.status()).toBe(200);
+  expect((await batch.json()).items).not.toContainEqual(expect.objectContaining({ submissionId }));
+  await expect(learner.getByText(/Graded by |No Grades Yet/).first()).toBeVisible();
+  await expect(card).toHaveCount(0);
   const score = teacher.getByLabel('Raw Score', { exact: true });
   const post = teacher.getByRole('button', { name: 'Post Grade' });
   let writes = 0;
@@ -50,12 +64,28 @@ export async function checkGrade(
   await teacher.unroute(gradeURL);
   await teacher.reload();
   await expect(teacher.getByRole('heading', { name: 'Grade Submission' })).toBeVisible();
+  const comment = teacher.getByPlaceholder('Provide detailed feedback to the student...');
+  await comment.fill(feedback);
   await score.fill('-1');
   await post.click();
   await expect(teacher.getByText('Raw score must be a valid non-negative number.')).toBeVisible();
   expect(writes).toBe(0);
+  await expect(comment).toHaveValue(feedback);
   await score.fill('60');
-  await teacher.getByPlaceholder('Provide detailed feedback to the student...').fill(feedback);
+  // Reject just the first valid write. The retry must keep both fields
+  // intact and make exactly one real write without revisiting the page.
+  await teacher.route(gradeURL, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    await route.fulfill({ status: 503, json: { message: 'Temporary save failure' } });
+  });
+  await post.click();
+  await expect(teacher.getByText('Temporary save failure')).toBeVisible();
+  await expect(post).toBeEnabled();
+  await expect(score).toHaveValue('60');
+  await expect(comment).toHaveValue(feedback);
+  expect(writes).toBe(1);
+  expect((await learner.request.get(gradeURL, student)).status()).toBe(404);
+  await teacher.unroute(gradeURL);
   const posted = teacher.waitForResponse((response) =>
     response.url() === gradeURL && response.request().method() === 'PUT',
   );
@@ -86,9 +116,6 @@ export async function checkGrade(
     return day + ' at ' + date.toTimeString().slice(0, 5);
   }, saved.gradedAt);
   await learner.goto('/student/grades');
-  const card = learner.locator('[data-slot="card"]').filter({
-    has: learner.getByRole('heading', { name: assignment.title, exact: true }),
-  });
   for (const open of ['initial', 'reload']) {
     if (open === 'reload') await learner.reload();
     await expect(card.getByText('60/75', { exact: true })).toBeVisible();
@@ -101,7 +128,7 @@ export async function checkGrade(
   if (process.env.PLAYWRIGHT_EVIDENCE_DIR) {
     await card.screenshot({ path: path.join(process.env.PLAYWRIGHT_EVIDENCE_DIR, 'STU-14-grade.png') });
   }
-  expect(writes).toBe(1);
+  expect(writes).toBe(2);
   await checkBounds(teacher, apiBase, boundsSubmissionId, studentToken);
 }
 
