@@ -1,7 +1,21 @@
 // frontend/e2e/classroom-grades.ts compares a teacher post with official
 // student reads before the disposable generic assignment is removed.
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
+
+export async function restrictGradingContext(page: Page) {
+  await page.context().route('**/*', (route) => {
+    const request = route.request();
+    const { origin } = new URL(request.url());
+    if (origin === 'http://127.0.0.1:3010' || origin === 'http://127.0.0.1:4000') {
+      return route.continue();
+    }
+    if (origin === 'https://fonts.googleapis.com' && request.resourceType() === 'stylesheet') {
+      return route.fulfill({ contentType: 'text/css', body: '' });
+    }
+    return route.abort();
+  });
+}
 
 // This is a verification ticket. Make observed failures visible in the
 // list reporter as well as structured results, without approving them.
@@ -162,23 +176,27 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, token: st
   expect((await read()).status()).toBe(404);
   await teacher.reload();
   await score.fill('76');
-  const responses: number[] = [];
-  teacher.on('response', (response) => {
-    if (response.url() === url && response.request().method() === 'PUT') responses.push(response.status());
+  const attempts: Request[] = [];
+  teacher.on('request', (request) => {
+    if (request.url() === url && request.method() === 'PUT') attempts.push(request);
   });
   await post.click();
-  await expect.poll(async () => responses.length > 0 || await teacher.locator('#grade-score-error').isVisible()).toBe(true);
-  const official = await read();
-  if (!responses.length) {
-    expect(official.status()).toBe(404);
+  await expect.poll(async () => attempts.length > 0 || await teacher.locator('#grade-score-error').isVisible()).toBe(true);
+  if (!attempts.length) {
+    expect((await read()).status()).toBe(404);
+    expect(attempts).toHaveLength(0);
     return;
   }
-  if (responses.length === 1 && [400, 422].includes(responses[0])) {
+  const result = await attempts[0].response();
+  if (!result) throw new Error('Grade write failed without a response.');
+  const official = await read();
+  expect(attempts).toHaveLength(1);
+  if ([400, 422].includes(result.status())) {
     expect(official.status()).toBe(404);
     recordDefect('The form sent 76/75 despite server rejection.');
     return;
   }
-  expect(responses).toEqual([200]);
+  expect(result.status()).toBe(200);
   expect(official.status()).toBe(200);
   expect(Number((await official.json()).finalScore)).toBe(76);
   recordDefect('The API published 76 on a 75-point assignment.');
