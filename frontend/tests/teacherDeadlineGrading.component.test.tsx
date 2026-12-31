@@ -99,23 +99,19 @@ test.each([false, true])('a replacement requires review and keeps feedback (grad
   expect(state.save.mock.calls[0][0].payload).toMatchObject({ expectedSubmissionVersion: 2, finalScore: 65, feedbackMd: 'Keep' });
 });
 
-test('editing an existing grade preserves its historical adjustment without relabeling it', async () => {
+test.each([-5, 0])('correcting points preserves offsetting adjustments (net %i)', async (net) => {
+  state.assignment.maxScore = 75;
   state.existingGrade = {
-    id: 'grade',
-    submissionId: 's',
-    rawScore: 80,
-    finalScore: 75,
-    adjustments: -5,
-    feedback: 'Historical feedback',
+    id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70 + net,
+    adjustments: net, feedback: 'Historical feedback',
+    adjustmentRows: [{ reason: 'Bonus', delta: 80 }, { reason: 'Deduction', delta: net - 80 }],
   };
   render(<TeacherGradeFormPage submissionId="s" />);
-  enter('Raw Score', '81');
+  enter('Raw Score', '75');
+  expect(screen.queryByLabelText(/Correct adjustment/)).toBeNull();
   post();
-  await waitFor(() => expect(state.save).toHaveBeenCalled());
-  expect(state.save.mock.calls[0][0].payload).toMatchObject({
-    rawScore: 81,
-    finalScore: 76,
-  });
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({ rawScore: 75, finalScore: 75 + net });
   expect(state.save.mock.calls[0][0].payload.adjustments).toBeUndefined();
 });
 
