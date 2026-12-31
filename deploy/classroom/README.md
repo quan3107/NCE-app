@@ -45,9 +45,10 @@ agreed. No foreign view was observed.
 on “Loading homepage content...” for ten seconds despite HTTP 200.
 On a repeat run, direct visits in a new tab, reloads and the NCE
 button each showed the home heading for all three roles. Playwright
-reports the specific loading stall separately after verifying the
-session and content responses. A reported stall fails that acceptance
-case even if the remaining checks complete. Retest on the host.
+reports only the teacher's direct loading stall separately after
+verifying the session and content responses. This fails acceptance
+even if the remaining checks complete. Any other stall fails the
+browser test immediately. Retest on the host.
 
 The Google database test verifies one new family and rotation within it
 for each role. In the isolated CI database environment, with both sets
