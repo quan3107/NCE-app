@@ -59,7 +59,10 @@ vi.mock('@features/ai-feedback/api', () => ({
 }));
 vi.mock('@features/rubrics/api', () => ({
   useCourseRubricsQuery: () => ({
-    data: [{ id: 'r', criteria: [
+    data: [{ id: 'tasks', criteria: [
+      { criterion: 'Task 1 - Evidence', levels: [{ points: 10 }] },
+      { criterion: 'Task 2 - Evidence', levels: [{ points: 10 }] },
+    ] }, { id: 'r', criteria: [
       { criterion: 'Evidence', levels: [{ points: 10 }] },
       { criterion: 'Organization', levels: [{ points: 10 }] },
     ] }],
@@ -140,6 +143,20 @@ test.each([false, true])('does not invent missing scores during a feedback edit 
   expect(state.save.mock.calls[0][0].payload).toEqual({
     expectedSubmissionVersion: 1, feedbackMd: 'Revised',
   });
+});
+
+test('does not copy conventional scores across similarly named tasks', () => {
+  state.assignment.assignmentConfig = { rubricId: 'tasks' };
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 5, finalScore: 5, adjustments: 0,
+    feedback: 'Original', rubricBreakdown: [{ criteria: 'Task 1 - Evidence', points: 5 }],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText('Task 2 - Evidence') as HTMLInputElement).value).toBe('');
+  enter('Task 1 - Evidence', '6');
+  post();
+  expect(screen.getByRole('alert').textContent).toContain('Task 2 - Evidence');
+  expect(state.save).not.toHaveBeenCalled();
 });
 
 test('requires the missing rubric entry when changing an existing score', () => {
