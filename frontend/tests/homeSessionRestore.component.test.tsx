@@ -9,6 +9,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, test, vi } from "vitest";
 
+import { homepageClient } from "../src/features/marketing/api";
 import { AuthProvider } from "../src/lib/auth";
 import { queryClient } from "../src/lib/queryClient";
 import { AppRoutes } from "../src/routes/AppRoutes";
@@ -37,6 +38,7 @@ function homepage(title: string) {
 afterEach(() => {
   cleanup();
   queryClient.clear();
+  homepageClient.clear();
   window.localStorage.clear();
   window.sessionStorage.clear();
   vi.unstubAllGlobals();
