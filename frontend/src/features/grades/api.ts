@@ -461,6 +461,14 @@ export function useGradesQuery(
   });
 }
 
+// Wait for the latest grade before allowing a retry. The form keeps its
+// reviewed revision and feedback draft until the teacher reviews the change.
+export function refreshGradesOnConflict(error: unknown) {
+  if (error instanceof ApiError && error.status === 409) {
+    return queryClient.invalidateQueries({ queryKey: [GRADES_KEY] });
+  }
+}
+
 export function useUpsertGradeMutation() {
   return useMutation({
     mutationFn: ({
@@ -470,6 +478,7 @@ export function useUpsertGradeMutation() {
       submissionId: string;
       payload: UpsertGradeRequest;
     }) => upsertGrade(submissionId, payload),
+    onError: refreshGradesOnConflict,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [GRADES_KEY] });
     },
