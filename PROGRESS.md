@@ -69,6 +69,8 @@ and
 
 - **2026-12-30 rollback inventory** Verified [release retention](deploy/release/retention.md) against missing, mismatched and damaged synthetic archives. Provider retention remains open.
 
+- **2026-12-31 Media recovery.** The [isolated exercise](deploy/recovery/media.md) restored a missing lesson and accepted listening object from a separate encrypted copy. Both decoded, authorized downloads matched and peer and anonymous lookups failed. The object endpoint was local. Live R2, browser playback and independent off-account custody remain open.
+
 - **2026-12-31 Node 20 shutdown coverage.** The [signal](backend/tests/server.test.ts) and worker drain tests now use a [portable promise helper](backend/tests/setup/deferred.ts) on both Node 20 and 24. Runtime behavior is unchanged.
 
 - **2026-12-30 application logs** Pino emits approved event labels, methods and operational counters. Synthetic markers in HTTP requests, parser errors, nested errors and direct messages stayed out of captured output. Connector and edge logs need separate checks.
