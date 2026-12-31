@@ -88,3 +88,16 @@ uncertain outcomes. Stop on disagreement, unexpected mail or budget pressure.
 Do not retry uncertain deliveries. Transactional mail can queue beyond the
 daily allowance. Reconcile backlog before assuming a new day is clear.
 Record only release, UTC window, approved labels, policy results and counts.
+
+## Interrupted notification delivery
+
+If a worker stops after claiming an email, leave the row in `sending`.
+The next delivery pass at least 15 minutes after `lastAttemptAt` moves it
+to `delivery_unknown` with reason `delivery_state_unknown` and clears the
+retry time. A missing acknowledgment leaves provider acceptance uncertain.
+
+Do not reset the row, enqueue a replacement or resend automatically. Have
+an authorized operator reconcile the attempt time and intended recipient
+with provider events in the approved environment. If the evidence is
+inconclusive, leave it unresolved for manual review. Record only counts
+and the outcome in the rehearsal report. Keep addresses and event data private.
