@@ -49,24 +49,28 @@ const accounts = [
     email: testCredential('PLAYWRIGHT_ADMIN_EMAIL', 'rosa.admin@ielts.local'),
     passwordEnvironment: 'PLAYWRIGHT_ADMIN_PASSWORD',
     landingPath: '/admin/dashboard',
+    restrictedRead: '/users',
   },
   {
     role: 'teacher',
     email: testCredential('PLAYWRIGHT_TEACHER_EMAIL', 'sarah.tutor@ielts.local'),
     passwordEnvironment: 'PLAYWRIGHT_TEACHER_PASSWORD',
     landingPath: '/teacher/dashboard',
+    restrictedRead: '/me/notification-preferences',
   },
   {
     role: 'student',
     email: testCredential('PLAYWRIGHT_STUDENT_EMAIL', 'amelia.chan@ielts.local'),
     passwordEnvironment: 'PLAYWRIGHT_STUDENT_PASSWORD',
     landingPath: '/student/dashboard',
+    restrictedRead: '/assignments/pending-count',
   },
 ] satisfies Array<{
   role: TestRole;
   email: string;
   passwordEnvironment: string;
   landingPath: string;
+  restrictedRead: string;
 }>;
 
 test.beforeAll(async ({ request }) => {
@@ -111,6 +115,22 @@ for (const account of accounts) {
         },
       });
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+
+      // A dashboard redirect alone cannot prove that the API protects its data.
+      for (const target of accounts) {
+        const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
+          headers: { authorization: `Bearer ${auth.accessToken}` },
+          maxRedirects: 0,
+        });
+        if (target.role === account.role) {
+          expect(response.status()).toBe(200);
+          continue;
+        }
+        expect(response.status()).toBe(403);
+        expect(await response.json()).toEqual({ message: 'Forbidden' });
+        await page.goto(target.landingPath);
+        await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+      }
 
       const restoredResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/refresh`,
