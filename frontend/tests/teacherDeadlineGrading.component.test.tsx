@@ -1,11 +1,5 @@
 /** Teacher grading regressions: preserve earned scores and the reviewed version. */
-import {
-  cleanup,
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, test, expect, vi } from 'vitest';
 import { TeacherGradeFormPage } from '../src/features/assignments/components/TeacherGradeFormPage';
 const state = vi.hoisted(() => ({
@@ -348,17 +342,18 @@ test('allows feedback on incomplete speaking grades and requires all criteria to
   expect(state.save).toHaveBeenCalledOnce();
 });
 
-test('requires explicit correction of a historical adjustment and keeps the other reasons', async () => {
+test.each([0, 75])('corrects historical adjustments at the %i point boundary', async (rawScore) => {
+  const other = rawScore ? 0 : -5;
   state.assignment.maxScore = 75;
   state.existingGrade = {
     id: 'grade', submissionId: 's', rawScore: 60, finalScore: 60,
-    adjustments: 0.004, feedback: 'Original',
-    adjustmentRows: [{ reason: 'Bonus', delta: 0.004 }, { reason: 'Other', delta: 0 }],
+    adjustments: 0.004 + other, feedback: 'Original',
+    adjustmentRows: [{ reason: 'Bonus', delta: 0.004 }, { reason: 'Other', delta: other }],
   };
   render(<TeacherGradeFormPage submissionId="s" />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
   expect(screen.queryByLabelText('Correct adjustment (Other)')).toBeNull();
-  enter('Raw Score', '75');
+  enter('Raw Score', String(rawScore));
   post();
   expect(screen.getByRole('alert').textContent).toMatch(/two decimal places/);
   expect(state.save).not.toHaveBeenCalled();
@@ -367,12 +362,18 @@ test('requires explicit correction of a historical adjustment and keeps the othe
     post();
     expect(state.save).not.toHaveBeenCalled();
   }
-  enter('Correct adjustment (Bonus)', '-0.01');
+  const delta = rawScore ? -0.01 : 0;
+  enter('Correct adjustment (Bonus)', String(delta));
+  if (!rawScore) {
+    post();
+    expect(state.save).not.toHaveBeenCalled();
+    enter('Correct adjustment (Other)', '0');
+  }
   post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
-    rawScore: 75, finalScore: 74.99, feedbackMd: 'Keep this',
-    adjustments: [{ reason: 'Bonus', delta: -0.01 }, { reason: 'Other', delta: 0 }],
+    rawScore, finalScore: rawScore + delta, feedbackMd: 'Keep this',
+    adjustments: [{ reason: 'Bonus', delta }, { reason: 'Other', delta: 0 }],
   });
 });
 
@@ -440,9 +441,15 @@ test('waits for a linked rubric and allows correction of an impossible deduction
   view.rerender(<TeacherGradeFormPage submissionId="s" />);
   expect((screen.getByLabelText('Evidence') as HTMLInputElement).value).toBe('10');
   post();
+  expect(state.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Review current rubric' }));
+  enter('Task 1 - Clarity and Style', '10');
+  enter('Task 2 - Clarity and Style', '10');
+  post();
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
     rawScore: 20, finalScore: 15, feedbackMd: 'Retain', adjustments: [{ reason: 'Late', delta: -5 }],
+    rubricBreakdown: [{ criterion: 'Task 1 - Clarity and Style' }, { criterion: 'Task 2 - Clarity and Style' }],
   });
 });
 
