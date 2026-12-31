@@ -1,9 +1,10 @@
 // frontend/e2e/classroom-home.ts controls the order of two real requests
 // so a restore race cannot randomly prevent session and logout coverage.
-import { expect, type Page, type Response } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 
 import { getProfileInitials } from '../src/features/profile/profileInitials';
 import { checkDashboard } from './classroom-dashboard';
+import { trackDocumentReads } from './classroom-requests';
 
 type HomeUser = { id: string; email: string; fullName: string; role: 'student' | 'teacher' | 'admin' };
 
@@ -32,11 +33,13 @@ async function checkMenu(page: Page, user: HomeUser) {
   }
 }
 
-async function checkCourses(page: Page, responses: Response[], token: string) {
-  await expect.poll(() => responses.length).toBe(1);
-  const [response] = responses;
+async function checkCourses(page: Page, requests: Request[], token: string) {
+  expect(requests.length).toBe(1);
+  const [request] = requests;
+  const response = await request.response();
+  if (!response) throw new Error('The featured courses request failed.');
   expect(response.status()).toBe(200);
-  const authorization = await response.request().headerValue('authorization');
+  const authorization = await request.headerValue('authorization');
   expect(authorization === 'Bearer ' + token).toBe(true);
   const { courses }: { courses: { title: string }[] } = await response.json();
   const titles = courses.map((course) => course.title);
@@ -68,11 +71,16 @@ export async function checkHome(
   const contentGate = gate();
   let contentRequests = 0;
   let token = '';
-  const courses: Response[] = [];
-  const collect = (response: Response) => {
-    if (response.url() === api + '/courses' && response.request().method() === 'GET') courses.push(response);
-  };
-  page.on('response', collect);
+  if (visit === 'reload') {
+    // Prime a real signed-in document without depending on the initial hero.
+    const [session, initial] = await Promise.all([
+      page.waitForResponse(refresh), page.waitForResponse(content), page.goto('/'),
+    ]);
+    expect(session.status()).toBe(200);
+    expect((await session.json()).user).toMatchObject(user);
+    await initial.finished();
+  }
+  const courses = trackDocumentReads(page, api + '/courses');
   await page.route(refresh, async (route) => {
     await sessionGate.ready;
     await route.continue();
@@ -118,13 +126,12 @@ export async function checkHome(
       await loadContent();
     }
     await expect(page).toHaveURL('/');
-    // Still fail the test, but collect reload evidence after a direct stall.
-    await expect.soft(hero, 'AUTH-12 ' + order + ' ' + visit).toBeVisible({ timeout: 10_000 });
+    await expect(hero, 'AUTH-12 ' + order + ' ' + visit).toBeVisible({ timeout: 10_000 });
     await expect(hero).toHaveText('Achieve Your Target IELTS Band Score');
-    await checkCourses(page, courses, token);
+    await checkCourses(page, await courses.take(), token);
     expect(contentRequests).toBe(1);
   } finally {
-    page.off('response', collect);
+    courses.stop();
     sessionGate.release();
     contentGate.release();
     await page.unrouteAll({ behavior: 'wait' });
