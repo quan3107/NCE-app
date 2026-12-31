@@ -9,7 +9,7 @@ import {
   getWritingFeedbackPendingDecisionFeedbackError,
   normalizeAiPolicyForAssignmentType,
   selectLatestWritingFeedbackDraft,
-  syncWritingFeedbackPendingDecisionFeedback,
+  initialQueuedFeedback,
 } from '../src/features/ai-feedback/ui.logic';
 import type { WritingFeedbackReviewResponse } from '../src/features/ai-feedback/types';
 import { createIeltsAssignmentConfig } from '../src/lib/ielts';
@@ -130,30 +130,9 @@ test('buildWritingFeedbackDecisionActionView defers decisions until a grade exis
   assert.equal(approveWithGrade.label, 'Approve');
 });
 
-test('syncWritingFeedbackPendingDecisionFeedback refreshes queued decision text for the same draft', () => {
-  const pendingDecision = {
-    action: 'approve' as const,
-    draftId: 'draft-1',
-    feedbackMd: 'Original feedback.',
-  };
-
-  const updated = syncWritingFeedbackPendingDecisionFeedback(
-    pendingDecision,
-    'draft-1',
-    '  Updated feedback after queueing.  ',
-  );
-  const unchanged = syncWritingFeedbackPendingDecisionFeedback(
-    pendingDecision,
-    'draft-2',
-    'Different draft feedback.',
-  );
-
-  assert.deepEqual(updated, {
-    action: 'approve',
-    draftId: 'draft-1',
-    feedbackMd: 'Updated feedback after queueing.',
-  });
-  assert.equal(unchanged, pendingDecision);
+test('initialQueuedFeedback only copies the draft into an empty field', () => {
+  assert.equal(initialQueuedFeedback(' Teacher version ', 'Draft'), ' Teacher version ');
+  assert.equal(initialQueuedFeedback('  ', ' Draft '), 'Draft');
 });
 
 test('selectLatestWritingFeedbackDraft prefers polled status over stale cached history for the same draft', () => {
@@ -178,21 +157,12 @@ test('selectLatestWritingFeedbackDraft prefers polled status over stale cached h
   assert.deepEqual(latest?.feedback, { feedbackMd: 'Fresh text.' });
 });
 
-test('getWritingFeedbackPendingDecisionFeedbackError requires queued decision text', () => {
+test('only queued decisions require nonblank Teacher feedback', () => {
+  const decision = { action: 'approve' as const, draftId: 'draft-1' };
   assert.equal(
-    getWritingFeedbackPendingDecisionFeedbackError({
-      action: 'finalize',
-      draftId: 'draft-1',
-      feedbackMd: '',
-    }),
+    getWritingFeedbackPendingDecisionFeedbackError(decision, ' '),
     'Teacher feedback is required before recording the AI feedback decision.',
   );
-  assert.equal(
-    getWritingFeedbackPendingDecisionFeedbackError({
-      action: 'approve',
-      draftId: 'draft-1',
-      feedbackMd: 'Reviewed feedback.',
-    }),
-    null,
-  );
+  assert.equal(getWritingFeedbackPendingDecisionFeedbackError(decision, 'Reviewed feedback.'), null);
+  assert.equal(getWritingFeedbackPendingDecisionFeedbackError(null, ''), null);
 });
