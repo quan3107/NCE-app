@@ -1,25 +1,31 @@
 // frontend/e2e/classroom-unread.ts checks the same notification counts
 // the workspace displays, including transient values during restoration.
-import { expect, type APIRequestContext, type APIResponse, type Page, type Request, type Response } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 
+import { trackDocumentReads } from './classroom-requests';
 import { apiBaseURL } from './classroom-targets';
 
 type Role = 'admin' | 'teacher' | 'student';
 type Seed = { role: Role; email: string; passwordEnvironment: string };
-type Notification = { userId: string; readAt: string | null; status: string };
+export type Inbox = { ids: string[]; unread: number };
+type Notification = { id: string; userId: string; readAt: string | null; status: string };
 
-export async function unreadCount(request: APIRequestContext, token: string, userId: string) {
+export async function readInbox(request: APIRequestContext, token: string, userId: string) {
   const response = await request.get(apiBaseURL + '/notifications', {
     headers: { authorization: 'Bearer ' + token }, maxRedirects: 0,
   });
-  return countOwned(response, userId);
+  return ownedInbox(response, userId);
 }
 
-async function countOwned(response: APIResponse | Response, userId: string) {
+async function ownedInbox(response: APIResponse | Response, userId: string) {
   expect(response.status()).toBe(200);
   const rows: Notification[] = await response.json();
   expect(rows.every((row) => row.userId === userId)).toBe(true);
-  return rows.filter((row) => !row.readAt && row.status !== 'read').length;
+  const ids = rows.map((row) => row.id).sort();
+  expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
+  expect(new Set(ids).size).toBe(ids.length);
+  const unread = rows.filter((row) => !row.readAt && row.status !== 'read').length;
+  return { ids, unread };
 }
 
 // A fresh demo seed has one read student message and one unread teacher
@@ -38,7 +44,9 @@ export async function checkDistinctInboxes(
     try {
       const { user, accessToken } = await login.json();
       expect(user).toMatchObject({ role, email });
-      counts.add(await unreadCount(request, accessToken, user.id));
+      const inbox = await readInbox(request, accessToken, user.id);
+      expect(inbox.ids.length).toBeGreaterThan(0);
+      counts.add(inbox.unread);
     } finally {
       expect((await request.post(apiBaseURL + '/auth/logout', { data: {} })).status()).toBe(204);
     }
@@ -49,26 +57,15 @@ export async function checkDistinctInboxes(
 // A failed inbox read also renders zero. Require the browser's own GET
 // on each document before comparing the UI to the independent API count.
 export function trackInboxes(page: Page) {
-  const pending: Request[] = [];
-  // A document response precedes its scripts. Drop requests queued by
-  // the previous page, including any whose responses are still in flight.
-  // Client-side redirects do not start another document.
-  page.on('response', (response) => {
-    const request = response.request();
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) pending.length = 0;
-  });
-  page.on('request', (request) => {
-    if (request.method() === 'GET' && request.url() === apiBaseURL + '/notifications' &&
-        request.frame() === page.mainFrame()) {
-      pending.push(request);
-    }
-  });
-  return async (userId: string, expected: number) => {
-    await expect.poll(() => pending.length).toBeGreaterThan(0);
-    for (const request of pending.splice(0)) {
+  const reads = trackDocumentReads(page, apiBaseURL + '/notifications');
+  return async (userId: string, expected: Inbox) => {
+    for (const request of await reads.take()) {
       const response = await request.response();
       expect(response).not.toBeNull();
-      expect(await countOwned(response!, userId)).toBe(expected);
+      const actual = await ownedInbox(response!, userId);
+      expect(actual.unread).toBe(expected.unread);
+      expect(actual.ids.length).toBe(expected.ids.length);
+      expect(actual.ids.every((id, index) => id === expected.ids[index])).toBe(true);
     }
   };
 }
