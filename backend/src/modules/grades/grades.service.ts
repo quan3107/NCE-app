@@ -347,7 +347,7 @@ export async function upsertGrade(
     })
     const previousTime = gradeBefore?.updatedAt?.getTime()
     if (expectedGradeUpdatedAt && Date.parse(expectedGradeUpdatedAt) !== previousTime) {
-      throw createHttpError(409, 'The grade changed. Reload before grading.')
+      throw createHttpError(409, 'Grade changed. Review the current grade.')
     }
     const { assignment } = lockedSubmission
     if (assignment.type !== submission.assignment.type) {
