@@ -3,6 +3,8 @@
  * Purpose: Verify grade writes derive grader identity from authenticated actors.
  * Why: Prevents clients from spoofing grading ownership or grading outside-course submissions.
  */
+import express from 'express'
+import request from 'supertest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssignmentType, UserRole } from '../../../src/prisma/index.js'
 
@@ -73,6 +75,40 @@ describe('grades.service.upsertGrade', () => {
     prisma.grade.upsert.mockResolvedValue({ id: 'grade-1' } as never)
     prisma.submission.update.mockResolvedValue({ id: submissionId } as never)
     prisma.$transaction.mockImplementation(async (callback) => callback(prisma))
+  })
+
+  it('accepts equivalent JSON spellings of speaking half-bands over HTTP', async () => {
+    const { putGrade } = await import('../../../src/modules/grades/grades.controller.js')
+    const { pointJson } = await import('../../../src/modules/grades/grades.json.js')
+    const assignment = { ...buildSubmission().assignment, type: AssignmentType.speaking }
+    prisma.submission.findFirst.mockResolvedValueOnce(
+      buildSubmission({ assignment }) as never,
+    )
+    const app = express()
+    app.put(
+      '/:submissionId/grade',
+      pointJson,
+      (req, res, next) => {
+        Object.assign(req, { user: { id: teacherId, role: UserRole.teacher } })
+        next()
+      },
+      putGrade,
+    )
+    await request(app)
+      .put('/' + submissionId + '/grade')
+      .type('json')
+      .send(
+        `{"expectedSubmissionVersion":1,"rubricBreakdown":[
+        {"criterion":"Fluency and Coherence","points":7.500},
+        {"criterion":"Lexical Resource","points":7.5e0},
+        {"criterion":"Grammatical Range and Accuracy","points":7.5},
+        {"criterion":"Pronunciation","points":7.5}
+      ]}`,
+      )
+      .expect(200)
+    expect(prisma.grade.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: expect.objectContaining({ band: 7.5 }) }),
+    )
   })
 
   it('derives IELTS writing band grades from valid criterion breakdowns', async () => {
