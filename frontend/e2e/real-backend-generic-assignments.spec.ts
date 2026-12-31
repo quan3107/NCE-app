@@ -11,7 +11,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 type AuthResponse = {
   accessToken: string;
-  user: { id: string; email: string; role: 'teacher' | 'student' };
+  user: { fullName: string; id: string; email: string; role: 'teacher' | 'student' };
 };
 
 type AssignmentResponse = {
@@ -144,6 +144,10 @@ async function openStudentAssignment(page: Page, title: string): Promise<void> {
 
 test('generic assignments enforce real submission and storage contracts', async ({ browser, page, request }) => {
   test.setTimeout(120_000);
+  const runGrades = process.env.PLAYWRIGHT_CLASSROOM_GRADES === 'true';
+  if (!runGrades) test.info().annotations.push({
+    type: 'grading omitted', description: 'Requires PLAYWRIGHT_CLASSROOM_GRADES=true on disposable CI.',
+  });
   await mkdir(evidenceDir, { recursive: true });
   const createdAssignments: AssignmentResponse[] = [];
 
@@ -235,7 +239,7 @@ test('generic assignments enforce real submission and storage contracts', async 
     const linkAssignment = await createGenericAssignment(page, {
       type: 'link',
       title: `E2E Generic Link ${suffix}`,
-      maxScore: 40,
+      maxScore: runGrades ? 75 : 40,
       publish: true,
     });
     const fileAssignment = await createGenericAssignment(page, {
@@ -281,20 +285,6 @@ test('generic assignments enforce real submission and storage contracts', async 
       path: path.join(evidenceDir, 'STU-03-text-submission.png'),
     });
 
-    // Grade only the disposable local demo assignment. Use separate sessions.
-    if (apiBaseURL === 'http://127.0.0.1:4000/api/v1') {
-      const teacher = await browser.newPage();
-      try {
-        const grader = await loginThroughBrowser(teacher, teacherEmail);
-        const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
-        await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
-          studentAuth.accessToken, peer.accessToken, grader.user.id);
-        await logoutThroughBrowser(teacher);
-      } finally {
-        await teacher.close();
-      }
-    }
-
     // STU-04: malformed links fail server validation; safe http links persist and render inertly.
     await openStudentAssignment(page, linkAssignment.title);
     await page.getByRole('button', { name: 'Submit Assignment' }).click();
@@ -328,6 +318,20 @@ test('generic assignments enforce real submission and storage contracts', async 
     await page.screenshot({
       path: path.join(evidenceDir, 'STU-04-link-submission.png'),
     });
+
+    // Grade only the disposable local demo assignment. Use separate sessions.
+    if (runGrades) {
+      const teacher = await browser.newPage();
+      try {
+        const grader = await loginThroughBrowser(teacher, teacherEmail);
+        const peer = await loginThroughApi(request, 'noah.patel@ielts.local');
+        await checkGrade(page, teacher, apiBaseURL, textSubmission.id, textAssignment,
+          studentAuth.accessToken, peer.accessToken, grader.user, linkSubmission.id);
+        await logoutThroughBrowser(teacher);
+      } finally {
+        await teacher.close();
+      }
+    }
 
     // STU-05: the real sign/complete APIs back a browser upload; canonical metadata is submitted.
     await openStudentAssignment(page, fileAssignment.title);
