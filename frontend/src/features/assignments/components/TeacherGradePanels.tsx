@@ -20,6 +20,7 @@ import { IeltsSubmissionPayloadView } from './IeltsSubmissionPayloadView';
 import type { GradeCriterion } from './teacherGrade.logic';
 
 type TeacherGradePanelsProps = {
+  rubricChanged: boolean;
   scoreError?: string | null;
   adjustments: number;
   adjustmentFields: { index: number; reason: string; value: string }[];
@@ -46,6 +47,7 @@ type TeacherGradePanelsProps = {
 };
 
 export function TeacherGradePanels({
+  rubricChanged,
   scoreError,
   adjustmentFields,
   onAdjustmentChange,
@@ -124,7 +126,7 @@ export function TeacherGradePanels({
             rawScore={rawScore}
           />
           <SubmissionInfoPanel submission={submission} />
-          <Button className="w-full" size="lg" onClick={onPostGrade} disabled={isPosting}>
+          <Button className="w-full" size="lg" onClick={onPostGrade} disabled={isPosting || rubricChanged}>
             <Send className="mr-2 size-4" />
             {isPosting
               ? hasExistingGrade
