@@ -67,6 +67,9 @@ export function resources(samples, { run, mode, startUtc, endUtc }) {
           (!i ||
             (s.at > samples[i - 1].at &&
               s.at - samples[i - 1].at < 6000 &&
+              s.total > samples[i - 1].total &&
+              s.idle >= samples[i - 1].idle &&
+              s.idle - samples[i - 1].idle <= s.total - samples[i - 1].total &&
               s.rx >= samples[i - 1].rx &&
               s.tx >= samples[i - 1].tx)),
       ),
