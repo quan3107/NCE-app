@@ -1,6 +1,6 @@
 // tests/modules/files/restoredPlayback.test.ts checks the isolated DEP-13 fixture.
 // Keep production signing code, replacing the endpoint only inside this test.
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -30,22 +30,35 @@ it.runIf(process.env.NCE_PLAYBACK_DRILL === 'true')(
     const { student, peer } = JSON.parse(read('logins.json').toString())
     const course = read('course').toString().trim()
     expect(course).toMatch(/^[a-f0-9-]{36}$/)
-    const [row] = JSON.parse(read('files.json').toString())
+    const rows = JSON.parse(read('files.json').toString())
+    expect(rows).toHaveLength(1)
+    const [row] = rows
     expect(row.id).toMatch(/^[a-f0-9-]{36}$/)
     expect(row.bucket).toBe('restored-offline')
     const objectBytes = read('objects/' + row.id)
+    const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+    expect(digest(objectBytes) === row.sha256 && objectBytes.length === row.size).toBe(
+      true,
+    )
     const lessonBytes = read('assets/' + key)
     expect(Math.min(objectBytes.length, lessonBytes.length)).toBeGreaterThan(0)
 
-    // Serve only the URL received by the authorized learner. This tests
-    // application access and byte continuity, not provider authentication.
+    // The restore address comes from the independently reconciled manifest.
+    // Only the request path selects bytes. The URL allowlist simulates access.
+    const destination = new Map<string, Buffer>()
+    const restoredPath = '/restored-offline/' + row.key
     let permitted = ''
     const server = createServer((req, res) => {
       if (!permitted || req.method !== 'GET' || req.url !== permitted) {
         res.writeHead(403).end()
         return
       }
-      res.writeHead(200, { 'content-type': row.mime }).end(objectBytes)
+      const stored = destination.get(req.url.split('?')[0])
+      if (!stored) {
+        res.writeHead(404).end()
+        return
+      }
+      res.writeHead(200, { 'content-type': row.mime }).end(stored)
     })
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
@@ -93,9 +106,14 @@ it.runIf(process.env.NCE_PLAYBACK_DRILL === 'true')(
         expect(url.pathname === '/' + row.bucket + '/' + row.key).toBe(true)
         expect(url.searchParams.has('X-Amz-Signature')).toBe(true)
         permitted = url.pathname + url.search
+        const missing = await fetch(url, { redirect: 'error' })
+        expect(missing.status).toBe(404)
+        expect(destination.has(restoredPath)).toBe(false)
+        destination.set(restoredPath, Buffer.from(objectBytes))
         const file = await fetch(url, { redirect: 'error' })
         expect(file.status).toBe(200)
-        expect(Buffer.from(await file.arrayBuffer()).equals(objectBytes)).toBe(true)
+        const played = Buffer.from(await file.arrayBuffer())
+        expect(played.equals(objectBytes) && digest(played) === row.sha256).toBe(true)
         const unsigned = await fetch(store.origin + url.pathname, { redirect: 'error' })
         expect(unsigned.status).toBe(403)
       }
