@@ -34,6 +34,8 @@ async function assets(dir, prefix = "") {
   for (const name of entries(dir)) {
     const path = join(dir, name);
     if (lstatSync(path).isDirectory()) {
+      // Keep empty directories in the recovery point as well as regular files.
+      files.push({ path: prefix + name + "/" });
       files.push(...(await assets(path, prefix + name + "/")));
     } else {
       files.push({ path: prefix + name, ...(await checksum(path)) });
