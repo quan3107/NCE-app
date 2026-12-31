@@ -154,11 +154,16 @@ async function snapshot(db) {
       submissionId: row.submission_id,
       id: row.id,
       graderId: row.grader_id,
+      gradedAt: row.graded_at.toISOString(),
       raw: row.raw_score,
       final: row.final_score,
       feedback: row.feedback_md,
     };
   });
+  const files = await rows(
+    'SELECT id,owner_user_id AS owner,size::int,mime,checksum,"deletedAt" FROM files ORDER BY id',
+  );
+  check(action === "after" || !files.length, "Unexpected fixture files");
   const [mail] =
     await rows(`SELECT count(*)::int AS attempts FROM notifications WHERE channel='email' AND
     (attempt_count<>0 OR last_attempt_at IS NOT NULL OR sent_at IS NOT NULL OR status IN ('sending','sent','delivery_unknown'))`);
@@ -168,6 +173,22 @@ async function snapshot(db) {
     history: hash([existing, gradesBefore, seeded, coverage]),
     today,
     active,
+    files,
+    teachers: Object.fromEntries(
+      assignments.map((a) => [
+        a.id,
+        courses.find((c) => c.id === a.course_id).owner_teacher_id,
+      ]),
+    ),
+    enrolled: Object.fromEntries(
+      assignments.map((a) => [
+        a.id,
+        enrollments
+          .filter((e) => e.course_id === a.course_id && !e.deletedAt)
+          .map((e) => e.user_id),
+      ]),
+    ),
+    deadline: assignments.find((a) => a.title === "Course 1 Essay 26").id,
     due: Object.fromEntries(
       assignments.map((a) => [a.id, a.due_at?.toISOString()]),
     ),
