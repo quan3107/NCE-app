@@ -70,11 +70,29 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   t.after(() => browser.close())
   const page = await browser.newPage()
   const previous = await browser.newContext()
+  // Never print credential values or digests on a failed assertion.
+  const { hashValue } = await import('../../backend/dist/modules/auth/auth.crypto.js')
+  async function refreshDigest() {
+    const cookies = (await previous.cookies(api + '/auth/refresh'))
+      .filter((cookie) => cookie.name === 'refreshToken')
+    assert.equal(cookies.length, 1)
+    const cookie = cookies[0]
+    assert.ok(cookie.httpOnly && cookie.value && cookie.expires > Date.now() / 1000)
+    return hashValue(decodeURIComponent(cookie.value))
+  }
   const session = await previous.request.post(api + '/auth/login', { data: { email, password } })
   assert.equal(session.status(), 200)
+  const original = await refreshDigest()
   const current = await previous.request.post(api + '/auth/refresh', { data: {} })
   assert.equal(current.status(), 200)
-  assert.equal((await current.json()).user.id, id)
+  const rotated = await refreshDigest()
+  assert.ok(original !== rotated)
+  const { user, accessToken } = await current.json()
+  assert.equal(user.id, id)
+  const readProfile = () => previous.request.get(api + '/me', {
+    headers: { authorization: 'Bearer ' + accessToken },
+  })
+  assert.equal((await readProfile()).status(), 200)
   async function request(address) {
     await page.goto(origin + '/forgot-password')
     await page.getByLabel('Email address').fill(address)
@@ -97,10 +115,20 @@ test('recover a disposable account with the intercepted link', { timeout: 60000 
   await page.goto(link[0])
   await page.locator('#recovery-password').fill(replacement)
   await page.locator('#recovery-confirm').fill(replacement)
+  const active = await owner.query(
+    `SELECT 1 FROM auth_sessions s JOIN auth_sessions prior ON prior.id=s.rotated_from_id
+     WHERE s.user_id=$1 AND prior.user_id=$1 AND prior.family_id=s.family_id
+       AND prior.refresh_token_hash=$2 AND s.refresh_token_hash=$3
+       AND s.revoked_at IS NULL AND s.replaced_at IS NULL AND s.expires_at>now()`,
+    [id, original, rotated],
+  )
+  assert.equal(active.rowCount, 1)
   const reset = page.waitForResponse(api + '/auth/reset-password')
   await page.getByRole('button', { name: 'Reset password' }).click()
   assert.equal((await reset).status(), 200)
   await page.waitForFunction(() => !location.hash)
+  assert.ok(await refreshDigest() === rotated)
+  assert.equal((await readProfile()).status(), 401)
   const revoked = await previous.request.post(api + '/auth/refresh', { data: {} })
   assert.equal(revoked.status(), 401)
   const reused = await page.request.post(api + '/auth/reset-password', {
