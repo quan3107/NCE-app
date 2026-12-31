@@ -1,6 +1,7 @@
 // frontend/e2e/classroom-grades.ts compares a teacher post with official
 // student reads before the disposable generic assignment is removed.
 import path from 'node:path';
+import { checkLoweredLimit } from './classroom-grade-limit';
 import { expect, type Page } from '@playwright/test';
 
 export async function restrictGradingContext(page: Page) {
@@ -172,6 +173,7 @@ export async function checkGrade(
     rawScore: saved.rawScore, finalScore: saved.finalScore, feedback,
     rubricBreakdown: [{ criterion: 'Evidence', points: 8.12 }],
   });
+  await checkLoweredLimit(teacher, apiBase, submissionId);
   await checkBounds(teacher, apiBase, boundsSubmissionId, studentToken, grader.accessToken);
 }
 
@@ -295,7 +297,7 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
   // Two writers use the same grade and submission revisions. One changes
   // raw points, the other only the adjustment. Exactly one can publish.
   expect(grade.updatedAt).toEqual(expect.any(String));
-  const offsets = [{ reason: 'Credit', delta: 80 }, { reason: 'Reversal', delta: -80 }];
+  const offsets = [80, -80, 5e13, 5e13, -5e13, -5e13].map((delta) => ({ reason: 'Offset', delta }));
   const edit = (delta: number, rawScore?: number) => teacher.request.put(url, {
     headers: { authorization: 'Bearer ' + grader },
     data: {
