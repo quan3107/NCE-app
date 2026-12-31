@@ -29,6 +29,8 @@ and
 
 - **2026-12-30 Google returns** Restricted [application redirects](deploy/auth/google.md) to the configured frontend callback path. Verified local rejection and successful, linking and error returns. Hosted checks remain open.
 
+- **2026-12-31 retention recovery** The [interrupted cleanup test](backend/tests/jobs/retentionRecovery.database.test.ts) preserved the first committed deletion, completed the remaining session and notification work on retry, and left both recent rows unchanged. Hosted checks remain open.
+
 - **2026-12-30 protected practice audio** Both [rehearsal lessons](deploy/database/fixtures.md#check-protected-playback) returned byte-identical Ogg audio and HTTP 206 ranges for an enrolled student. Both streams decoded. The peer received 403 and anonymous requests received 401. Missing and mismatched recordings rolled back initialization.
 
 - **2026-12-30 worker drain** Tested paused HTTP startup, disconnected requests, interrupted gzip bodies, password reset cleanup and worker startup. On isolated PostgreSQL 17 a blocked pg-boss fetch spanned SIGTERM. The runner finished the newly visible job, exited zero and left no writers. Hosted drain evidence remains open.
