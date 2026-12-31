@@ -9,6 +9,49 @@ media capture. A database-only point cannot establish media recovery.
 For online capture use immutable versions and the exact database snapshot
 inventory from an isolated restore. Stop if any required version is missing.
 
+## Pin the database point for each export
+
+Do this twice in separate private Bash sessions. At capture time export
+from an isolated restore of the exact approved database snapshot
+`NCE_POINT`. At recovery time restore that same snapshot into a second
+fresh target and compare its inventory with the encrypted media copy.
+Check the full snapshot ID against the independent ledger each time.
+Never export from current Compose rows. Start from the release root.
+
+Use the [isolated database restore](restore.md) from the same reviewed
+release. Start a new pinned PostgreSQL 17 container with `--network none`,
+tmpfs data, only the read-only owner password mount and no published ports.
+Restore with `bash deploy/recovery/restore.sh` and require the full
+database comparison to pass before starting any application code.
+The Compose rollback bridge is a separate procedure. Keep this target
+exclusive and isolated even after the database check.
+Independently confirm the full target container ID `NCE_TARGET_CONTAINER`
+and its new system identifier `NCE_TARGET_CLUSTER` against the private
+restore record. Set `NCE_SOURCE_CLUSTER` from the original backup ledger.
+Retain those pins through all exports. Use a separate target helper which
+checks the identity in the same read-only transaction as the inventory.
+
+```bash
+set -euo pipefail
+umask 077
+restored_media_rows() {
+  local id=${NCE_TARGET_CONTAINER:?} target=${NCE_TARGET_CLUSTER:?}
+  [[ $id =~ ^[0-9a-f]{64}$ && $target =~ ^[1-9][0-9]{15,19}$ ]] || return 1
+  [[ ${NCE_SOURCE_CLUSTER:?} =~ ^[1-9][0-9]{15,19}$ ]] || return 1
+  [[ $target != "$NCE_SOURCE_CLUSTER" ]] || return 1
+  [[ $(docker --context default inspect -f '{{.HostConfig.NetworkMode}}' "$id") == none ]] || return 1
+  {
+    printf '%s\n' 'BEGIN READ ONLY;' \
+      "SELECT system_identifier::text = :'target' AS verified FROM pg_control_system() \\gset" \
+      '\if :verified'
+    cat deploy/recovery/media.sql || return 1
+    printf '%s\n' '\else' "DO \$\$ BEGIN RAISE EXCEPTION 'Wrong restore target'; END \$\$;" \
+      '\endif' 'COMMIT;'
+  } | docker --context default exec -i "$id" psql -XqAt -U postgres -d nce \
+        -v ON_ERROR_STOP=1 -v target="$target" -f -
+}
+```
+
 ## Independent copy
 
 1. On a trusted collector outside Oracle use new 0700 directories on
@@ -19,8 +62,11 @@ inventory from an isolated restore. Stop if any required version is missing.
    media snapshot ID, inventory digest and repository ID together in the
    independent ledger. Retain media at least as long as any dependent
    database point. Verify retrieval before allowing lifecycle deletion.
-2. From the release root export `rehearsal_sql -f - < deploy/recovery/media.sql`
-   to `$stage/files.json` using the verified database point. Include all
+2. On the first pinned restore, before remapping or any other changes,
+   run `restored_media_rows > "${stage:?}/files.json"`. Check this
+   export against the file count and file records verified by the database
+   restore. Keep the database point immutable and retire this disposable
+   target after verifying the media copy. Include all
    accepted objects and tombstones, never pending uploads. Check the
    published lesson and exercise audio references against the complete
    protected tree. Copy **all** of `NCE_ASSET_ROOT/.` to `$stage/assets`,
@@ -69,18 +115,8 @@ lesson file and one accepted object. Require the inventory check to fail
 or its digest to differ. Restore independently using the full snapshot ID
 and digest from the protected ledger.
 
-Use the [isolated database restore](restore.md) from the same reviewed
-release. Start a new pinned PostgreSQL 17 container with `--network none`,
-tmpfs data, only the read-only owner password mount and no published ports.
-Restore with `bash deploy/recovery/restore.sh` and require the full
-database comparison to pass before starting any application code.
-The Compose rollback bridge is a separate procedure. Keep this target
-exclusive and isolated even after the database check.
-Independently confirm the full target container ID `NCE_TARGET_CONTAINER`
-and its new system identifier `NCE_TARGET_CLUSTER` against the private
-restore record. Set `NCE_SOURCE_CLUSTER` from the original backup ledger.
-Retain those pins through all exports. Use a separate target helper which
-checks the identity in the same read-only transaction as the inventory.
+Repeat the pinned database restore above using the recorded database
+snapshot. Keep the second target exclusive through all readback checks.
 Reselect the independent media repository using its three variables from
 the media ledger and key store after finishing database recovery. Check
 the full snapshot ID and use a new empty recovery directory.
@@ -96,22 +132,6 @@ test "$(restic --no-cache cat config | jq -er .id)" = "$MEDIA_REPOSITORY_ID"
 restic --no-cache restore "$media" --target "${recovered:?}" --verify
 actual=$(node deploy/recovery/media.mjs "$recovered" "${bucket:?}")
 test "$actual" = "${digest:?}"
-restored_media_rows() {
-  local id=${NCE_TARGET_CONTAINER:?} target=${NCE_TARGET_CLUSTER:?}
-  [[ $id =~ ^[0-9a-f]{64}$ && $target =~ ^[1-9][0-9]{15,19}$ ]] || return 1
-  [[ ${NCE_SOURCE_CLUSTER:?} =~ ^[1-9][0-9]{15,19}$ ]] || return 1
-  [[ $target != "$NCE_SOURCE_CLUSTER" ]] || return 1
-  [[ $(docker --context default inspect -f '{{.HostConfig.NetworkMode}}' "$id") == none ]] || return 1
-  {
-    printf '%s\n' 'BEGIN READ ONLY;' \
-      "SELECT system_identifier::text = :'target' AS verified FROM pg_control_system() \\gset" \
-      '\if :verified'
-    cat deploy/recovery/media.sql || return 1
-    printf '%s\n' '\else' "DO \$\$ BEGIN RAISE EXCEPTION 'Wrong restore target'; END \$\$;" \
-      '\endif' 'COMMIT;'
-  } | docker --context default exec -i "$id" psql -XqAt -U postgres -d nce \
-        -v ON_ERROR_STOP=1 -v target="$target" -f -
-}
 restored_media_rows | cmp -s - "$recovered/files.json"
 ```
 
@@ -120,6 +140,32 @@ Mount the recovered assets read-only. Restore each object to the approved
 private target with the exact original key, content type and create-only
 writes. Verify an independent readback by size and SHA-256. Reject an
 existing conflicting object. Never overwrite a mismatched target.
+
+For the one-object synthetic exercise only, test a wrong basename here,
+**before** remapping or signing. Use an empty private `scratch` directory.
+The update and export must share a single psql session. A new connection
+cannot see uncommitted rows. Roll back before testing the changed digest.
+
+```bash
+restored_media_rows | cmp -s - "$recovered/files.json"
+mkdir "${scratch:?}/wrong-key"
+cp -R "$recovered/assets" "$recovered/objects" "$scratch/wrong-key/"
+{
+  printf '%s\n' 'BEGIN;' \
+    "SELECT system_identifier::text = :'target' AS verified FROM pg_control_system() \\gset" \
+    '\if :verified' \
+    "UPDATE public.files SET key=replace(key,'/station.ogg','/other.ogg')" \
+    " WHERE key='uploads/'||owner_user_id||'/'||id||'/station.ogg';"
+  cat deploy/recovery/media.sql
+  printf '%s\n' '\else' "DO \$\$ BEGIN RAISE EXCEPTION 'Wrong restore target'; END \$\$;" \
+    '\endif' 'ROLLBACK;'
+} | docker --context default exec -i "$NCE_TARGET_CONTAINER" \
+  psql -XqAt -U postgres -d nce -v ON_ERROR_STOP=1 -v target="$NCE_TARGET_CLUSTER" \
+  -f - > "$scratch/wrong-key/files.json"
+changed=$(node deploy/recovery/media.mjs "$scratch/wrong-key" "$bucket")
+test "$changed" != "$digest"
+restored_media_rows | cmp -s - "$recovered/files.json"
+```
 
 If the bucket changes, require explicit target approval and an offline
 transaction. Lock `public.files`, require every source ID, owner, key,
@@ -252,11 +298,9 @@ Stream the prepared media and login inputs the same way into `/media` in
 the client. Set read-only file permissions after copying. Keep the SQL
 helper in the operator shell. No host mounts, published ports or providers.
 
-1. Before signing anything, change only the basename to a different valid
-   key inside a rollback-only transaction. Export those rows, run the
-   comparator on the readback tree and require a different digest. Roll
-   back and confirm exact original rows. Now follow the bucket procedure
-   above with `restored-offline` and the unchanged original key.
+1. Require the wrong-key check and rollback above to have passed, then
+   verify the approved replacement bucket is `restored-offline` with the
+   original key unchanged.
 2. Inside the offline test environment place a read-only copy of
    `assets/`, `objects/` and the target `files.json` in `/media`. Run
    `restored_media_rows` again, compare its output to this JSON, and require the
