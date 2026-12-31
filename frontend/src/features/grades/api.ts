@@ -13,7 +13,7 @@ import type { Assignment, Grade, Submission } from '@domain';
 import { queryClient } from '@lib/queryClient';
 import { isIeltsAssignmentType } from '@lib/ielts';
 import { STAFF_SUBMISSIONS_KEY } from '../assignments/staff-api';
-import { parsePointInput } from '../assignments/components/teacherGrade.points';
+import { adjustmentCents, parsePointInput } from '../assignments/components/teacherGrade.points';
 
 const GRADES_KEY = 'grades:list';
 
@@ -236,8 +236,9 @@ export const toGrade = (
   // Sum ordinary deltas in hundredths, but keep any historical higher
   // precision visible to validation instead of rounding it away.
   const deltas = (grade.adjustments ?? []).map((item) => item.delta ?? 0);
-  const adjustments = deltas.every((delta) => delta === Number(delta.toFixed(2)))
-    ? deltas.reduce((sum, delta) => sum + Math.round(delta * 100), 0) / 100
+  const cents = deltas.map(adjustmentCents);
+  const adjustments = cents.every(Number.isFinite)
+    ? cents.reduce((sum, amount) => sum + amount, 0) / 100
     : deltas.reduce((sum, delta) => sum + delta, 0);
   const scoreDisplay: Grade['scoreDisplay'] = isIeltsBand
     ? resolvedBand === undefined
