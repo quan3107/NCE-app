@@ -42,7 +42,16 @@ This one-shot path changes enrollment and progress. Use a fresh seed
 for every run and discard the database and captures afterwards.
 [Chromium](../../frontend/e2e/real-backend-nce-protected-audio.spec.ts)
 played and refreshed course audio. A simulated 404 showed the
-unavailable state, then reloading restored real local media. In
+unavailable state.
+
+**NCE-06 failed for a stream error.** Keep the location request
+successful but intercept the subsequent signed audio GET with 401.
+The browser reported a media error without the app explaining
+unavailability. Removing the interception and selecting Refresh
+audio fetched a new location and advanced playback. Retest for an
+explanation and successful retry after a fix.
+
+In
 `backend/` run `npm exec --offline -- vitest run tests/modules/nce-attempts/nce-attempts.controller.test.ts`.
 Advancing only the test clock by 16 minutes rejected the expired
 token with 401 before file lookup. Natural expiry during device
