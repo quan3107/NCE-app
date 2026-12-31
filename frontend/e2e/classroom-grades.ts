@@ -1,7 +1,7 @@
 // frontend/e2e/classroom-grades.ts compares a teacher post with official
 // student reads before the disposable generic assignment is removed.
 import path from 'node:path';
-import { checkLoweredLimit } from './classroom-grade-limit';
+import { checkLinkedRepair, checkLoweredLimit } from './classroom-grade-limit';
 import { expect, type Page } from '@playwright/test';
 
 export async function restrictGradingContext(page: Page) {
@@ -455,6 +455,7 @@ export async function checkExamples(
       expect(retained.status()).toBe(200);
       expect(await retained.json()).toEqual(result);
       expect(writes).toBe(0);
+      if (example.kind === 'Rubric') await checkLinkedRepair(teacher, base, submission.id);
     }
     checks.push({ ...example, title: assignment.title });
   }
@@ -489,7 +490,7 @@ export async function checkExamples(
       await expect(result.getByText('Explain <strong>why</strong> in the next draft.')).toBeVisible();
       await expect(result.locator('strong').filter({ hasText: 'why' })).toHaveCount(0);
       if (check.kind === 'Rubric') {
-        for (const item of rubric) {
+        for (const item of [{ criterion: 'Evidence', points: 10 }, rubric[1]]) {
           const row = result.getByText(item.criterion, { exact: true }).locator('..');
           await expect(row.getByText(item.points + ' points')).toBeVisible();
         }
