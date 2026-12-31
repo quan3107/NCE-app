@@ -18,8 +18,18 @@ const temporaryCookieNames = new Set([
 ]);
 
 async function expectTemporaryCookiesCleared(context: BrowserContext) {
-  const cookies = await context.cookies(`${apiBaseURL}/auth/google/callback`);
-  expect(cookies.filter((cookie) => temporaryCookieNames.has(cookie.name))).toEqual([]);
+  const cookies = await context.cookies();
+  expect(cookies.some((cookie) => temporaryCookieNames.has(cookie.name))).toBe(false);
+}
+
+// Compare only in memory. Never print cookie values in failed assertions.
+async function sessionCookie(context: BrowserContext) {
+  const matches = (await context.cookies(`${apiBaseURL}/auth/refresh`))
+    .filter((cookie) => cookie.name === 'refreshToken');
+  expect(matches.length).toBe(1);
+  const [cookie] = matches;
+  expect(cookie.httpOnly && cookie.value.length > 0 && cookie.expires > Date.now() / 1000).toBe(true);
+  return cookie.value;
 }
 
 async function revokeContextSession(context: BrowserContext) {
@@ -95,6 +105,8 @@ for (const account of [
       await beginGoogleSignIn(page);
       const profile = page.waitForResponse(`${apiBaseURL}/me`);
       await finishProviderLogin(page, account.role, account.landing);
+      await expectTemporaryCookiesCleared(context);
+      const original = await sessionCookie(context);
       const response = await profile;
       expect(response.status()).toBe(200);
       const { profile: identity } = await response.json();
@@ -118,13 +130,9 @@ for (const account of [
       await expect(page).toHaveURL(new RegExp(`${account.landing}$`));
       await checkDashboard(page, identity);
       expect(remoteProviderRequests).toEqual([]);
-      expect(callbackUrl).toContain('state=');
+      expect(callbackUrl.includes('state=')).toBe(true);
       await expectTemporaryCookiesCleared(context);
-
-      const refreshCookies = (
-        await context.cookies(`${apiBaseURL}/auth/refresh`)
-      ).filter((cookie) => cookie.name === 'refreshToken');
-      expect(refreshCookies).toHaveLength(1);
+      expect(await sessionCookie(context) !== original).toBe(true);
       const replay = await context.request.get(callbackUrl, { maxRedirects: 0 });
       expect(replay.status()).toBe(400);
       await logoutFromShell(page);
