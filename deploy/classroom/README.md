@@ -60,6 +60,14 @@ content request and the visible heading after restoration. All 12
 combinations of role, visit and order passed. Each role's in-app NCE
 button also opened the home page. Keep hosted and device checks open.
 
+The demo student starts with a read message and the teacher with an
+unread message. Assignment tests can add messages. Before the role
+checks, require distinct counts from the two accounts’ notification
+lists. If equal, use a fresh disposable seed. Verify the actual
+sidebar and header counts after restoration and cross-role visits.
+Check transient values too, allowing the initial empty loading state.
+The administrator has no notification bell.
+
 The Google database test verifies one new family and rotation within it
 for each role. In the isolated CI database environment, with both sets
 of dependencies, Chromium and the compiled API, run from `backend/`
