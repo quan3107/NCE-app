@@ -65,6 +65,17 @@ test("manual points and later scheduled successes cannot cover a missing timer s
   );
   assert.deepEqual(check({ verifiedPointAt: due - 21600 }), ["recovery-age"]);
 });
+test("a pre-deadline heartbeat followed by silence fails at slot plus 35 minutes", () => {
+  const deadline = due + 35 * 60;
+  const silent = { checkedAt: due + 29 * 60 };
+  assert.deepEqual(check(silent), []);
+  assert.deepEqual(check(silent, deadline), ["evidence"]);
+  assert.deepEqual(check({ checkedAt: due + 30 * 60 - 1 }, deadline), [
+    "evidence",
+  ]);
+  assert.deepEqual(check({ checkedAt: due + 30 * 60 }, deadline), []);
+  assert.deepEqual(check({ checkedAt: due + 32 * 60 }, deadline), []);
+});
 test("completion time, independent observation and evaluation have different deadlines", () => {
   const observed = due + 1920;
   const probe = (completedAt) =>
