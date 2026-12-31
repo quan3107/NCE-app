@@ -297,6 +297,17 @@ test("seeded NCE audio plays and remains course-scoped", async ({
   expect(lessons[1]).toMatchObject({ id: next.id, progress: null });
   expect((await request.get(pathURL, { headers: authorization(unrelatedStudent) })).status()).toBe(403);
   expect((await request.post(complete, { headers: authorization(unrelatedStudent) })).status()).toBe(403);
+  await page.goto(`/student/nce?courseId=${courseId}`);
+  const card = (title: string) => page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: title, exact: true }),
+  });
+  // Finish session restoration before reloading the protected path.
+  await expect(card(lesson!.title)).toBeVisible();
+  await page.reload();
+  await expect(card(lesson!.title).getByText("Completed", { exact: true })).toBeVisible();
+  await expect(card(next.title).getByText("Ready", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: `Open ${lesson!.title}`, exact: true }).click();
+  await expect(page.getByText("Lesson completed", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Next lesson" }).click();
   await expect(page).toHaveURL(`/student/nce/courses/${courseId}/lessons/${next.id}`);
   await expect(page.getByRole("heading", { name: next.title, exact: true })).toBeVisible();
