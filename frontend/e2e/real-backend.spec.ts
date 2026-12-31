@@ -140,8 +140,14 @@ async function watchWorkspace(
     }).observe(document, {
       childList: true, subtree: true, characterData: true, attributeFilter: ['value'],
     });
+    performance.mark('workspace-observer-ready');
   }, { email, role, name: fullName, items });
-  return unexpected;
+  return async () => {
+    const ready = await page.evaluate(() =>
+      performance.getEntriesByName('workspace-observer-ready', 'mark').length);
+    expect(ready, 'Workspace monitoring must start in this document').toBe(1);
+    expect(unexpected).toEqual([]);
+  };
 }
 
 async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[]) {
@@ -150,7 +156,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
-    const unexpected = await watchWorkspace(tab, user, items);
+    const checkWorkspace = await watchWorkspace(tab, user, items);
     // Navigation and the profile module both fetch /me. In the Vite
     // browser suite identify the profile caller explicitly and hold only
     // its first real response. Fail closed if the source cannot be identified.
@@ -177,19 +183,23 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
       let profileSeen = false;
       let loadingEnded = false;
       function observeRestore() {
-        const loading = document.querySelector('[role="status"]')?.textContent === 'Loading...';
+        const visible = (node: Element) => node.getClientRects().length > 0 &&
+          getComputedStyle(node).visibility === 'visible';
+        const loading = Array.from(document.querySelectorAll('[role="status"]')).some((node) =>
+          visible(node) && node.textContent?.trim() === 'Loading...');
         if (loading) loadingStarted = true;
         if (loadingStarted && !loading && !loadingEnded) {
           loadingEnded = true;
           performance.mark('restore-loading-ended');
         }
-        if (!profileSeen && document.querySelector('#profile-email, #profile-name, h1')) {
+        const profile = document.querySelectorAll('#profile-email, #profile-name, h1');
+        if (!profileSeen && Array.from(profile).some(visible)) {
           profileSeen = true;
           performance.mark('restore-profile');
         }
       }
       new MutationObserver(observeRestore).observe(document, {
-        childList: true, subtree: true, characterData: true,
+        childList: true, subtree: true, characterData: true, attributes: true,
       });
     }, me);
     for (const navigate of [() => tab.goto(path), () => tab.reload()]) {
@@ -208,7 +218,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         const refreshing = tab.waitForRequest(refresh);
         await navigate();
         await refreshing;
-        const loading = tab.getByRole('status').filter({ hasText: 'Loading...' });
+        const loading = tab.getByRole('status').filter({ hasText: /^Loading\.\.\.$/ });
         await expect(loading).toBeVisible();
         await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
         const rotated = tab.waitForResponse(refresh);
@@ -219,14 +229,23 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         await tab.waitForFunction(() => performance.getEntriesByName('identity-held').length === 1,
           undefined, { timeout: 10000 });
         const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
-        if (await heading.isVisible()) {
-          await expect(tab.locator('nav[aria-label="Workspace"] button .truncate').first()).toBeVisible();
+        // Let the sidebar finish and give the lazy route a bounded render
+        // window before releasing identity. A slow chunk proves nothing.
+        await expect(tab.locator('nav[aria-label="Workspace"] button .truncate').first()).toBeVisible();
+        const rendered = await heading.waitFor({ timeout: 3000 }).then(() => true, (error) => {
+          if (error.name !== 'TimeoutError') throw error;
+          return false;
+        });
+        if (rendered) {
           await expect(tab.locator('#profile-email')).toHaveValue(user.email);
           await expect(tab.locator('#profile-role')).toHaveValue(user.role);
           await expect(tab.locator('#profile-name')).toHaveValue(user.fullName);
           await expect(tab.getByRole('button', { name: 'Edit Profile' })).toBeDisabled();
         } else {
           await expect(loading).toBeVisible();
+          test.info().annotations.push({ type: 'AUTH-11 inconclusive', description:
+            user.role + ' route still loading during the observation window.' });
+          console.warn('AUTH-11 INCONCLUSIVE', user.role);
         }
         await tab.evaluate(() => window.dispatchEvent(new Event('resume-identity')));
         // Navigation and the editor may fetch independently. A successful
@@ -259,7 +278,7 @@ async function checkDeepLink(page: Page, user: AuthResponse['user'], items: Work
         await expect(tab.locator('#profile-email')).toHaveValue(user.email);
         await expect(tab.locator('#profile-role')).toHaveValue(user.role);
         await expect(tab).toHaveURL(path);
-        expect(unexpected).toEqual([]);
+        await checkWorkspace();
       } finally {
         resume();
         tab.off('request', collect);
@@ -350,7 +369,7 @@ for (const account of accounts) {
       await expect(workspace.first()).toBeVisible();
       expect(await notices.evaluate((stop) => stop())).toBe(1);
       await notices.dispose();
-      const unexpected = await watchWorkspace(page, auth.user, items);
+      const checkWorkspace = await watchWorkspace(page, auth.user, items);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
@@ -366,7 +385,7 @@ for (const account of accounts) {
         await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
         await checkDashboard(page, auth.user);
         await expect(workspace.first()).toBeVisible();
-        expect(unexpected).toEqual([]);
+        await checkWorkspace();
       }
 
       await checkDeepLink(page, auth.user, items);
