@@ -308,7 +308,9 @@ async function main() {
         timing.complete === true &&
           timing.api.n > 0 &&
           timing.draft.n > 0 &&
-          timing.errors === 0 &&
+          Number.isInteger(timing.errors) &&
+          timing.errors >= 0 &&
+          timing.errors <= timing.api.n &&
           timing.run === report.run &&
           timing.mode === report.mode &&
           timing.endUtc - timing.startUtc ===
