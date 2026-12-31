@@ -9,6 +9,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { checkDashboard, checkDestinations, checkWorkspaceLinks, type WorkspaceItem } from './classroom-dashboard';
 import { checkHome } from './classroom-home';
 import { apiBaseURL, baseURL as classroomOrigin, healthURL } from './classroom-targets';
+import { checkDistinctInboxes, checkUnread, unreadCount, watchUnread } from './classroom-unread';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -64,17 +65,20 @@ test.beforeAll(async ({ request, baseURL }) => {
   expect(baseURL === classroomOrigin).toBe(true);
   const response = await request.get(healthURL, { timeout: 5_000 });
   expect(response.ok(), `Backend health check failed at ${healthURL}`).toBeTruthy();
+  await checkDistinctInboxes(request, accounts, testPassword);
 });
 
 // Remember a transient render even if a later redirect replaces the DOM.
 async function watchWorkspace(
   page: Page, { email, role, fullName }: AuthResponse['user'], items: WorkspaceItem[],
+  unread: number,
 ) {
   // Keep the evidence outside the document across full-page redirects.
   const unexpected: string[] = [];
   await page.exposeFunction('reportForeignView', (view: string) => {
     unexpected.push(view);
   });
+  await watchUnread(page, role, unread);
   await page.addInitScript((expected) => {
     const report = (window as Window & { reportForeignView?: (name: string) => void }).reportForeignView;
     if (!report) throw new Error('Missing workspace observer binding.');
@@ -131,17 +135,19 @@ async function watchWorkspace(
       performance.getEntriesByName('workspace-observer-ready', 'mark').length);
     expect(ready, 'Workspace monitoring must start in this document').toBe(1);
     await checkWorkspaceLinks(page, items);
+    await checkUnread(page, role, unread);
+    expect(await page.evaluate(() => performance.getEntriesByName('unread-observer-ready').length)).toBe(1);
     expect(unexpected).toEqual([]);
   };
 }
 
-async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[]) {
+async function checkDeepLink(page: Page, user: AuthResponse['user'], items: WorkspaceItem[], unread: number) {
   const tab = await page.context().newPage();
   const path = `/${user.role}/profile`;
   const refresh = `${apiBaseURL}/auth/refresh`;
   const me = `${apiBaseURL}/me`;
   try {
-    const checkWorkspace = await watchWorkspace(tab, user, items);
+    const checkWorkspace = await watchWorkspace(tab, user, items, unread);
     // Navigation and the profile module both fetch /me. In the Vite
     // browser suite identify the profile caller explicitly and hold only
     // its first real response. Fail closed if the source cannot be identified.
@@ -380,7 +386,9 @@ for (const account of accounts) {
       await checkWorkspaceLinks(page, items);
       expect(await notices.evaluate((stop) => stop())).toBe(1);
       await notices.dispose();
-      const checkWorkspace = await watchWorkspace(page, auth.user, items);
+      const unread = await unreadCount(page.request, auth.accessToken, auth.user.id);
+      await checkUnread(page, account.role, unread);
+      const checkWorkspace = await watchWorkspace(page, auth.user, items, unread);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
@@ -406,7 +414,7 @@ for (const account of accounts) {
         await checkWorkspace();
       }
 
-      await checkDeepLink(page, auth.user, items);
+      await checkDeepLink(page, auth.user, items, unread);
       await page.getByRole('button', { name: 'NCE', exact: true }).click();
       await expect(page).toHaveURL('/');
       await expect(page.locator('section:has(picture) h1')).toBeVisible();
