@@ -96,6 +96,8 @@ const completedDraft = {
 
 beforeEach(() => {
   hasGrade = true;
+  grade.feedback = 'Original';
+  grade.updatedAt = '2026-01-01T00:00:00.000Z';
   save.mockReset();
   draftState.current = completedDraft;
   [regenerate, approve, finalize, reject, request].forEach((mock) => {
@@ -257,6 +259,29 @@ test.each(['Approve', 'Finalize'])('%s posts Teacher feedback and retries only t
   });
   await waitFor(() => assert.equal(button('Update Grade').disabled, false));
   assert.equal(teacherFeedback().value, 'Teacher D');
+  assert.equal(save.mock.calls.length, 1);
+});
+
+test.each([false, true])('retry normalizes only the submitted feedback before later review (edited %s)', async (edited) => {
+  hasGrade = false;
+  save.mockImplementationOnce(async () => { hasGrade = true; return grade; });
+  let finish!: (result: { gradeUpdatedAt: string }) => void;
+  approve.mockRejectedValueOnce(new Error('Offline'))
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const view = render(<TeacherGradeFormPage submissionId={submission.id} />);
+  fireEvent.click(button('Approve after posting grade'));
+  fireEvent.click(button('Post Grade'));
+  await waitFor(() => assert.equal(approve.mock.calls.length, 1));
+  edit(teacherFeedback(), ' Revised ');
+  fireEvent.click(button('Retry approval'));
+  if (edited) edit(teacherFeedback(), 'New local note');
+  finish({ gradeUpdatedAt: '2026-01-02T00:00:00.000Z' });
+  await waitFor(() => assert.equal(button('Update Grade').disabled, false));
+  grade.updatedAt = '2026-01-03T00:00:00.000Z';
+  grade.feedback = 'Later teacher comment';
+  view.rerender(<TeacherGradeFormPage submissionId={submission.id} />);
+  fireEvent.click(button('Review current grade'));
+  assert.equal(teacherFeedback().value, edited ? 'New local note' : 'Later teacher comment');
   assert.equal(save.mock.calls.length, 1);
 });
 
