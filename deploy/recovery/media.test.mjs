@@ -34,6 +34,7 @@ test("recover the complete tree and only accepted media under their original key
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
   mkdirSync(join(copy, "assets/nce"), { recursive: true });
+  mkdirSync(join(copy, "assets/nce/empty"));
   mkdirSync(join(copy, "objects"));
   writeFileSync(join(copy, "assets/.keep"), "");
   writeFileSync(join(copy, "files.json"), "[]");
@@ -45,6 +46,11 @@ test("recover the complete tree and only accepted media under their original key
   writeFileSync(join(copy, "objects", id), bytes);
   const before = await inventory(copy, "original");
   cpSync(copy, target, { recursive: true });
+  const emptyDirectory = join(target, "assets/nce/empty");
+  rmSync(emptyDirectory, { recursive: true });
+  assert.notDeepEqual(await inventory(target, "original"), before);
+  mkdirSync(emptyDirectory);
+  assert.deepEqual(await inventory(target, "original"), before);
   for (const file of [asset, "objects/" + id]) {
     rmSync(join(target, file));
     if (file === asset) {
