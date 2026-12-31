@@ -268,16 +268,20 @@ async function checkBounds(teacher: Page, apiBase: string, id: string, student: 
     headers: { authorization: 'Bearer ' + grader },
     data: {
       expectedSubmissionVersion: 1, expectedGradeUpdatedAt: grade.updatedAt,
-      rawScore, finalScore: 75, adjustments: [{ reason: 'Bonus', delta }, ...offsets],
+      rawScore, finalScore: (rawScore ?? 75) + delta, adjustments: [{ reason: 'Bonus', delta }, ...offsets],
     },
   });
-  const edits = await Promise.all([edit(10, 65), edit(0)]);
+  const edits = await Promise.all([edit(10, 65), edit(-5)]);
   expect(edits.map((response) => response.status()).sort()).toEqual([200, 409]);
   const current = await (await read()).json();
   expect(current.updatedAt).not.toBe(grade.updatedAt);
   expect(Number(current.rawScore) + current.adjustments[0].delta).toBe(Number(current.finalScore));
   expect(current.adjustments.slice(1)).toEqual(offsets);
   expect(current.feedback).toBe(feedback);
+  // Whichever writer won, moving raw points to the wrong boundary must
+  // account for its retained bonus or deduction on a partial request.
+  await reject({ rawScore: current.adjustments[0].delta > 0 ? 75 : 0 });
+  expect(await (await read()).json()).toEqual(current);
 
   // The open form still has the earlier revision. A real rejected correction
   // should fetch the winning grade without losing feedback or silently retrying.
