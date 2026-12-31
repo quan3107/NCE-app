@@ -215,9 +215,9 @@ model Grade {
   submissionId    String     @map("submission_id") @db.Uuid
   graderId        String     @map("grader_id") @db.Uuid
   rubricBreakdown Json?      @map("rubric_breakdown")
-  rawScore        Decimal?   @map("raw_score") @db.Decimal(5, 2)
+  rawScore        Decimal?   @map("raw_score") @db.Decimal(7, 2)
   adjustments     Json?
-  finalScore      Decimal?   @map("final_score") @db.Decimal(5, 2)
+  finalScore      Decimal?   @map("final_score") @db.Decimal(7, 2)
   band            Decimal?   @map("band") @db.Decimal(3, 1)
   feedback        String?    @map("feedback_md")
   gradedAt        DateTime?  @map("graded_at") @db.Timestamptz
