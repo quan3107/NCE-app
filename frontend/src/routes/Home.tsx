@@ -15,7 +15,7 @@ import { useHomepageContentQuery } from '@features/marketing/api'
 import { getIconComponent } from '@features/marketing/iconMap'
 import { useRouter } from '@lib/router'
 
-export function HomeRoute() {
+export function HomeRoute({ courseScope }: { courseScope?: string | null }) {
   const { navigate } = useRouter()
   const homepageQuery = useHomepageContentQuery()
   useEffect(preloadHeroArtwork, [])
@@ -77,10 +77,13 @@ export function HomeRoute() {
         sectionDescription={content.howItWorks.description}
         features={features}
       />
-      <FeaturedCourses
-        onSelectCourse={(courseId) => navigate(`/courses/${courseId}`)}
-        onViewAll={() => navigate('/courses')}
-      />
+      {courseScope !== null && (
+        <FeaturedCourses
+          key={courseScope}
+          onSelectCourse={(courseId) => navigate(`/courses/${courseId}`)}
+          onViewAll={() => navigate('/courses')}
+        />
+      )}
       <CallToAction
         onCreateAccount={() => navigate('/login')}
         onContact={() => navigate('/contact')}

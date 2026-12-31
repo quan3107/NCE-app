@@ -4,7 +4,8 @@
  * Why: Centralized data fetching with caching for marketing content
  */
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@lib/apiClient";
 import {
     getContactAttempt,
@@ -26,7 +27,7 @@ const CMS_KEYS = {
 };
 
 const fetchHomepageContent = async (): Promise<HomepageContent> =>
-    apiClient<HomepageContent>("/cms/homepage-content", { auth: "none" });
+    apiClient<HomepageContent>("/cms/homepage-content", { auth: "none", credentials: "omit" });
 
 const fetchAboutPageContent = async (): Promise<AboutPageContent> =>
     apiClient<AboutPageContent>("/cms/about-page-content", { auth: "none" });
@@ -53,12 +54,30 @@ const submitContact = async (
     return response;
 };
 
+// Only credential-free content belongs here. Keep the public query alive
+// across sign-in while allowing successful CMS changes to refresh it.
+export const homepageClient = new QueryClient();
+
+export async function invalidateHomepageContent() {
+    const filters = { queryKey: CMS_KEYS.homepage };
+    // A first load may have read the old revision before publication.
+    await homepageClient.cancelQueries(filters);
+    await homepageClient.invalidateQueries(filters);
+}
+
 export function useHomepageContentQuery() {
+    useEffect(() => {
+        homepageClient.mount();
+        return () => homepageClient.unmount();
+    }, []);
     return useQuery({
         queryKey: CMS_KEYS.homepage,
         queryFn: fetchHomepageContent,
+        retry: 0,
+        gcTime: 0,
+        refetchOnWindowFocus: false,
         staleTime: 1000 * 60 * 60,
-    });
+    }, homepageClient);
 }
 
 export function useAboutPageContentQuery() {
