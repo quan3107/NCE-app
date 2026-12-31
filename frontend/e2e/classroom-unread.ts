@@ -1,6 +1,6 @@
 // frontend/e2e/classroom-unread.ts checks the same notification counts
 // the workspace displays, including transient values during restoration.
-import { expect, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 import { trackDocumentReads } from './classroom-requests';
 import { apiBaseURL } from './classroom-targets';
@@ -14,12 +14,11 @@ export async function readInbox(request: APIRequestContext, token: string, userI
   const response = await request.get(apiBaseURL + '/notifications', {
     headers: { authorization: 'Bearer ' + token }, maxRedirects: 0,
   });
-  return ownedInbox(response, userId);
+  expect(response.status()).toBe(200);
+  return ownedInbox(await response.json(), userId);
 }
 
-async function ownedInbox(response: APIResponse | Response, userId: string) {
-  expect(response.status()).toBe(200);
-  const rows: Notification[] = await response.json();
+function ownedInbox(rows: Notification[], userId: string) {
   expect(rows.every((row) => row.userId === userId)).toBe(true);
   const ids = rows.map((row) => row.id).sort();
   expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
@@ -56,13 +55,11 @@ export async function checkDistinctInboxes(
 
 // A failed inbox read also renders zero. Require the browser's own GET
 // on each document before comparing the UI to the independent API count.
-export function trackInboxes(page: Page) {
-  const reads = trackDocumentReads(page, apiBaseURL + '/notifications');
+export async function trackInboxes(page: Page) {
+  const reads = await trackDocumentReads<Notification[]>(page, apiBaseURL + '/notifications');
   return async (userId: string, expected: Inbox) => {
-    for (const request of await reads.take()) {
-      const response = await request.response();
-      expect(response).not.toBeNull();
-      const actual = await ownedInbox(response!, userId);
+    for (const rows of await reads.take()) {
+      const actual = ownedInbox(rows, userId);
       expect(actual.unread).toBe(expected.unread);
       expect(actual.ids.length).toBe(expected.ids.length);
       expect(actual.ids.every((id, index) => id === expected.ids[index])).toBe(true);
