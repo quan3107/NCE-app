@@ -31,6 +31,7 @@ test("fixed labels keep retained failures and new stalls separate", () => {
 const due = Date.parse("2026-12-31T00:00:00Z") / 1000;
 const scheduled = (slot) => ({
   slot,
+  dispatchedAt: slot,
   startedAt: slot,
   completedAt: slot + 120,
 });
@@ -50,7 +51,7 @@ test("manual points and later scheduled successes cannot cover a missing timer s
   const prior = { captures: history, verifiedPointAt: due - 10800 };
   assert.deepEqual(check({ ...prior, checkedAt: due + 1859 }), []);
   assert.deepEqual(check(prior), ["missed-capture"]);
-  const manual = { ...scheduled(due), slot: null };
+  const manual = { ...scheduled(due), slot: null, dispatchedAt: null };
   assert.deepEqual(check({ captures: [...history, manual] }), [
     "missed-capture",
   ]);
@@ -76,22 +77,51 @@ test("a pre-deadline heartbeat followed by silence fails at slot plus 36 minutes
   assert.deepEqual(check({ checkedAt: due + 31 * 60 }, deadline), []);
   assert.deepEqual(check({ checkedAt: due + 32 * 60 }, deadline), []);
 });
+test("independent watchdog verifies the receipt at the scheduled deadline", () => {
+  const deadline = due + 36 * 60;
+  const receipt = { slot: due, receivedAt: deadline, report: sample };
+  const verify = (data, when = deadline) =>
+    alerts("watchdog", data, when * 1000);
+  assert.deepEqual(verify(receipt), []);
+  assert.deepEqual(verify({ ...receipt, receivedAt: deadline - 60 }), []);
+  assert.deepEqual(verify(null), ["receipt"]);
+  assert.deepEqual(
+    verify({ ...receipt, receivedAt: deadline + 1 }, deadline + 1),
+    ["receipt"],
+  );
+  assert.deepEqual(verify({ ...receipt, slot: due - 10800 }), ["receipt"]);
+  assert.deepEqual(
+    verify({ ...receipt, report: { ...sample, checkedAt: due + 1859 } }),
+    ["receipt"],
+  );
+  assert.deepEqual(
+    verify({
+      ...receipt,
+      report: { ...sample, captures: history, verifiedPointAt: due - 10800 },
+    }),
+    ["missed-capture"],
+  );
+});
 test("completion time, independent observation and evaluation have different deadlines", () => {
   const observed = due + 1920;
-  const jitter = (delay, duration) =>
+  const jitter = (delay, duration, preparation = 0) =>
     check({
       captures: [
         ...history,
         {
           slot: due,
-          startedAt: due + delay,
+          dispatchedAt: due + delay,
+          startedAt: due + delay + preparation,
           completedAt: due + delay + duration,
         },
       ],
-      verifiedPointAt: due + delay,
+      verifiedPointAt: due + delay + preparation,
       checkedAt: observed,
     });
   assert.deepEqual(jitter(45, 1785), []);
+  assert.deepEqual(jitter(0, 1840, 55), ["missed-capture"]);
+  assert.deepEqual(jitter(0, 1800, 55), []);
+  assert.deepEqual(jitter(61, 600), ["missed-capture"]);
   assert.deepEqual(jitter(60, 1800), []);
   assert.deepEqual(jitter(61, 1800), ["missed-capture"]);
   assert.deepEqual(jitter(0, 1801), ["missed-capture"]);
