@@ -30,6 +30,13 @@ export function addPoints(left: number, right: number) {
   return (Math.round(left * 100) + Math.round(right * 100)) / 100;
 }
 
+// At 2^46 distinct hundredths can parse identically. Below that boundary
+// recover exact cents without rounding a floating-point product.
+export function adjustmentCents(delta: number) {
+  if (!precise(delta) || Math.abs(delta) >= 2 ** 46) return Number.NaN;
+  return Number(delta.toFixed(2).replace('.', ''));
+}
+
 // Keep historical reasons and valid deltas intact. Never silently round
 // a saved value or create an adjustment for an unadjusted submission.
 export function adjustmentCorrection(
@@ -46,11 +53,11 @@ export function adjustmentCorrection(
   }));
   // An individual delta may exceed the maximum when another offsets it.
   // Accumulate in hundredths and validate the resulting score below.
-  const validDelta = (delta: number) => precise(delta) && Number.isSafeInteger(Math.round(delta * 100));
+  const validDelta = (delta: number) => Number.isFinite(adjustmentCents(delta));
   let cents = 0;
   for (const { delta } of corrected) {
-    cents += Math.round(delta * 100);
-    if (!validDelta(delta) || !Number.isSafeInteger(cents)) {
+    cents += adjustmentCents(delta);
+    if (!Number.isSafeInteger(cents)) {
       cents = Number.NaN;
       break;
     }
