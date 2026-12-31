@@ -99,9 +99,10 @@ profiles per actor. Never run the local suite against the rehearsal.
    or identity. Reverse roles using the peer's submission. Both
    directions must pass before closing #309.
 3. **AUTH-09** — Run the approved Google steps for each supported role
-   with its own approved test identity. Check one new session, cleared
-   temporary cookies, allowed return and the original profile. Mark
-   missing approvals blocked. Never bypass the edge or enable fixtures.
+   with its own approved test identity and no concurrent activity.
+   Require cleared temporary cookies, an allowed return and the
+   original profile. Verify session counts below. Mark missing
+   approvals blocked. Never bypass the edge or enable fixtures.
 4. **DG-01** — Run the approved inbox check last on a disposable
    password account. First sign in independently in two clean profiles.
    Require a successful refresh and matching authenticated profile in
@@ -112,6 +113,24 @@ profiles per actor. Never run the local suite against the rehearsal.
    automatic retries for these observations. Missing or already expired
    credentials cannot prove revocation. Also check reuse and expiry
    denial and the replacement password. Keep other test accounts intact.
+
+## Count hosted session families for AUTH-09
+
+Require authorized read-only inspection of `auth_sessions` scoped by
+`user_id` to the single synthetic identity. Immediately before Google
+sign-in, after the callback settles and after one reload, group rows
+by `family_id`. Compare the complete family sets privately, including
+replaced and revoked rows, so a second short-lived family cannot hide.
+Separately count rows per family with `revoked_at`, `replaced_at` and
+`"deletedAt"` all null and `expires_at` later than database time.
+
+Require one new family after sign-in and exactly one active row in
+it. Reload must not add a family. Check the prior active row is
+replaced and the new active row's `rotated_from_id` refers to it in
+the same family. Verify pre-existing families are unchanged. Stop on
+an unexplained change, missing evidence or concurrent cleanup. Keep
+only aggregate counts and the rotation outcome, never identifiers,
+cookies or hashes. Repeat independently for each role.
 
 ## Evidence for each workflow
 
