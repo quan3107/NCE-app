@@ -13,6 +13,8 @@ and
 
 ## Backend
 
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** 17 local auth checks passed, including PostgreSQL recovery with intercepted delivery. Hosted Google and inbox checks remain open.
+
 - **2026-12-31 Encrypted capture.** The [PostgreSQL 17 drill](deploy/recovery/capture.md) uses a shared snapshot for the dump, cluster role evidence and row fingerprints. Restic restored the synthetic bundle locally. Hosted custody remains open.
 
 - **2026-12-31 External readiness.** The [offline probe tests](deploy/monitor/readiness.md) cover challenges, stale readiness, timeout and denial. External IP and alert delivery remain open.
@@ -409,6 +411,8 @@ and
 - **Archived milestone:** PR-40 introduced the NCE content schema and `seed:nce-content`; full details remain in the backend archive.
 
 ## Frontend
+
+- **2026-12-31 [Classroom access](deploy/classroom/README.md).** Chromium passed three password sessions and seven loopback OAuth cases. All six foreign dashboard and API combinations were denied. Physical phone and hosted checks remain open.
 
 - **2026-12-30 bucket CORS** Local Chromium sent a preflight and one direct upload, read the object and headers, and blocked unapproved origins, headers and methods. [Real bucket checks](deploy/storage/cors.md) remain open.
 
