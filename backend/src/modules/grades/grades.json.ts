@@ -6,19 +6,30 @@
  */
 import express, { type RequestHandler } from 'express'
 import iconv from 'iconv-lite'
-import { createHttpError } from '../../utils/httpError.js'
 
+const members = /("(?:[^"\\]|\\.)*")(?:\s*:\s*(-?[0-9][0-9.eE+-]*))?/g
 const pointFields = new Set(['rawScore', 'finalScore', 'points', 'maxScore', 'delta'])
 
 export function validPointTokens(source: string) {
   // Consume complete strings so quoted feedback cannot masquerade as a
   // field. Decode escaped property names only for numeric object members.
-  const members = /("(?:[^"\\]|\\.)*")(?:\s*:\s*(-?[0-9][0-9.eE+-]*))?/g
   for (const [, key, token] of source.matchAll(members)) {
     if (token === undefined || !pointFields.has(JSON.parse(key))) continue
     if (!/^-?\d+(?:\.\d{1,2})?$/.test(token)) return false
   }
   return true
+}
+
+// Keep the original numeric spelling only at the assignment's point limit.
+// IELTS questions and unrelated metadata can also contain numeric fields.
+export function validMaximumToken(source: string) {
+  const quoted = source.replace(members, (member, key, token) =>
+    token !== undefined && JSON.parse(key) === 'maxScore'
+      ? key + ':' + JSON.stringify(token)
+      : member,
+  )
+  const maximum = JSON.parse(quoted)?.assignmentConfig?.maxScore
+  return maximum == null || /^-?\d+(?:\.\d{1,2})?$/.test(maximum)
 }
 
 export const pointJson: RequestHandler = (req, res, next) => {
@@ -28,7 +39,9 @@ export const pointJson: RequestHandler = (req, res, next) => {
     verify(_req, _res, body, encoding) {
       try {
         // Match Express's decoder, including UTF-16 byte order detection.
-        invalid = !validPointTokens(iconv.decode(body, encoding))
+        const source = iconv.decode(body, encoding)
+        invalid =
+          req.method === 'PUT' ? !validPointTokens(source) : !validMaximumToken(source)
       } catch {
         invalid = true
       }
@@ -36,16 +49,8 @@ export const pointJson: RequestHandler = (req, res, next) => {
   })
   parse(req, res, (error) => {
     if (error) return next(error)
-    // The grade service knows the assignment type. A valid IELTS
-    // half-band can be expressed as 7.500 or 7.5e0 in JSON.
-    if (req.method === 'PUT') {
-      res.locals.invalidPointTokens = invalid
-      return next()
-    }
-    if (invalid)
-      return next(
-        createHttpError(400, 'Use decimal scores with at most two decimal places.'),
-      )
+    // The service resolves the assignment type, including PATCH without type.
+    res.locals.invalidPointTokens = invalid
     next()
   })
 }
