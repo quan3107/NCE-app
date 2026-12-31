@@ -1,6 +1,7 @@
 /** Teacher grade logic tests preserve criterion identity across rubric changes. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { adjustmentCents } from '../src/features/assignments/components/teacherGrade.points';
 
 import {
   calculateIeltsBandFromScores,
@@ -27,6 +28,13 @@ test('exact criteria win before normalized matches are considered', () => {
   const values = uniqueRubricValues(rows, current);
   assert.deepEqual(labels.map(values), [3, 4]);
   assert.equal(uniqueRubricValues(rows.slice(0, 1), current)(labels[1]), undefined);
+});
+
+test('adjustments retain exact cents until adjacent hundredths become indistinguishable', () => {
+  assert.equal(adjustmentCents(35184372088832.02), 3518437208883202);
+  assert.equal(adjustmentCents(-35184372088832.01), -3518437208883201);
+  assert.ok(Number.isNaN(adjustmentCents(Number('70368744177664.02'))));
+  assert.ok(Number.isNaN(adjustmentCents(Number('-70368744177664.01'))));
 });
 
 test('accepts only complete decimal exponents representable in hundredths', () => {
