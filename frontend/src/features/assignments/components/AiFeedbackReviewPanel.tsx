@@ -47,6 +47,8 @@ type AiFeedbackReviewPanelProps = {
   assignment: Assignment;
   feedback: string;
   hasExistingGrade: boolean;
+  expectedGradeUpdatedAt?: string;
+  onGradeSaved?: (revision: string) => void;
   onFeedbackChange: (feedback: string) => void;
   onPendingDecisionChange?: (decision: AiFeedbackPendingDecision | null) => void;
   pendingDecision?: AiFeedbackPendingDecision | null;
@@ -89,6 +91,8 @@ export function AiFeedbackReviewPanel({
   assignment,
   feedback,
   hasExistingGrade,
+  expectedGradeUpdatedAt,
+  onGradeSaved,
   onFeedbackChange,
   onPendingDecisionChange,
   pendingDecision,
@@ -218,10 +222,11 @@ export function AiFeedbackReviewPanel({
       return;
     }
     try {
-      await approveMutation.mutateAsync({
+      const saved = await approveMutation.mutateAsync({
         draftId: draft.id,
-        payload: { feedbackMd },
+        payload: { feedbackMd, ...(expectedGradeUpdatedAt && { expectedGradeUpdatedAt }) },
       });
+      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt);
       onFeedbackChange(feedbackMd);
       clearPendingDecision();
       toast.success('AI feedback approved into grade feedback.');
@@ -241,10 +246,11 @@ export function AiFeedbackReviewPanel({
       return;
     }
     try {
-      await finalizeMutation.mutateAsync({
+      const saved = await finalizeMutation.mutateAsync({
         draftId: draft.id,
-        payload: { feedbackMd },
+        payload: { feedbackMd, ...(expectedGradeUpdatedAt && { expectedGradeUpdatedAt }) },
       });
+      if (saved.gradeUpdatedAt) onGradeSaved?.(saved.gradeUpdatedAt);
       onFeedbackChange(feedbackMd);
       clearPendingDecision();
       toast.success('AI feedback finalized as teacher feedback.');
