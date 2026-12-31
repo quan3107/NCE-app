@@ -55,6 +55,8 @@ export function validateGradePoints(
     const value = payload[key] ?? previous?.[key]
     if (value != null) check(Number(value))
   }
+  // Only newly supplied adjustments are subject to point precision.
+  for (const { delta } of payload.adjustments ?? []) check(Math.abs(delta))
   // Accumulate hundredths so 0.1 + 0.2 stays within a 0.30 limit.
   const breakdown = gradePayloadSchema.shape.rubricBreakdown.safeParse(
     payload.rubricBreakdown ?? previous?.rubricBreakdown ?? [],
