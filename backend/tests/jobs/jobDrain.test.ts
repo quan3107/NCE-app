@@ -3,12 +3,13 @@ import { setImmediate } from 'node:timers/promises'
 import PgBoss from 'pg-boss'
 import { it, vi, expect } from 'vitest'
 import { trackWorkerPolls } from '../../src/jobs/jobDrain.js'
+import { deferred } from '../setup/deferred.js'
 
 it('stops new polling and waits for an outstanding fetch, handler and acknowledgment', async () => {
   const name = 'drain.test'
-  const fetched = Promise.withResolvers<{ rows: unknown[] }>()
-  const written = Promise.withResolvers<void>()
-  const ack = Promise.withResolvers<{ rows: unknown[] }>()
+  const fetched = deferred<{ rows: unknown[] }>()
+  const written = deferred()
+  const ack = deferred<{ rows: unknown[] }>()
   // The real manager reads table existence, schema version and queue cache
   // during startup. Only SQL is replaced, so work/offWork use real scheduling.
   const query = vi
