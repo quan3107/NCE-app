@@ -79,22 +79,24 @@ test('late work retains its earned score when the teacher posts a grade', async 
   expect(state.save.mock.calls[0][0].payload.finalScore).toBe(80);
 });
 
-test('a refetch cannot advance the version attached to existing feedback', async () => {
+test.each([false, true])('a replacement requires review and keeps feedback (graded %s)', async (graded) => {
+  if (graded) state.existingGrade = {
+    id: 'g', submissionId: 's', rawScore: 70, finalScore: 70, adjustments: 0, feedback: 'Previous',
+  };
   const view = render(<TeacherGradeFormPage submissionId="s" />);
   enter('Raw Score', '80');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep' } });
+  state.existingGrade = null;
   state.submission = { ...state.submission, version: 2 };
   view.rerender(<TeacherGradeFormPage submissionId="s" />);
   post();
-  await waitFor(() =>
-    expect(state.save).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          expectedSubmissionVersion: 1,
-          finalScore: 80,
-        }),
-      }),
-    ),
-  );
+  expect(state.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Review replacement submission' }));
+  expect((screen.getByLabelText('Raw Score') as HTMLInputElement).value).toBe('');
+  enter('Raw Score', '65');
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({ expectedSubmissionVersion: 2, finalScore: 65, feedbackMd: 'Keep' });
 });
 
 test('editing an existing grade preserves its historical adjustment without relabeling it', async () => {
