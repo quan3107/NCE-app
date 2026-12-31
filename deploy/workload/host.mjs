@@ -9,7 +9,7 @@ import {
   readdirSync,
 } from "node:fs";
 import { monitor, resources } from "./resources.mjs";
-import { check, reconcile } from "./integrity.mjs";
+import { check, reconcile, inspectPartial } from "./integrity.mjs";
 
 const require = createRequire(
   new URL("../../backend/package.json", import.meta.url),
@@ -315,6 +315,11 @@ async function main() {
       write("before", { ...state, run, mode });
       write("run", { run, mode, deadline });
       return { mode, ready: true };
+    }
+    if (action === "after" && readdirSync(dir).includes("partial.json")) {
+      const diagnostic = inspectPartial(read("before"), state, read("partial"));
+      write("diagnostic", diagnostic);
+      throw Error("Incomplete burst");
     }
     check(action === "after", "Unknown command");
     const report = reconcile(read("before"), state, read("receipts"));
