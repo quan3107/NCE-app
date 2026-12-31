@@ -12,7 +12,7 @@ const pointFields = new Set(['rawScore', 'finalScore', 'points', 'maxScore', 'de
 
 // Count digits through the last nonzero digit before Number can round
 // the mantissa or underflow. Moving the decimal never needs a power of ten.
-function representsHundredths(text: string) {
+export function representsHundredths(text: string) {
   const parts = /^-?(\d+|\d*\.\d+)(?:[eE]([+-]?\d+))?$/.exec(text)
   if (!parts) return false
   const [, mantissa, exponent = '0'] = parts
