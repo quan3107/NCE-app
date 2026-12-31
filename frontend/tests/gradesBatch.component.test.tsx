@@ -39,3 +39,35 @@ test('large grade lists retain every result across batches of at most 100 IDs', 
   expect(result.current.data!.map(grade => grade.submissionId)).toEqual(submissions.map(row => row.id));
   client.clear();
 });
+
+test.each([1, 2])('late assignment scales remap %i submissions without another request', async (count) => {
+  const submissions = Array.from({ length: count }, (_, index) => ({
+    id: 's' + index, assignmentId: 'a' + index, studentId: 'student', status: 'graded', version: 1,
+  })) as Submission[];
+  const grades = submissions.map(({ id }, index) => ({
+    id: 'grade-' + id, submissionId: id, finalScore: index ? '7.5' : '60',
+  }));
+  vi.mocked(apiClient).mockReset().mockResolvedValue(count === 1 ? grades[0] : { items: grades });
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const { result, rerender } = renderHook(
+    (assignments: Assignment[]) => useGradesQuery(submissions, assignments),
+    {
+      initialProps: [] as Assignment[],
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    },
+  );
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  const assignments = [
+    { id: 'a0', type: 'text', maxScore: 75 },
+    { id: 'a1', type: 'writing', maxScore: 9 },
+  ] as Assignment[];
+  rerender(assignments);
+  expect(result.current.data?.[0].scoreDisplay).toEqual({ kind: 'points', value: 60, max: 75 });
+  if (count === 2) {
+    expect(result.current.data?.[1].scoreDisplay).toEqual({ kind: 'ielts_band', value: 7.5, max: 9 });
+  }
+  rerender([{ ...assignments[0], maxScore: 80 }, assignments[1]]);
+  expect(result.current.data?.[0].scoreDisplay).toMatchObject({ max: 80 });
+  expect(apiClient).toHaveBeenCalledTimes(1);
+  client.clear();
+});
