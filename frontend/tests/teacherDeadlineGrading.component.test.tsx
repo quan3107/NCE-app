@@ -146,6 +146,47 @@ test.each([false, true])('does not invent missing scores during a feedback edit 
   });
 });
 
+test.each(['rawScore', 'finalScore'])('checks retained %s before a feedback update', async (field) => {
+  state.assignment.maxScore = 75;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 60, finalScore: 60,
+    [field]: 80, adjustments: 0, feedback: 'Original', rubricBreakdown: [],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Retain this' } });
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toContain('75');
+  enter('Raw Score', '75');
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({
+    rawScore: 75, finalScore: 75, feedbackMd: 'Retain this',
+  });
+});
+
+test.each([false, true])('corrects stale rubric totals without a loaded rubric (linked %s)', async (linked) => {
+  if (linked) state.assignment.assignmentConfig = { rubricId: 'missing' };
+  state.assignment.maxScore = 75;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 70, finalScore: 70,
+    adjustments: 0, feedback: 'Original',
+    rubricBreakdown: [{ criteria: 'First', points: 40 }, { criteria: 'Second', points: 40 }],
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } });
+  post();
+  expect(state.save).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toContain('75');
+  enter('Second', '35');
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({
+    rawScore: 75, finalScore: 75, feedbackMd: 'Keep this',
+    rubricBreakdown: [{ criterion: 'First', points: 40 }, { criterion: 'Second', points: 35 }],
+  });
+});
+
 test('does not copy conventional scores across similarly named tasks', () => {
   state.assignment.assignmentConfig = { rubricId: 'tasks' };
   state.existingGrade = {
