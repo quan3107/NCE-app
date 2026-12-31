@@ -40,6 +40,17 @@ the student's batch and page. Negative input sent no write. An
 intercepted 503 left the score and feedback intact and no official
 grade. Retrying without editing posted both fields once.
 
+The same student's seeded essay showed 7.5 as an IELTS band. A
+classmate received 404 for the single read and an empty grade batch
+for the posted work. On three additional disposable submissions,
+teacher API writes and learner reads distinguished 15/20 with an
+8 + 7 point breakdown, 0/20 and feedback without a numeric score.
+Chromium showed the matching results after retrying a simulated
+batch outage and after reload. Markup in the feedback remained
+literal. A separate empty account saw no results and could navigate
+to assignments. These are checks of stored results. Recheck a linked
+rubric and the actual browser outage path on the gated release.
+
 **GRADE-03 failed.** On a separate ungraded 75-point link submission,
 replacing 8 with an incomplete exponent (`e`) attempted a zero grade.
 The test intercepted the PUT and confirmed no grade existed. On
