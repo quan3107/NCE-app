@@ -2,6 +2,36 @@
 // so a restore race cannot randomly prevent session and logout coverage.
 import { expect, type Page } from '@playwright/test';
 
+import { getProfileInitials } from '../src/features/profile/profileInitials';
+import { checkDashboard } from './classroom-dashboard';
+
+type HomeUser = { id: string; email: string; fullName: string; role: 'student' | 'teacher' | 'admin' };
+
+async function checkMenu(page: Page, user: HomeUser) {
+  const menu = page.getByRole('button', { name: 'Open account menu', exact: true });
+  for (const name of ['Dashboard', 'Profile']) {
+    await expect(menu).toHaveText(getProfileInitials(user.fullName));
+    await menu.click();
+    const path = '/' + user.role + '/' + name.toLowerCase();
+    // Observe the first navigation so a role guard cannot hide a wrong destination.
+    const firstPath = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+      .then((frame) => new URL(frame.url()).pathname);
+    await page.getByRole('menuitem', { name, exact: true }).click();
+    expect(await firstPath).toBe(path);
+    await expect(page).toHaveURL(path);
+    if (name === 'Dashboard') {
+      await checkDashboard(page, user);
+    } else {
+      await expect(page.locator('#profile-email')).toHaveValue(user.email);
+      await expect(page.locator('#profile-role')).toHaveValue(user.role);
+      await expect(page.locator('#profile-name')).toHaveValue(user.fullName);
+    }
+    await page.getByRole('button', { name: 'NCE', exact: true }).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('section:has(picture) h1')).toBeVisible();
+  }
+}
+
 function gate() {
   let release!: () => void;
   const ready = new Promise<void>((resolve) => { release = resolve; });
@@ -11,7 +41,7 @@ function gate() {
 export async function checkHome(
   page: Page,
   api: string,
-  user: { id: string; email: string; role: string },
+  user: HomeUser,
   order: 'content-first' | 'refresh-first',
   visit: 'direct' | 'reload',
 ) {
@@ -70,4 +100,5 @@ export async function checkHome(
     contentGate.release();
     await page.unrouteAll({ behavior: 'wait' });
   }
+  await checkMenu(page, user);
 }
