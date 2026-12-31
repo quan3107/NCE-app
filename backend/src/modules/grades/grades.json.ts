@@ -10,12 +10,25 @@ import iconv from 'iconv-lite'
 const members = /("(?:[^"\\]|\\.)*")(?:\s*:\s*(-?[0-9][0-9.eE+-]*))?/g
 const pointFields = new Set(['rawScore', 'finalScore', 'points', 'maxScore', 'delta'])
 
+// Count digits through the last nonzero digit before Number can round
+// the mantissa or underflow. Moving the decimal never needs a power of ten.
+function representsHundredths(text: string) {
+  const parts = /^-?(\d+|\d*\.\d+)(?:[eE]([+-]?\d+))?$/.exec(text)
+  if (!parts) return false
+  const [, mantissa, exponent = '0'] = parts
+  const digits = mantissa.replace('.', '')
+  let end = digits.length
+  while (end > 0 && digits[end - 1] === '0') end--
+  const whole = mantissa.split('.')[0].length
+  return end === 0 || end - whole - Number(exponent) <= 2
+}
+
 export function validPointTokens(source: string) {
   // Consume complete strings so quoted feedback cannot masquerade as a
   // field. Decode escaped property names only for numeric object members.
   for (const [, key, token] of source.matchAll(members)) {
     if (token === undefined || !pointFields.has(JSON.parse(key))) continue
-    if (!/^-?\d+(?:\.\d{1,2})?$/.test(token)) return false
+    if (!representsHundredths(token)) return false
   }
   return true
 }
@@ -29,7 +42,7 @@ export function validMaximumToken(source: string) {
       : member,
   )
   const maximum = JSON.parse(quoted)?.assignmentConfig?.maxScore
-  return maximum == null || /^-?\d+(?:\.\d{1,2})?$/.test(maximum)
+  return maximum == null || representsHundredths(maximum)
 }
 
 export const pointJson: RequestHandler = (req, res, next) => {
