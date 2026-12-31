@@ -107,6 +107,18 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   const scoresEdited = scoreDraft?.key === gradeKey;
   const gradeCriteria = scoresEdited ? scoreDraft.criteria : loadedCriteria;
   const rubricDrivenMode = gradeCriteria.length > 0;
+  const rubricChanged = scoresEdited && JSON.stringify(gradeCriteria) !== JSON.stringify(loadedCriteria);
+
+  function reviewCurrentRubric() {
+    // Transfer matching draft values only. New criteria require an explicit score.
+    const prior = new Map(gradeCriteria.map((item) => [item.label, scoreInputs[item.key]]));
+    setScoreInputs(Object.fromEntries(loadedCriteria.map((item) => [
+      item.key, prior.get(item.label) ?? '',
+    ])));
+    if (!loadedCriteria.length) setRawScoreInput('');
+    setScoreDraft({ key: gradeKey, criteria: loadedCriteria });
+    setScoreError(null);
+  }
   const gradeCriteriaKey = useMemo(
     () =>
       gradeCriteria
@@ -125,7 +137,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
 
     const nextGradeStateKey = `${gradeKey}:${gradeCriteriaKey}:${rubricDrivenMode}`;
 
-    if (nextGradeStateKey === appliedGradeStateKey) {
+    if (scoresEdited || nextGradeStateKey === appliedGradeStateKey) {
       return;
     }
 
@@ -162,6 +174,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
     gradeCriteria,
     gradeCriteriaKey,
     gradeKey,
+    scoresEdited,
     gradesQuery.error,
     ieltsGradingMode,
     rubricDrivenMode,
@@ -246,7 +259,7 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
   }
 
   const handleSubmit = async () => {
-    if (pending.current) return;
+    if (pending.current || rubricChanged) return;
     setScoreError(null);
     if (gradeQueryIsSettling) {
       toast.error('Wait for the existing grade to finish loading before submitting.');
@@ -374,7 +387,14 @@ export function TeacherGradeFormPage({ submissionId }: { submissionId: string })
         description={`${assignment.title} - ${submission.studentName}`}
         showBack
       />
+      {rubricChanged && (
+        <div role="alert" className="mx-auto max-w-5xl space-y-2 p-4">
+          <p>The rubric changed. Review the current rubric before posting. Only scores with matching labels will carry over.</p>
+          <Button variant="outline" onClick={reviewCurrentRubric}>Review current rubric</Button>
+        </div>
+      )}
       <TeacherGradePanels
+        rubricChanged={rubricChanged}
         scoreError={scoreError}
         adjustments={adjustments}
         adjustmentFields={correction.fields}
