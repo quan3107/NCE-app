@@ -53,6 +53,8 @@ and
 
 - **2026-12-30 rehearsal coursework** The [class fixture](deploy/database/fixtures.md#verify-the-coursework) adds two courses, five enrollments, a listening draft and two graded submissions. A forced failure on the final assignment rolled back the entire class on isolated PostgreSQL 17.11.
 
+- **2026-12-31 Restored mail.** The [sender handoff](deploy/recovery/mail.md) holds restored queued, sending and uncertain email for private reconciliation. The hold blocks polling and admin resend. Live provider evidence and old-sender fencing remain open.
+
 - **2026-12-31 Crash and reboot rehearsal.** The [expanded Ubuntu run](deploy/README.md#crash-and-reboot-with-committed-coursework) on `c610b108` recovered automatically after an API crash and one approved guest reboot. All eight table hashes, including the listening draft’s instructions, the committed marker and both protected audio files matched at every checkpoint. Two fresh notification jobs completed within 69 seconds of the crash and 47 seconds of the reboot request. Hosted Tunnel and object checks remain open.
 
 - **2026-12-30 classroom mail** Verified [announcement and reminder delivery](deploy/auth/classroom.md) through the local queue with intercepted mail, including suppression after removal. Live scheduling and delivery remain open.
