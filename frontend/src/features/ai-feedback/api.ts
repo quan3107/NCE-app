@@ -8,6 +8,7 @@ import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
 
 import { ApiError, apiClient, type ApiClientOptions } from '@lib/apiClient';
 import { queryClient } from '@lib/queryClient';
+import { refreshGradesOnConflict } from '../grades/api';
 import type {
   WritingFeedbackApprovalRequest,
   WritingFeedbackBatchRequest,
@@ -296,6 +297,7 @@ export function useApproveWritingFeedbackMutation(submissionId: string) {
       draftId: string;
       payload: WritingFeedbackApprovalRequest;
     }) => approveWritingFeedback({ submissionId, draftId, payload }),
+    onError: refreshGradesOnConflict,
     onSuccess: () => invalidateWritingFeedback(submissionId),
   });
 }
@@ -309,6 +311,7 @@ export function useFinalizeWritingFeedbackMutation(submissionId: string) {
       draftId: string;
       payload: WritingFeedbackApprovalRequest;
     }) => finalizeWritingFeedback({ submissionId, draftId, payload }),
+    onError: refreshGradesOnConflict,
     onSuccess: () => invalidateWritingFeedback(submissionId),
   });
 }
