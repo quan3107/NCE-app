@@ -4,7 +4,7 @@
  * Why: The default E2E command must exercise and depend on a live backend.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 type TestRole = 'admin' | 'teacher' | 'student';
 
@@ -79,6 +79,64 @@ test.beforeAll(async ({ request }) => {
   expect(response.ok(), `Backend health check failed at ${healthURL}`).toBeTruthy();
 });
 
+// Remember a transient render even if a later redirect replaces the DOM.
+async function watchWorkspace(page: Page, role: TestRole) {
+  await page.addInitScript((expected) => {
+    const markers = {
+      admin: 'Admin Dashboard',
+      teacher: "Welcome back! Here's your overview.",
+      student: "Welcome back! Here's an overview of your assignments and progress.",
+    };
+    new MutationObserver(() => {
+      const text = document.body?.textContent ?? '';
+      for (const [name, marker] of Object.entries(markers)) {
+        if (name !== expected && text.includes(marker)) {
+          document.documentElement.dataset.unexpectedView = name;
+        }
+      }
+      if (document.querySelector('input[type="password"]')) {
+        document.documentElement.dataset.unexpectedView = 'login';
+      }
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  }, role);
+}
+
+async function checkDeepLink(page: Page, role: TestRole) {
+  const tab = await page.context().newPage();
+  const path = `/${role}/profile`;
+  const refresh = `${apiBaseURL}/auth/refresh`;
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => { resume = resolve; });
+  try {
+    await watchWorkspace(tab, role);
+    await tab.route(refresh, async (route) => {
+      await pending;
+      await route.continue();
+    }, { times: 1 });
+    const request = tab.waitForRequest(refresh);
+    await tab.goto(path);
+    await request;
+    await expect(tab.getByRole('status').filter({ hasText: 'Loading...' })).toBeVisible();
+    await expect(tab.locator('h1, input[type="password"]')).toHaveCount(0);
+    const rotated = tab.waitForResponse(refresh);
+    resume();
+    expect((await rotated).status()).toBe(200);
+    const heading = tab.getByRole('heading', { name: 'Profile', exact: true });
+    await expect(heading).toBeVisible();
+    await expect(tab).toHaveURL(path);
+    expect(await tab.locator('html').getAttribute('data-unexpected-view')).toBeNull();
+    const restored = tab.waitForResponse(refresh);
+    await tab.reload();
+    expect((await restored).status()).toBe(200);
+    await expect(heading).toBeVisible();
+    await expect(tab).toHaveURL(path);
+    expect(await tab.locator('html').getAttribute('data-unexpected-view')).toBeNull();
+  } finally {
+    resume();
+    await tab.close();
+  }
+}
+
 for (const account of accounts) {
   test(`${account.role} test account reaches its live session`, async ({ page }) => {
     let auth: AuthResponse | undefined;
@@ -117,6 +175,7 @@ for (const account of accounts) {
       await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
 
       // A dashboard redirect alone cannot prove that the API protects its data.
+      await watchWorkspace(page, account.role);
       for (const target of accounts) {
         const response = await page.request.get(`${apiBaseURL}${target.restrictedRead}`, {
           headers: { authorization: `Bearer ${auth.accessToken}` },
@@ -130,7 +189,16 @@ for (const account of accounts) {
         expect(await response.json()).toEqual({ message: 'Forbidden' });
         await page.goto(target.landingPath);
         await expect(page).toHaveURL(new RegExp(`${account.landingPath}$`));
+        await expect(page.getByRole('heading', { name: /^(Admin )?Dashboard$/ })).toBeVisible();
+        expect(await page.locator('html').getAttribute('data-unexpected-view')).toBeNull();
       }
+
+      await checkDeepLink(page, account.role);
+      await page.goto('/');
+      await expect(page).toHaveURL('/');
+      await expect(page.locator('section:has(picture) h1')).toBeVisible();
+      await page.goto(account.landingPath);
+      await expect(page.getByRole('heading', { name: /^(Admin )?Dashboard$/ })).toBeVisible();
 
       const restoredResponse = page.waitForResponse(
         (response) => response.url() === `${apiBaseURL}/auth/refresh`,
