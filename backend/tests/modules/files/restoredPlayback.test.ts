@@ -1,0 +1,106 @@
+// tests/modules/files/restoredPlayback.test.ts checks the isolated DEP-13 fixture.
+// Keep production signing code, replacing the endpoint only inside this test.
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import request from 'supertest'
+import { expect, it, vi } from 'vitest'
+import { app } from '../../../src/app.js'
+
+const store = vi.hoisted(() => ({ origin: '' }))
+vi.mock('../../../src/config/r2.js', () => ({
+  getR2Settings: () => ({
+    endpoint: store.origin,
+    bucket: 'restored-offline',
+    accessKeyId: 'synthetic',
+    secretAccessKey: randomBytes(32).toString('hex'),
+  }),
+}))
+
+it.runIf(process.env.NCE_PLAYBACK_DRILL === 'true')(
+  'allows only the enrolled learner to play both recovered recordings',
+  async () => {
+    const dir = '/media'
+    const key = 'nce/rehearsal/dictation.ogg'
+    const read = (path: string) => readFileSync(join(dir, path))
+    expect(process.env.NCE_ASSET_ROOT).toBe('/media/assets')
+    expect(process.env.NCE_WORKERS_PAUSED).toBe('true')
+    expect(new URL(process.env.DATABASE_URL!).hostname).toBe('127.0.0.1')
+    const { student, peer } = JSON.parse(read('logins.json').toString())
+    const course = read('course').toString().trim()
+    expect(course).toMatch(/^[a-f0-9-]{36}$/)
+    const [row] = JSON.parse(read('files.json').toString())
+    expect(row.id).toMatch(/^[a-f0-9-]{36}$/)
+    expect(row.bucket).toBe('restored-offline')
+    const objectBytes = read('objects/' + row.id)
+    const lessonBytes = read('assets/' + key)
+    expect(Math.min(objectBytes.length, lessonBytes.length)).toBeGreaterThan(0)
+
+    // Serve only the URL received by the authorized learner. This tests
+    // application access and byte continuity, not provider authentication.
+    let permitted = ''
+    const server = createServer((req, res) => {
+      if (!permitted || req.method !== 'GET' || req.url !== permitted) {
+        res.writeHead(403).end()
+        return
+      }
+      res.writeHead(200, { 'content-type': row.mime }).end(objectBytes)
+    })
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', resolve)
+    })
+    try {
+      const address = server.address()
+      if (!address || typeof address === 'string')
+        throw new Error('Missing loopback listener')
+      store.origin = 'http://127.0.0.1:' + address.port
+      const lesson = '/api/v1/courses/' + course + '/nce-assets/content'
+      const audio = lesson + '?key=' + encodeURIComponent(key)
+      const object = '/api/v1/files/' + row.id + '/content'
+      for (const path of [audio, object]) await request(app).get(path).expect(401)
+      for (const account of [student, peer]) {
+        expect(account.email.endsWith('@example.invalid')).toBe(true)
+        const login = await request(app)
+          .post('/api/v1/auth/login')
+          .send(account)
+          .expect(200)
+        const get = (path: string) =>
+          request(app)
+            .get(path)
+            .set('Authorization', 'Bearer ' + login.body.accessToken)
+        if (account === peer) {
+          await get(audio).expect(403)
+          await get(object).expect(403)
+          continue
+        }
+        const metadata = await get(audio).expect(200)
+        expect(metadata.body.url.startsWith(lesson + '/audio?')).toBe(true)
+        const recording = await request(app)
+          .get(metadata.body.url)
+          .buffer(true)
+          .parse((response, done) => {
+            const chunks: Buffer[] = []
+            response.on('data', (chunk) => chunks.push(chunk))
+            response.on('end', () => done(null, Buffer.concat(chunks)))
+          })
+          .expect(200)
+        expect(recording.body.equals(lessonBytes)).toBe(true)
+        const location = await get(object).expect(200)
+        const url = new URL(location.body.url)
+        expect(url.origin === store.origin && !url.username && !url.password).toBe(true)
+        expect(url.pathname === '/' + row.bucket + '/' + row.key).toBe(true)
+        expect(url.searchParams.has('X-Amz-Signature')).toBe(true)
+        permitted = url.pathname + url.search
+        const file = await fetch(url, { redirect: 'error' })
+        expect(file.status).toBe(200)
+        expect(Buffer.from(await file.arrayBuffer()).equals(objectBytes)).toBe(true)
+        const unsigned = await fetch(store.origin + url.pathname, { redirect: 'error' })
+        expect(unsigned.status).toBe(403)
+      }
+    } finally {
+      server.close()
+    }
+  },
+)
