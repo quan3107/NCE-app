@@ -1,7 +1,7 @@
 /** Teacher grade logic tests preserve criterion identity across rubric changes. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adjustmentCents } from '../src/features/assignments/components/teacherGrade.points';
+import { adjustmentCents, adjustmentTotal } from '../src/features/assignments/components/teacherGrade.points';
 
 import {
   calculateIeltsBandFromScores,
@@ -28,6 +28,12 @@ test('exact criteria win before normalized matches are considered', () => {
   const values = uniqueRubricValues(rows, current);
   assert.deepEqual(labels.map(values), [3, 4]);
   assert.equal(uniqueRubricValues(rows.slice(0, 1), current)(labels[1]), undefined);
+});
+
+test('offsetting adjustments retain cents independently of row order', () => {
+  const amount = 50_000_000_000_000;
+  assert.equal(adjustmentTotal([amount, amount, 0.01, -amount, -amount]), 0.01);
+  assert.equal(adjustmentTotal([amount, -amount, 0.01, amount, -amount]), 0.01);
 });
 
 test('adjustments retain exact cents until adjacent hundredths become indistinguishable', () => {
