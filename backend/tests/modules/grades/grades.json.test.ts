@@ -12,6 +12,13 @@ import {
 } from '../../../src/modules/grades/grades.json.js'
 
 describe('score JSON tokens', () => {
+  it('accepts exact exponent values and rejects fractional hundredths', () => {
+    expect(validPointTokens('{"rawScore":7.5e1,"finalScore":100E-4}')).toBe(true)
+    expect(validMaximumToken('{"assignmentConfig":{"maxScore":1e4}}')).toBe(true)
+    expect(validPointTokens('{"rawScore":75000000000000001e-15}')).toBe(false)
+    expect(validPointTokens('{"finalScore":1e-3}')).toBe(false)
+  })
+
   it('only checks the assignment maximum on assignment writes', () => {
     expect(
       validMaximumToken(
