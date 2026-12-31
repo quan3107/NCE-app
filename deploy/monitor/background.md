@@ -45,11 +45,15 @@ Keep schedule and backup alarms independent and repeat while unresolved.
   individual errors privately. Check locks and available workers. A
   completed poll can hide delivery failures and stranded AI rows.
 - Check notification and AI state independently. A read receipt changes
-  the general modification time. Use the delivery deadline when present
-  and fingerprint delivery state independently of reads. For a new send
-  or manual resend without a retry deadline, the schema only provides
-  the latest update as an enqueue estimate. Marking it read can postpone
-  that first warning. Inspect unresolved work independently.
+  the general modification time. Measure first sends from creation and
+  retries from their next eligibility. This release stores an immediate
+  eligibility timestamp for manual resends in `nextAttemptAt`. The admin
+  delivery view can display that time. Older resends with no timestamp
+  fall back to creation and may warn early. Reconcile these at rollout.
+  Run the [SQL timing regression](notification-age.test.sh) only against
+  a disposable schema with the same verified pins using
+  `db_id="$db_id" cluster="$cluster" bash deploy/monitor/notification-age.test.sh`.
+  It substitutes synthetic notification rows in a read-only query.
   AI finalization can
   mark a row failed while scheduling another attempt. Alert immediately
   for an exhausted failure and after five minutes overdue for a retry.
