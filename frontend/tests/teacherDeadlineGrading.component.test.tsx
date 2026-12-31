@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
     courseId: 'c',
     title: 'Text',
     type: 'text',
-    assignmentConfig: null as null | { rubricId: string },
+    assignmentConfig: null as null | { rubricId: string } | { task1: { prompt: string } },
     maxScore: 100,
   },
   submission: {
@@ -79,6 +79,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   state.existingGrade = null;
+  state.assignment.type = 'text';
   state.assignment.maxScore = 100;
   state.assignment.assignmentConfig = null;
   state.submission = { ...state.submission, version: 1 };
@@ -210,6 +211,40 @@ test('blocks invalid scores and keeps feedback through correction', async () => 
   expect(state.save.mock.calls[0][0].payload).toMatchObject({
     rawScore: 75, finalScore: 75, feedbackMd: 'Keep this',
   });
+});
+
+test.each(['speaking', 'writing'])('preserves historical %s bands on feedback edits', async (type) => {
+  state.assignment.type = type;
+  state.assignment.maxScore = 9;
+  if (type === 'writing') state.assignment.assignmentConfig = { task1: { prompt: 'Compare' } };
+  const labels = type === 'speaking'
+    ? ['Fluency and Coherence', 'Pronunciation']
+    : ['Task Achievement', 'Coherence and Cohesion'];
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 7.5, finalScore: 7.5,
+    adjustments: 0, feedback: 'Original',
+    rubricBreakdown: [...labels, 'Lexical Resource', 'Grammatical Range & Accuracy']
+      .map((criteria) => ({ criteria, points: 7.5 })),
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  expect((screen.getByLabelText('Grammatical Range and Accuracy') as HTMLInputElement).value).toBe('7.5');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Updated' } });
+  post();
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].payload).toMatchObject({ band: 7.5, feedbackMd: 'Updated' });
+});
+
+test('does not round a historical adjustment down to the maximum', () => {
+  state.assignment.maxScore = 75;
+  state.existingGrade = {
+    id: 'grade', submissionId: 's', rawScore: 60, finalScore: 60,
+    adjustments: 0.004, feedback: 'Original',
+  };
+  render(<TeacherGradeFormPage submissionId="s" />);
+  enter('Raw Score', '75');
+  post();
+  expect(screen.getByRole('alert').textContent).toMatch(/two decimal places/);
+  expect(state.save).not.toHaveBeenCalled();
 });
 
 test.each([-5, 5])('blocks out-of-range adjusted scores (%s)', (adjustments) => {
