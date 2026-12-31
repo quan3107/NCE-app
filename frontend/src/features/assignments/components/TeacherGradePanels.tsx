@@ -220,7 +220,7 @@ function RubricPanel({
         {scoreError && <p id="grade-score-error" role="alert" className="text-sm text-destructive">{scoreError}</p>}
         {rubricIsLoading && rubricIds.length > 0 ? (
           <p className="text-sm text-muted-foreground">Loading rubric criteria...</p>
-        ) : rubricDrivenMode ? (
+        ) : rubricDrivenMode && (
           gradeCriteria.map((criterion) => (
             <div key={criterion.key} className="space-y-2">
               <div className="flex items-center justify-between">
@@ -248,8 +248,10 @@ function RubricPanel({
               )}
             </div>
           ))
-        ) : (
+        )}
+        {(!rubricDrivenMode || gradeCriteria[0]?.savedRowIndex !== undefined) && (
           <FreeformGradePanel
+            repairingRows={rubricDrivenMode}
             scoreError={scoreError}
             assignment={assignment}
             onRawScoreChange={onRawScoreChange}
@@ -263,12 +265,13 @@ function RubricPanel({
 }
 
 function FreeformGradePanel({
+  repairingRows,
   scoreError,
   assignment,
   onRawScoreChange,
   rawScoreInput,
   rubricIds,
-}: Pick<TeacherGradePanelsProps, 'scoreError' | 'assignment' | 'onRawScoreChange' | 'rawScoreInput' | 'rubricIds'>) {
+}: Pick<TeacherGradePanelsProps, 'scoreError' | 'assignment' | 'onRawScoreChange' | 'rawScoreInput' | 'rubricIds'> & { repairingRows: boolean }) {
   const fallbackMessage =
     rubricIds.length === 0
       ? 'No rubric is linked to this assignment. Freeform grading is enabled.'
@@ -278,7 +281,11 @@ function FreeformGradePanel({
 
   return (
     <div className="space-y-4 rounded-lg border p-4">
-      <p className="text-sm text-muted-foreground">{fallbackMessage}</p>
+      <p className="text-sm text-muted-foreground">
+        {repairingRows
+          ? 'Correcting saved rubric points keeps the posted grade. Edit the raw score separately to change it.'
+          : fallbackMessage}
+      </p>
       <div className="space-y-2">
         <Label htmlFor="grade-raw-score">Raw Score</Label>
         <Input
