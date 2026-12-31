@@ -29,7 +29,6 @@ vi.mock('@features/assignments/staff-api', () => ({ useStaffSubmission: () => ({
 vi.mock('@features/courses/api', () => ({ useCoursesQuery: () => ({ data: state.courses, isLoading: state.isLoading, error: state.error, refetch: state.refetch }) }));
 // Editor internals are covered separately; these regressions target route gates.
 vi.mock('../src/features/assignments/components/TeacherIeltsAssignmentEditor', () => ({ TeacherIeltsAssignmentEditor: () => null }));
-vi.mock('../src/features/assignments/components/TeacherGradePanels', () => ({ TeacherGradePanels: () => null }));
 vi.mock('../src/features/assignments/components/AiFeedbackReviewPanel', () => ({ AiFeedbackReviewPanel: () => null }));
 vi.mock('@lib/auth', () => ({ useAuth: () => ({ currentUser: { id: 'teacher-1', role: 'teacher' } }) }));
 vi.mock('@store/authStore', () => ({ useAuthStore: () => ({ currentUser: { id: 'teacher-1', role: 'teacher' } }) }));
