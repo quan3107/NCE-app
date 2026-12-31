@@ -76,7 +76,16 @@ export async function request(
       identity(vu, data.user);
       const cookies = response.headers
         .getSetCookie()
-        .filter((c) => /^refreshToken=[^;]+;/.test(c));
+        .filter(
+          (c) =>
+            c.startsWith("refreshToken=") &&
+            !(
+              /^refreshToken=;/.test(c) &&
+              /; Path=\/(?:;|$)/.test(c) &&
+              /; Expires=Thu, 01 Jan 1970 00:00:00 GMT(?:;|$)/i.test(c) &&
+              !/; Max-Age=/i.test(c)
+            ),
+        );
       const cookie = cookies[0]?.split(";")[0];
       const ages = cookies[0]
         ?.split(/;\s*/)
@@ -85,6 +94,8 @@ export async function request(
       const value = decodeURIComponent(cookie ?? "");
       check(
         cookies.length === 1 &&
+          /^refreshToken=[A-Za-z0-9_-]+$/.test(cookie) &&
+          cookies[0].match(/; Path=/gi)?.length === 1 &&
           /; Secure(?:;|$)/i.test(cookies[0]) &&
           /; HttpOnly(?:;|$)/i.test(cookies[0]) &&
           /; Path=\/api\/v1\/auth(?:;|$)/.test(cookies[0]) &&
